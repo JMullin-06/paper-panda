@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Generates Stage 5 sample content: a placeholder tileset and two Tiled maps.
+
+Run from the project root:  python3 tools/make_sample_content.py
+Standard library only.
+"""
+import json
+import os
+import struct
+import zlib
+
+TILE = 32
+DIRT, GRASS = 1, 2  # tile gids (tileset firstgid = 1)
+
+TILESET_DIR = "assets/tilesets"
+LEVEL_DIR = "assets/levels/bamboo_forest"
+
+
+def write_png(path, w, h, rows):
+    """rows: h lists of w (r, g, b, a) tuples."""
+    raw = b"".join(b"\x00" + bytes(c for px in row for c in px) for row in rows)
+
+    def chunk(tag, data):
+        body = struct.pack(">I", len(data)) + tag + data
+        return body + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    png = (b"\x89PNG\r\n\x1a\n"
+           + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(raw))
+           + chunk(b"IEND", b""))
+    with open(path, "wb") as f:
+        f.write(png)
+
+
+def write_tileset():
+    os.makedirs(TILESET_DIR, exist_ok=True)
+    dirt, edge, grass = (120, 100, 80, 255), (100, 82, 64, 255), (110, 150, 90, 255)
+
+    def tile(kind):
+        rows = []
+        for y in range(TILE):
+            row = []
+            for x in range(TILE):
+                c = grass if (kind == GRASS and y < 6) else dirt
+                if x == TILE - 1 or y == TILE - 1:
+                    c = edge  # faint grid line so individual tiles are visible
+                row.append(c)
+            rows.append(row)
+        return rows
+
+    dirt_rows, grass_rows = tile(DIRT), tile(GRASS)
+    rows = [dirt_rows[y] + grass_rows[y] for y in range(TILE)]
+    write_png(f"{TILESET_DIR}/placeholder_tiles.png", TILE * 2, TILE, rows)
+
+    tsj = {
+        "columns": 2, "image": "placeholder_tiles.png",
+        "imageheight": TILE, "imagewidth": TILE * 2,
+        "margin": 0, "spacing": 0, "name": "placeholder",
+        "tilecount": 2, "tilewidth": TILE, "tileheight": TILE,
+        "type": "tileset", "version": "1.10", "tiledversion": "1.10.2",
+    }
+    with open(f"{TILESET_DIR}/placeholder.tsj", "w") as f:
+        json.dump(tsj, f, indent=1)
+
+
+class Grid:
+    def __init__(self, w, h):
+        self.w, self.h = w, h
+        self.cells = [[0] * w for _ in range(h)]
+        for r in range(h):  # enclosed room: left/right walls and ceiling
+            self.cells[r][0] = self.cells[r][w - 1] = 1
+        self.cells[0] = [1] * w
+
+    def fill(self, row, c0, c1):
+        for c in range(c0, c1 + 1):
+            self.cells[row][c] = 1
+
+    def solid(self, c, r):
+        return 0 <= c < self.w and 0 <= r < self.h and self.cells[r][c] == 1
+
+    def gids(self):
+        out = []
+        for r in range(self.h):
+            for c in range(self.w):
+                if not self.solid(c, r):
+                    out.append(0)
+                else:  # grass on any tile with open air above it
+                    out.append(DIRT if self.solid(c, r - 1) else GRASS)
+        return out
+
+
+def write_map(path, grid, spawn_feet, exit_rect):
+    data = {
+        "compressionlevel": -1, "infinite": False,
+        "width": grid.w, "height": grid.h,
+        "tilewidth": TILE, "tileheight": TILE,
+        "orientation": "orthogonal", "renderorder": "right-down",
+        "type": "map", "version": "1.10", "tiledversion": "1.10.2",
+        "nextlayerid": 3, "nextobjectid": 3,
+        "tilesets": [{"firstgid": 1, "source": "../../tilesets/placeholder.tsj"}],
+        "layers": [
+            {"id": 1, "name": "Ground", "type": "tilelayer", "x": 0, "y": 0,
+             "width": grid.w, "height": grid.h, "opacity": 1, "visible": True,
+             "properties": [{"name": "solid", "type": "bool", "value": True}],
+             "data": grid.gids()},
+            {"id": 2, "name": "Objects", "type": "objectgroup", "draworder": "topdown",
+             "opacity": 1, "visible": True, "x": 0, "y": 0,
+             "objects": [
+                 {"id": 1, "name": "spawn", "class": "PlayerSpawn", "point": True,
+                  "x": spawn_feet[0], "y": spawn_feet[1], "width": 0, "height": 0,
+                  "rotation": 0, "visible": True},
+                 {"id": 2, "name": "exit", "class": "LevelExit",
+                  "x": exit_rect[0], "y": exit_rect[1],
+                  "width": exit_rect[2], "height": exit_rect[3],
+                  "rotation": 0, "visible": True},
+             ]},
+        ],
+    }
+    with open(path, "w") as f:
+        json.dump(data, f, indent=1)
+
+
+def level_01():
+    g = Grid(50, 22)
+    g.fill(18, 6, 10)    # stepping stones, each 2 tiles above the last
+    g.fill(16, 12, 16)
+    g.fill(14, 18, 22)
+    g.fill(12, 24, 29)
+    g.fill(8, 31, 35)    # 4 tiles above the last one: needs the double jump
+    g.fill(18, 38, 42)
+    g.fill(18, 44, 45)   # 2-tile-high block to test walls
+    g.fill(19, 44, 45)
+    for r in (20, 21):   # floor with a 4-tile pit (cols 30-33): needs a sprint jump
+        g.fill(r, 0, 29)
+        g.fill(r, 34, 49)
+    write_map(f"{LEVEL_DIR}/level_01.tmj", g,
+              spawn_feet=(3 * TILE + 16, 20 * TILE),
+              exit_rect=(47 * TILE, 17 * TILE, 2 * TILE, 3 * TILE))
+
+
+def level_02():
+    g = Grid(30, 16)
+    g.fill(12, 5, 9)
+    g.fill(12, 20, 23)
+    for r in (14, 15):   # 3-tile pit (cols 14-16)
+        g.fill(r, 0, 13)
+        g.fill(r, 17, 29)
+    write_map(f"{LEVEL_DIR}/level_02.tmj", g,
+              spawn_feet=(2 * TILE + 16, 14 * TILE),
+              exit_rect=(26 * TILE, 11 * TILE, 2 * TILE, 3 * TILE))
+
+
+if __name__ == "__main__":
+    os.makedirs(LEVEL_DIR, exist_ok=True)
+    write_tileset()
+    level_01()
+    level_02()
+    print("Wrote tileset and 2 levels under assets/")

@@ -174,4 +174,8 @@ SDL_FPoint Player::spritePosition(float alpha) const {
   return {c.x - kSpriteSize * 0.5f, c.y + halfHeight() - kSpriteSize};
 }
 
+SDL_FRect Player::bounds() const {
+  return {pos_.x - cfg_.bodyRadius, pos_.y - halfHeight(), cfg_.bodyRadius * 2.f,
+          halfHeight() * 2.f};
+}
 }  // namespace pp

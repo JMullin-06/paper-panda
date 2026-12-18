@@ -1,0 +1,14 @@
+{
+  "worlds": [
+    { "id": "bamboo_forest",     "name": "The Forgotten Bamboo Forest", "levelCount": 12,
+      "levelPattern": "assets/levels/bamboo_forest/level_{NN}.tmj" },
+    { "id": "sunken_temple",     "name": "The Sunken Temple",           "levelCount": 12,
+      "levelPattern": "assets/levels/sunken_temple/level_{NN}.tmj" },
+    { "id": "frozen_peaks",      "name": "The Frozen Peaks",            "levelCount": 12,
+      "levelPattern": "assets/levels/frozen_peaks/level_{NN}.tmj" },
+    { "id": "crimson_wasteland", "name": "The Crimson Wasteland",       "levelCount": 12,
+      "levelPattern": "assets/levels/crimson_wasteland/level_{NN}.tmj" },
+    { "id": "shadow_fortress",   "name": "The Shadow Fortress",         "levelCount": 12,
+      "levelPattern": "assets/levels/shadow_fortress/level_{NN}.tmj" }
+  ]
+}

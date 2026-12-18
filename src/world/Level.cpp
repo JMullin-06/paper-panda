@@ -1,73 +1,79 @@
 #include "world/Level.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <stdexcept>
 
 namespace pp {
 
-std::vector<std::string> testLevelRows() {
-  constexpr int kW = 50, kH = 22;
-  std::string empty(kW, '.');
-  empty.front() = empty.back() = '#';
-  std::vector<std::string> rows(kH, empty);
-  rows[0] = std::string(kW, '#');
-
-  auto fill = [&](int row, int from, int to) {
-    for (int c = from; c <= to; ++c) rows[row][c] = '#';
-  };
-
-  // Stepping stones (each 2 tiles above the last: single-jump reachable).
-  fill(18, 6, 10);
-  fill(16, 12, 16);
-  fill(14, 18, 22);
-  fill(12, 24, 29);
-  // 4 tiles above the last one: requires the double jump.
-  fill(8, 31, 35);
-  // Right side: a platform and a 2-tile-high block to test walls.
-  fill(18, 38, 42);
-  fill(18, 44, 45);
-  fill(19, 44, 45);
-  // Floor with a 4-tile pit (cols 30-33): needs a sprint jump.
-  for (int r : {20, 21}) {
-    fill(r, 0, 29);
-    fill(r, 34, 49);
+Level::Level(PhysicsWorld& world, Renderer& renderer, const std::filesystem::path& mapFile)
+    : map_(TiledMap::load(mapFile)) {
+  for (const TiledTilesetRef& ref : map_.tilesets) {
+    tilesets_.push_back(Tileset{ref.firstGid, ref.tileCount,
+                                renderer.loadSpriteSheet(ref.imagePath, ref.tileWidth, ref.tileHeight)});
   }
-  rows[19][3] = 'P';
-  return rows;
-}
-
-Level::Level(PhysicsWorld& world, std::vector<std::string> rows) : rows_(std::move(rows)) {
-  height_ = static_cast<int>(rows_.size());
-  for (const auto& r : rows_) width_ = std::max(width_, static_cast<int>(r.size()));
-  for (auto& r : rows_) r.resize(static_cast<std::size_t>(width_), '.');  // pad ragged rows
-
-  for (int r = 0; r < height_; ++r) {
-    for (int c = 0; c < width_; ++c) {
-      if (rows_[r][c] == 'P') {
-        spawnFeet_ = {static_cast<float>(c * kTileSize + kTileSize / 2),
-                      static_cast<float>((r + 1) * kTileSize)};
-      }
-    }
-  }
+  readObjects(mapFile);
+  buildSolidGrid();
   buildColliders(world);
 }
 
+void Level::readObjects(const std::filesystem::path& mapFile) {
+  bool foundSpawn = false;
+  for (const TiledObject& o : map_.objects) {
+    if (o.type == "PlayerSpawn") {
+      // Point: feet position. Rectangle: bottom-center.
+      spawnFeet_ = o.isPoint ? SDL_FPoint{o.bounds.x, o.bounds.y}
+                             : SDL_FPoint{o.bounds.x + o.bounds.w * 0.5f, o.bounds.y + o.bounds.h};
+      foundSpawn = true;
+    } else if (o.type == "LevelExit") {
+      if (!o.isPoint && o.bounds.w > 0.f && o.bounds.h > 0.f) {
+        exit_ = o.bounds;
+      } else {
+        std::fprintf(stderr, "%s: LevelExit must be a rectangle; ignoring\n", mapFile.string().c_str());
+      }
+    }
+  }
+  if (!foundSpawn) {
+    throw std::runtime_error(mapFile.string() + ": map has no object with class 'PlayerSpawn'");
+  }
+  if (!exit_) {
+    std::fprintf(stderr, "%s: warning: map has no 'LevelExit'; it cannot be completed\n",
+                 mapFile.string().c_str());
+  }
+}
+
+void Level::buildSolidGrid() {
+  solid_.assign(static_cast<std::size_t>(map_.width) * static_cast<std::size_t>(map_.height), 0);
+  for (const TiledTileLayer& layer : map_.tileLayers) {
+    if (!layer.properties.getBool("solid")) continue;
+    for (std::size_t i = 0; i < layer.gids.size(); ++i) {
+      if (layer.gids[i] != 0) solid_[i] = 1;
+    }
+  }
+}
+
 bool Level::solid(int col, int row) const {
-  if (col < 0 || row < 0 || col >= width_ || row >= height_) return false;
-  return rows_[row][col] == '#';
+  // Outside the map counts as empty, so levels should be enclosed by solid tiles.
+  if (col < 0 || row < 0 || col >= map_.width || row >= map_.height) return false;
+  return solid_[static_cast<std::size_t>(row * map_.width + col)] != 0;
 }
 
 void Level::buildColliders(PhysicsWorld& world) const {
   constexpr float kPpm = PhysicsWorld::kPixelsPerMeter;
-  std::vector<char> used(static_cast<std::size_t>(width_ * height_), 0);
-  auto isUsed = [&](int c, int r) { return used[static_cast<std::size_t>(r * width_ + c)] != 0; };
+  const int w = map_.width, h = map_.height;
+  const float tw = static_cast<float>(map_.tileWidth);
+  const float th = static_cast<float>(map_.tileHeight);
 
-  for (int r = 0; r < height_; ++r) {
-    for (int c = 0; c < width_; ++c) {
+  std::vector<char> used(static_cast<std::size_t>(w * h), 0);
+  auto isUsed = [&](int c, int r) { return used[static_cast<std::size_t>(r * w + c)] != 0; };
+
+  for (int r = 0; r < h; ++r) {
+    for (int c = 0; c < w; ++c) {
       if (!solid(c, r) || isUsed(c, r)) continue;
 
       // Grow right, then grow down while the whole row segment is free solid.
       int c2 = c;
-      while (c2 + 1 < width_ && solid(c2 + 1, r) && !isUsed(c2 + 1, r)) ++c2;
+      while (c2 + 1 < w && solid(c2 + 1, r) && !isUsed(c2 + 1, r)) ++c2;
       int r2 = r;
       auto rowFree = [&](int rr) {
         for (int x = c; x <= c2; ++x) {
@@ -75,16 +81,16 @@ void Level::buildColliders(PhysicsWorld& world) const {
         }
         return true;
       };
-      while (r2 + 1 < height_ && rowFree(r2 + 1)) ++r2;
+      while (r2 + 1 < h && rowFree(r2 + 1)) ++r2;
 
       for (int y = r; y <= r2; ++y) {
-        for (int x = c; x <= c2; ++x) used[static_cast<std::size_t>(y * width_ + x)] = 1;
+        for (int x = c; x <= c2; ++x) used[static_cast<std::size_t>(y * w + x)] = 1;
       }
 
-      const float wPx = static_cast<float>((c2 - c + 1) * kTileSize);
-      const float hPx = static_cast<float>((r2 - r + 1) * kTileSize);
-      const float cx = static_cast<float>(c * kTileSize) + wPx * 0.5f;
-      const float cy = static_cast<float>(r * kTileSize) + hPx * 0.5f;
+      const float wPx = static_cast<float>(c2 - c + 1) * tw;
+      const float hPx = static_cast<float>(r2 - r + 1) * th;
+      const float cx = static_cast<float>(c) * tw + wPx * 0.5f;
+      const float cy = static_cast<float>(r) * th + hPx * 0.5f;
 
       b2BodyDef bd = b2DefaultBodyDef();  // static by default
       bd.position = {cx / kPpm, cy / kPpm};
@@ -96,23 +102,43 @@ void Level::buildColliders(PhysicsWorld& world) const {
   }
 }
 
-void Level::render(Renderer& r, const Camera& cam) const {
-  const float t = static_cast<float>(kTileSize);
-  const int c0 = std::max(0, static_cast<int>(std::floor(cam.x() / t)));
-  const int c1 = std::min(width_ - 1, static_cast<int>(std::floor((cam.x() + cam.viewW()) / t)));
-  const int r0 = std::max(0, static_cast<int>(std::floor(cam.y() / t)));
-  const int r1 = std::min(height_ - 1, static_cast<int>(std::floor((cam.y() + cam.viewH()) / t)));
+auto Level::tilesetFor(std::uint32_t gid) const -> const Tileset* {
+  const int g = static_cast<int>(gid);
+  // tilesets_ is sorted by firstGid, so the last one starting at or below g owns it.
+  for (auto it = tilesets_.rbegin(); it != tilesets_.rend(); ++it) {
+    if (g >= it->firstGid) return (g < it->firstGid + it->tileCount) ? &*it : nullptr;
+  }
+  return nullptr;
+}
 
-  for (int row = r0; row <= r1; ++row) {
-    for (int col = c0; col <= c1; ++col) {
-      if (!solid(col, row)) continue;
-      const float x = static_cast<float>(col) * t;
-      const float y = static_cast<float>(row) * t;
-      r.fillRect({x, y, t, t}, {120, 100, 80, 255}, cam);
-      if (!solid(col, row - 1)) {  // lighter "grass" strip on exposed tops
-        r.fillRect({x, y, t, 6.f}, {110, 150, 90, 255}, cam);
+void Level::render(Renderer& r, const Camera& cam) const {
+  const float tw = static_cast<float>(map_.tileWidth);
+  const float th = static_cast<float>(map_.tileHeight);
+  const int c0 = std::max(0, static_cast<int>(std::floor(cam.x() / tw)));
+  const int c1 = std::min(map_.width - 1, static_cast<int>(std::floor((cam.x() + cam.viewW()) / tw)));
+  const int r0 = std::max(0, static_cast<int>(std::floor(cam.y() / th)));
+  const int r1 = std::min(map_.height - 1, static_cast<int>(std::floor((cam.y() + cam.viewH()) / th)));
+
+  for (const TiledTileLayer& layer : map_.tileLayers) {
+    if (!layer.visible) continue;
+    for (int row = r0; row <= r1; ++row) {
+      for (int col = c0; col <= c1; ++col) {
+        const std::uint32_t gid = layer.gids[static_cast<std::size_t>(row * map_.width + col)];
+        if (gid == 0) continue;
+        const Tileset* ts = tilesetFor(gid);
+        if (!ts) continue;
+        // Tiled aligns oversized tiles to the bottom-left of their cell.
+        const float x = static_cast<float>(col) * tw;
+        const float y = static_cast<float>(row + 1) * th - static_cast<float>(ts->sheet.frameH);
+        r.drawSprite(ts->sheet, static_cast<int>(gid) - ts->firstGid, x, y, false, cam);
       }
     }
+  }
+
+  if (exit_) {  // placeholder door
+    const SDL_FRect& e = *exit_;
+    r.fillRect(e, {150, 100, 40, 255}, cam);
+    r.fillRect({e.x + 4.f, e.y + 4.f, e.w - 8.f, e.h - 4.f}, {230, 190, 70, 255}, cam);
   }
 }
 

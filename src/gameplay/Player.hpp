@@ -25,7 +25,8 @@ public:
   // Interpolated between the last two physics states (alpha in [0,1)).
   SDL_FPoint renderCenter(float alpha) const;
   SDL_FPoint spritePosition(float alpha) const;  // top-left of the 32x32 sprite
-
+  SDL_FRect bounds() const;  // collision AABB in pixels (current physics state)
+  
   SDL_FPoint feet() const { return {pos_.x, pos_.y + halfHeight()}; }
   int frame() const { return animator_.frame(); }
   bool facingLeft() const { return facingLeft_; }

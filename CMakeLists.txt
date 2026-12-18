@@ -1,4 +1,3 @@
-
 cmake_minimum_required(VERSION 3.24)
 project(PaperPanda LANGUAGES CXX)
 
@@ -27,11 +26,26 @@ FetchContent_Declare(box2d
   GIT_TAG v3.1.0)
 FetchContent_MakeAvailable(box2d)
 
-# --- stb_image ---
-set(STB_DIR ${CMAKE_SOURCE_DIR}/third_party/stb)
+# --- nlohmann/json (header-only) ---
+set(JSON_BuildTests OFF CACHE INTERNAL "")
+FetchContent_Declare(json
+  URL https://github.com/nlohmann/json/releases/download/v3.11.3/json.tar.xz
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(json)
 
+# --- stb_image (single header). Downloaded once; commit it to vendor it. ---
+set(STB_DIR ${CMAKE_SOURCE_DIR}/third_party/stb)
 if(NOT EXISTS ${STB_DIR}/stb_image.h)
-  message(FATAL_ERROR "stb_image.h not found in third_party/stb/")
+  message(STATUS "Downloading stb_image.h")
+  file(DOWNLOAD
+    https://raw.githubusercontent.com/nothings/stb/master/stb_image.h
+    ${STB_DIR}/stb_image.h
+    STATUS stb_status)
+  list(GET stb_status 0 stb_code)
+  if(NOT stb_code EQUAL 0)
+    file(REMOVE ${STB_DIR}/stb_image.h)
+    message(FATAL_ERROR "Could not download stb_image.h. Place it in third_party/stb/ manually.")
+  endif()
 endif()
 
 add_executable(paperpanda
@@ -40,15 +54,15 @@ add_executable(paperpanda
   src/input/InputManager.cpp
   src/render/Renderer.cpp
   src/physics/PhysicsWorld.cpp
-  src/world/Level.cpp
   src/gameplay/Player.cpp
-  third_party/stb/stb_image.cpp
-)
-
+  src/world/TiledMap.cpp
+  src/world/WorldDatabase.cpp
+  src/world/Level.cpp
+  src/world/LevelSession.cpp
+  third_party/stb/stb_image.cpp)
 target_include_directories(paperpanda PRIVATE src)
 target_include_directories(paperpanda SYSTEM PRIVATE ${STB_DIR})
-
-target_link_libraries(paperpanda PRIVATE SDL3::SDL3 box2d)
+target_link_libraries(paperpanda PRIVATE SDL3::SDL3 box2d nlohmann_json::nlohmann_json)
 
 if(MSVC)
   target_compile_options(paperpanda PRIVATE /W4)

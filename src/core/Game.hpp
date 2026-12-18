@@ -1,11 +1,11 @@
 #pragma once
 #include "core/Camera.hpp"
 #include "core/SdlDeleters.hpp"
-#include "gameplay/Player.hpp"
 #include "input/InputManager.hpp"
-#include "physics/PhysicsWorld.hpp"
 #include "render/Renderer.hpp"
-#include "world/Level.hpp"
+#include "world/LevelSession.hpp"
+#include "world/WorldDatabase.hpp"
+#include <cstddef>
 #include <memory>
 
 namespace pp {
@@ -24,22 +24,31 @@ public:
   void run();
 
 private:
+  enum class State { Playing, LevelComplete };
+
   void handleEvents();
   void update(float dt);                          // fixed step
   void updateCamera(float alpha, float frameDt);  // once per rendered frame
   void render(float alpha);
+  void drawLevelCompletePanel(Renderer& r);
 
-  // Member order matters (destroyed in reverse): the player's body, then the
-  // level's bodies, then the physics world; textures before renderer before window.
+  void loadLevel(std::size_t worldIndex, int levelNumber);
+  void advanceLevel();
+  bool hasNextLevel() const;
+
+  // Member order matters (destroyed in reverse): the session (bodies, level
+  // textures) goes first, then textures, then the renderer, then the window.
   std::unique_ptr<SDL_Window, SdlDeleter> window_;
   std::unique_ptr<Renderer> renderer_;
   SpriteSheet pandaSheet_;
-  PhysicsWorld physics_;
-  Level level_;
-  Player player_;
+  WorldDatabase worlds_;
+  std::unique_ptr<LevelSession> session_;
 
   InputManager input_;
   Camera camera_{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
+  State state_ = State::Playing;
+  std::size_t worldIndex_ = 0;
+  int levelNumber_ = 1;
   bool running_ = true;
   bool debugOverlay_ = true;
 };

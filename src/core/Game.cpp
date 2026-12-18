@@ -8,14 +8,11 @@
 namespace pp {
 
 namespace {
-constexpr float kKillMargin = 96.f;  // fall this far below the level to respawn
 constexpr const char* kPandaSheetPath = "assets/sprites/panda.png";
+constexpr const char* kWorldsPath = "assets/data/worlds.json";
 }  // namespace
 
-Game::Game()
-    : physics_(PhysicsWorld::kDefaultGravity),
-      level_(physics_, testLevelRows()),
-      player_(physics_, PlayerConfig{}, level_.spawnFeet()) {
+Game::Game() {
   if (!SDL_Init(SDL_INIT_VIDEO)) {
     throw std::runtime_error(std::string("SDL_Init failed: ") + SDL_GetError());
   }
@@ -33,16 +30,49 @@ Game::Game()
     pandaSheet_ = renderer_->createPlaceholderSheet(4, 32, 32, SDL_Color{200, 80, 40, 255});
   }
 
-  camera_.setBounds(level_.widthPx(), level_.heightPx());
-  const SDL_FPoint c = player_.renderCenter(0.f);
-  camera_.snapTo(c.x, c.y);
+  worlds_ = WorldDatabase::load(kWorldsPath);
+  loadLevel(0, 1);
 }
 
 Game::~Game() {
-  pandaSheet_ = SpriteSheet{};  // free textures while the renderer is alive
+  session_.reset();             // level textures + physics bodies first
+  pandaSheet_ = SpriteSheet{};  // then our textures, while the renderer is alive
   renderer_.reset();
   window_.reset();
   SDL_Quit();
+}
+
+void Game::loadLevel(std::size_t worldIndex, int levelNumber) {
+  const WorldDef& world = worlds_.worlds().at(worldIndex);
+
+  // Abilities are permanent: carry them over from the previous level.
+  const Abilities abilities = session_ ? session_->player().abilities() : Abilities{};
+
+  // Build the new session first so a bad map leaves the current level intact.
+  auto next = std::make_unique<LevelSession>(*renderer_, world.levelPath(levelNumber),
+                                             PlayerConfig{}, abilities);
+  session_ = std::move(next);
+  worldIndex_ = worldIndex;
+  levelNumber_ = levelNumber;
+  state_ = State::Playing;
+
+  camera_.setBounds(session_->level().widthPx(), session_->level().heightPx());
+  const SDL_FPoint c = session_->player().renderCenter(0.f);
+  camera_.snapTo(c.x, c.y);
+
+  const std::string title = "Paper Panda - " + world.name + " - Level " + std::to_string(levelNumber);
+  SDL_SetWindowTitle(window_.get(), title.c_str());
+}
+
+bool Game::hasNextLevel() const {
+  const WorldDef& world = worlds_.worlds()[worldIndex_];
+  const int next = levelNumber_ + 1;
+  return next <= world.levelCount && std::filesystem::exists(world.levelPath(next));
+}
+
+void Game::advanceLevel() {
+  // Placeholder until world/level select (Stage 14): wrap to level 1 after the last one.
+  loadLevel(worldIndex_, hasNextLevel() ? levelNumber_ + 1 : 1);
 }
 
 void Game::run() {
@@ -64,7 +94,9 @@ void Game::run() {
       accumulator -= kDt;
     }
 
-    const float alpha = static_cast<float>(accumulator / kDt);
+    // When gameplay is frozen, stop interpolating so the sprite doesn't wobble.
+    float alpha = static_cast<float>(accumulator / kDt);
+    if (state_ != State::Playing) alpha = 1.f;
     updateCamera(alpha, static_cast<float>(frame));
     render(alpha);
   }
@@ -80,7 +112,8 @@ void Game::handleEvents() {
     if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
       if (e.key.scancode == SDL_SCANCODE_F1) debugOverlay_ = !debugOverlay_;
       if (e.key.scancode == SDL_SCANCODE_F2) {
-        player_.abilities().doubleJump = !player_.abilities().doubleJump;
+        Abilities& a = session_->player().abilities();
+        a.doubleJump = !a.doubleJump;
       }
     }
   }
@@ -90,41 +123,71 @@ void Game::update(float dt) {
   // Temporary: Pause quits until the pause menu exists.
   if (input_.pressed(Action::Pause)) running_ = false;
 
-  player_.update(input_, dt);
-  physics_.step(dt);
-  player_.postStep();
+  if (state_ == State::LevelComplete) {
+    if (input_.pressed(Action::Interact)) advanceLevel();
+    return;
+  }
 
-  // Kill plane: falling into the pit respawns at the level's spawn point.
-  if (player_.feet().y > level_.heightPx() + kKillMargin) {
-    player_.teleportToFeet(level_.spawnFeet());
-    const SDL_FPoint c = player_.renderCenter(0.f);
-    camera_.snapTo(c.x, c.y);
+  switch (session_->update(input_, dt)) {
+    case LevelSession::Event::Respawned: {
+      const SDL_FPoint c = session_->player().renderCenter(0.f);
+      camera_.snapTo(c.x, c.y);
+      break;
+    }
+    case LevelSession::Event::ReachedExit:
+      state_ = State::LevelComplete;
+      break;
+    case LevelSession::Event::None:
+      break;
   }
 }
 
 void Game::updateCamera(float alpha, float frameDt) {
-  const SDL_FPoint c = player_.renderCenter(alpha);
+  const SDL_FPoint c = session_->player().renderCenter(alpha);
   camera_.follow(c.x, c.y, frameDt);
+}
+
+void Game::drawLevelCompletePanel(Renderer& r) {
+  // A camera at (0,0) makes world-space draw calls behave as screen space.
+  const Camera screen{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
+  const std::string title = "LEVEL COMPLETE";
+  const std::string hint =
+      hasNextLevel() ? "Press E for the next level" : "No more levels yet. Press E to replay the world";
+
+  const float w = static_cast<float>(std::max(title.size(), hint.size()) * 8 + 32);
+  const float h = 64.f;
+  const float x = (static_cast<float>(kLogicalW) - w) * 0.5f;
+  const float y = (static_cast<float>(kLogicalH) - h) * 0.5f;
+  r.fillRect({x - 2.f, y - 2.f, w + 4.f, h + 4.f}, {60, 45, 35, 255}, screen);
+  r.fillRect({x, y, w, h}, {245, 235, 210, 255}, screen);
+  r.drawDebugText(x + (w - static_cast<float>(title.size() * 8)) * 0.5f, y + 16.f, title);
+  r.drawDebugText(x + (w - static_cast<float>(hint.size() * 8)) * 0.5f, y + 38.f, hint);
 }
 
 void Game::render(float alpha) {
   Renderer& r = *renderer_;
   r.beginFrame({235, 225, 200, 255});  // paper-ish background
 
-  level_.render(r, camera_);
-  const SDL_FPoint sp = player_.spritePosition(alpha);
-  r.drawSprite(pandaSheet_, player_.frame(), sp.x, sp.y, player_.facingLeft(), camera_);
+  session_->level().render(r, camera_);
+  const Player& player = session_->player();
+  const SDL_FPoint sp = player.spritePosition(alpha);
+  r.drawSprite(pandaSheet_, player.frame(), sp.x, sp.y, player.facingLeft(), camera_);
 
   if (debugOverlay_) {
-    char line[96];
-    const SDL_FPoint v = player_.velocity();
-    std::snprintf(line, sizeof line, "grounded:%d vx:%4.0f vy:%5.0f airJumps:%d", player_.grounded(),
-                  v.x, v.y, player_.airJumpsUsed());
+    char line[128];
+    const SDL_FPoint v = player.velocity();
+    std::snprintf(line, sizeof line, "grounded:%d vx:%4.0f vy:%5.0f airJumps:%d", player.grounded(),
+                  v.x, v.y, player.airJumpsUsed());
     r.drawDebugText(6.f, 6.f, line);
     std::snprintf(line, sizeof line, "F1 overlay  F2 double jump: %s",
-                  player_.abilities().doubleJump ? "ON" : "OFF");
+                  player.abilities().doubleJump ? "ON" : "OFF");
     r.drawDebugText(6.f, 18.f, line);
+    std::snprintf(line, sizeof line, "%s  L%02d", worlds_.worlds()[worldIndex_].name.c_str(),
+                  levelNumber_);
+    r.drawDebugText(6.f, 30.f, line);
   }
+
+  if (state_ == State::LevelComplete) drawLevelCompletePanel(r);
   r.endFrame();
 }
 

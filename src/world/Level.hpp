@@ -2,37 +2,48 @@
 #include "core/Camera.hpp"
 #include "physics/PhysicsWorld.hpp"
 #include "render/Renderer.hpp"
+#include "world/TiledMap.hpp"
 #include <SDL3/SDL.h>
-#include <string>
+#include <cstdint>
+#include <filesystem>
+#include <optional>
 #include <vector>
 
 namespace pp {
 
-// Hard-coded test layout. Stage 5 replaces this with Tiled (TMX/JSON) loading.
-std::vector<std::string> testLevelRows();
-
-// Tile grid: '#' = solid, 'P' = player spawn, anything else = empty.
-// Solid tiles become static Box2D rectangles (greedily merged).
+// A loaded Tiled map: draws its tile layers, owns the static colliders
+// (tile layers with the custom bool property `solid`), and exposes the
+// PlayerSpawn / LevelExit objects. Must outlive nothing it doesn't own: it
+// must be destroyed before the Renderer (textures) and the PhysicsWorld.
 class Level {
 public:
-  static constexpr int kTileSize = 32;
+  Level(PhysicsWorld& world, Renderer& renderer, const std::filesystem::path& mapFile);
 
-  Level(PhysicsWorld& world, std::vector<std::string> rows);
-
-  float widthPx() const { return static_cast<float>(width_ * kTileSize); }
-  float heightPx() const { return static_cast<float>(height_ * kTileSize); }
+  float widthPx() const { return static_cast<float>(map_.width * map_.tileWidth); }
+  float heightPx() const { return static_cast<float>(map_.height * map_.tileHeight); }
   SDL_FPoint spawnFeet() const { return spawnFeet_; }
+  const std::optional<SDL_FRect>& exitRect() const { return exit_; }
 
   void render(Renderer& r, const Camera& cam) const;
 
 private:
+  struct Tileset {
+    int firstGid = 1;
+    int tileCount = 0;
+    SpriteSheet sheet;
+  };
+
+  auto tilesetFor(std::uint32_t gid) const -> const Tileset*;
   bool solid(int col, int row) const;
+  void readObjects(const std::filesystem::path& mapFile);
+  void buildSolidGrid();
   void buildColliders(PhysicsWorld& world) const;
 
-  std::vector<std::string> rows_;
-  int width_ = 0;
-  int height_ = 0;
-  SDL_FPoint spawnFeet_{48.f, 48.f};
+  TiledMap map_;
+  std::vector<Tileset> tilesets_;
+  std::vector<char> solid_;  // width*height, merged from all `solid` layers
+  SDL_FPoint spawnFeet_{};
+  std::optional<SDL_FRect> exit_;
 };
 
 }  // namespace pp
