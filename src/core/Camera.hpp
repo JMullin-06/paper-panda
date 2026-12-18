@@ -34,7 +34,9 @@ public:
 
   float x() const { return x_; }
   float y() const { return y_; }
-
+  float viewW() const { return viewW_; }
+  float viewH() const { return viewH_; }
+  
   // Pixel-snapped world -> screen conversion.
   SDL_FPoint toScreen(float wx, float wy) const {
     return {std::floor(wx - x_), std::floor(wy - y_)};

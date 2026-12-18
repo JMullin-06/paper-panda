@@ -1,3 +1,4 @@
+
 cmake_minimum_required(VERSION 3.24)
 project(PaperPanda LANGUAGES CXX)
 
@@ -5,22 +6,49 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+include(FetchContent)
+
+# --- SDL3 ---
 find_package(SDL3 QUIET)
 if(NOT SDL3_FOUND)
-  include(FetchContent)
   FetchContent_Declare(SDL3
     GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
     GIT_TAG release-3.2.8)
   FetchContent_MakeAvailable(SDL3)
 endif()
 
+# --- Box2D v3 (C API) ---
+set(BOX2D_SAMPLES    OFF CACHE BOOL "" FORCE)
+set(BOX2D_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+set(BOX2D_BENCHMARKS OFF CACHE BOOL "" FORCE)
+set(BOX2D_DOCS       OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(box2d
+  GIT_REPOSITORY https://github.com/erincatto/box2d.git
+  GIT_TAG v3.1.0)
+FetchContent_MakeAvailable(box2d)
+
+# --- stb_image ---
+set(STB_DIR ${CMAKE_SOURCE_DIR}/third_party/stb)
+
+if(NOT EXISTS ${STB_DIR}/stb_image.h)
+  message(FATAL_ERROR "stb_image.h not found in third_party/stb/")
+endif()
+
 add_executable(paperpanda
   src/main.cpp
   src/core/Game.cpp
   src/input/InputManager.cpp
-  src/render/Renderer.cpp)
+  src/render/Renderer.cpp
+  src/physics/PhysicsWorld.cpp
+  src/world/Level.cpp
+  src/gameplay/Player.cpp
+  third_party/stb/stb_image.cpp
+)
+
 target_include_directories(paperpanda PRIVATE src)
-target_link_libraries(paperpanda PRIVATE SDL3::SDL3)
+target_include_directories(paperpanda SYSTEM PRIVATE ${STB_DIR})
+
+target_link_libraries(paperpanda PRIVATE SDL3::SDL3 box2d)
 
 if(MSVC)
   target_compile_options(paperpanda PRIVATE /W4)

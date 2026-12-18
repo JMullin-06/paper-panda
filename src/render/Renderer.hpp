@@ -2,6 +2,8 @@
 #include "core/Camera.hpp"
 #include "core/SdlDeleters.hpp"
 #include "render/Texture.hpp"
+#define STBI_ONLY_PNG
+#include <stb_image.h>
 #include <memory>
 #include <string>
 
@@ -16,8 +18,13 @@ public:
   void beginFrame(SDL_Color clear);
   void endFrame();
 
-  // Real artwork path (BMP only for now; see notes on PNG).
-  Texture loadBMP(const std::string& path);
+  // PNG loading via stb_image.
+  Texture loadImage(const std::string& path);
+  SpriteSheet loadSpriteSheet(const std::string& path, int frameW, int frameH);
+
+  // SDL's built-in 8x8 debug font, in logical (screen) coordinates.
+  void drawDebugText(float x, float y, const std::string& text);
+  
   // Procedural placeholder sheet so the game runs with no asset files.
   SpriteSheet createPlaceholderSheet(int frames, int frameW, int frameH, SDL_Color body);
 

@@ -24,13 +24,30 @@ void Renderer::beginFrame(SDL_Color c) {
 
 void Renderer::endFrame() { SDL_RenderPresent(renderer_.get()); }
 
-Texture Renderer::loadBMP(const std::string& path) {
-  std::unique_ptr<SDL_Surface, SdlDeleter> surf(SDL_LoadBMP(path.c_str()));
-  if (!surf) fail("SDL_LoadBMP failed");
+Texture Renderer::loadImage(const std::string& path) {
+  int w = 0, h = 0, comp = 0;
+  std::unique_ptr<unsigned char, void (*)(void*)> pixels(stbi_load(path.c_str(), &w, &h, &comp, 4),
+                                                         &stbi_image_free);
+  if (!pixels) {
+    throw std::runtime_error("Failed to load image '" + path + "': " + stbi_failure_reason());
+  }
+  // The surface only wraps the pixels; the texture copies them.
+  std::unique_ptr<SDL_Surface, SdlDeleter> surf(
+      SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGBA32, pixels.get(), w * 4));
+  if (!surf) fail("SDL_CreateSurfaceFrom failed");
   SDL_Texture* tex = SDL_CreateTextureFromSurface(renderer_.get(), surf.get());
   if (!tex) fail("SDL_CreateTextureFromSurface failed");
   SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
   return Texture(tex);
+}
+
+SpriteSheet Renderer::loadSpriteSheet(const std::string& path, int frameW, int frameH) {
+  return SpriteSheet{loadImage(path), frameW, frameH};
+}
+
+void Renderer::drawDebugText(float x, float y, const std::string& text) {
+  SDL_SetRenderDrawColor(renderer_.get(), 40, 30, 20, 255);
+  SDL_RenderDebugText(renderer_.get(), x, y, text.c_str());
 }
 
 SpriteSheet Renderer::createPlaceholderSheet(int frames, int frameW, int frameH, SDL_Color body) {
