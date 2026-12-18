@@ -16,7 +16,9 @@ endif()
 
 add_executable(paperpanda
   src/main.cpp
-  src/core/Game.cpp)
+  src/core/Game.cpp
+  src/input/InputManager.cpp
+  src/render/Renderer.cpp)
 target_include_directories(paperpanda PRIVATE src)
 target_link_libraries(paperpanda PRIVATE SDL3::SDL3)
 
