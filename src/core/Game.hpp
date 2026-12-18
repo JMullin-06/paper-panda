@@ -17,7 +17,7 @@ public:
   static constexpr double kDt = 1.0 / 60.0;  // fixed update step (seconds)
 
   Game();
-  Game();
+  ~Game();
   Game(const Game&) = delete;
   Game& operator=(const Game&) = delete;
 
