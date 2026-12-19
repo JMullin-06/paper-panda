@@ -1,0 +1,23 @@
+{
+  "enemies": {
+    "moss_beetle": {
+      "maxHealth": 20, "width": 26, "height": 18, "color": [92, 150, 84],
+      "contactDamage": 1,
+      "patrolSpeed": 36, "idleTime": 1.2, "avoidLedges": true,
+      "detectRange": 110, "detectHeight": 40, "loseRange": 170,
+      "reactionTime": 0.4, "chaseSpeed": 62,
+      "attackRange": 0,
+      "hurtStun": 0.3, "knockbackResist": 0.0, "deathTime": 0.5
+    },
+    "bristle_boar": {
+      "maxHealth": 60, "width": 34, "height": 26, "color": [150, 92, 70],
+      "contactDamage": 1, "lungeDamage": 2,
+      "patrolSpeed": 30, "idleTime": 1.5, "avoidLedges": true,
+      "detectRange": 170, "detectHeight": 48, "loseRange": 260,
+      "reactionTime": 0.5, "chaseSpeed": 85,
+      "attackRange": 90, "attackWindup": 0.5, "attackActive": 0.35,
+      "attackRecovery": 0.6, "attackCooldown": 1.2, "lungeSpeed": 300,
+      "hurtStun": 0.18, "knockbackResist": 0.6, "deathTime": 0.6
+    }
+  }
+}

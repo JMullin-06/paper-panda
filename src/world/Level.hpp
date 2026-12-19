@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <optional>
 #include <vector>
+#include <string_view>
 
 namespace pp {
 
@@ -24,6 +25,16 @@ public:
   SDL_FPoint spawnFeet() const { return spawnFeet_; }
   const std::optional<SDL_FRect>& exitRect() const { return exit_; }
 
+    // All map objects whose Tiled class equals `type` (valid for this Level's lifetime).
+    std::vector<const TiledObject*> objectsOfType(std::string_view type) const;
+
+      float tileW() const { return static_cast<float>(map_.tileWidth); }
+  float tileH() const { return static_cast<float>(map_.tileHeight); }
+
+  // True if the rectangle overlaps any solid tile. Outside the map counts as
+  // solid on the left, right and top, and as open air below (so things can fall out).
+  bool overlapsSolid(const SDL_FRect& rect) const;
+  
   void render(Renderer& r, const Camera& cam) const;
 
 private:

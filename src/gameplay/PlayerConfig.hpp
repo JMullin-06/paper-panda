@@ -29,6 +29,15 @@ struct PlayerConfig {
   float coyoteTime = 0.10f;
   float jumpBufferTime = 0.10f;
   int maxAirJumps = 1;
+
+  // Health and damage
+  int maxHealth = 5;
+  float invulnTime = 1.0f;         // after taking a hit
+  float respawnInvulnTime = 1.5f;  // after respawning
+  float hurtStunTime = 0.30f;      // no control while knocked back
+  float stunDecel = 450.f;         // horizontal slowdown during the stun
+  float hurtKnockbackX = 240.f;    // px/s away from the source
+  float hurtKnockbackY = -300.f;   // px/s (negative = up)
 };
 
 }  // namespace pp

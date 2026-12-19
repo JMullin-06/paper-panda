@@ -53,13 +53,29 @@ add_executable(paperpanda
   src/core/Game.cpp
   src/input/InputManager.cpp
   src/render/Renderer.cpp
+  src/render/AnimationSet.cpp
+  src/render/Particles.cpp
   src/physics/PhysicsWorld.cpp
   src/gameplay/Player.cpp
+  src/gameplay/SwordConfig.cpp
+  src/gameplay/AbilityPickup.cpp
+  src/gameplay/TrainingDummy.cpp
   src/world/TiledMap.cpp
   src/world/WorldDatabase.cpp
   src/world/Level.cpp
   src/world/LevelSession.cpp
+  src/gameplay/EnemyDef.cpp
+  src/gameplay/Enemy.cpp
+  src/ui/Hud.cpp
   third_party/stb/stb_image.cpp)
+
+# Third-party code: don't hold it to a strict warning level
+if(MSVC)
+  set_source_files_properties(third_party/stb/stb_image.cpp PROPERTIES COMPILE_OPTIONS "/w")
+else()
+  set_source_files_properties(third_party/stb/stb_image.cpp PROPERTIES COMPILE_OPTIONS "-w")
+endif()
+
 target_include_directories(paperpanda PRIVATE src)
 target_include_directories(paperpanda SYSTEM PRIVATE ${STB_DIR})
 target_link_libraries(paperpanda PRIVATE SDL3::SDL3 box2d nlohmann_json::nlohmann_json)

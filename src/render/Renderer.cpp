@@ -1,4 +1,7 @@
 #include "render/Renderer.hpp"
+// The stb_image implementation is compiled in third_party/stb/stb_image.cpp.
+// Do NOT define STB_IMAGE_IMPLEMENTATION here (duplicate symbols).
+#include <stb_image.h>
 #include <stdexcept>
 
 namespace pp {
@@ -15,6 +18,8 @@ Renderer::Renderer(SDL_Window* window, int logicalW, int logicalH) {
   SDL_SetRenderVSync(renderer_.get(), 1);
   SDL_SetRenderLogicalPresentation(renderer_.get(), logicalW, logicalH,
                                    SDL_LOGICAL_PRESENTATION_LETTERBOX);
+  // Alpha is used by slash effects, particles and health bars.
+  SDL_SetRenderDrawBlendMode(renderer_.get(), SDL_BLENDMODE_BLEND);
 }
 
 void Renderer::beginFrame(SDL_Color c) {
@@ -45,11 +50,6 @@ SpriteSheet Renderer::loadSpriteSheet(const std::string& path, int frameW, int f
   return SpriteSheet{loadImage(path), frameW, frameH};
 }
 
-void Renderer::drawDebugText(float x, float y, const std::string& text) {
-  SDL_SetRenderDrawColor(renderer_.get(), 40, 30, 20, 255);
-  SDL_RenderDebugText(renderer_.get(), x, y, text.c_str());
-}
-
 SpriteSheet Renderer::createPlaceholderSheet(int frames, int frameW, int frameH, SDL_Color body) {
   std::unique_ptr<SDL_Surface, SdlDeleter> surf(
       SDL_CreateSurface(frameW * frames, frameH, SDL_PIXELFORMAT_RGBA32));
@@ -59,6 +59,7 @@ SpriteSheet Renderer::createPlaceholderSheet(int frames, int frameW, int frameH,
   const Uint32 bodyC = SDL_MapSurfaceRGBA(surf.get(), body.r, body.g, body.b, 255);
   const Uint32 tailC = SDL_MapSurfaceRGBA(surf.get(), body.r / 2, body.g / 2, body.b / 2, 255);
   const Uint32 footC = SDL_MapSurfaceRGBA(surf.get(), 60, 40, 30, 255);
+  const Uint32 bladeC = SDL_MapSurfaceRGBA(surf.get(), 235, 238, 245, 255);
 
   for (int f = 0; f < frames; ++f) {
     const int ox = f * frameW;
@@ -75,6 +76,12 @@ SpriteSheet Renderer::createPlaceholderSheet(int frames, int frameW, int frameH,
                frameH / 4 - (3 - lift)};
     SDL_FillSurfaceRect(surf.get(), &l, footC);
     SDL_FillSurfaceRect(surf.get(), &r, footC);
+    // Frames 4+ are attack frames: a pale blade arm that reaches further
+    // on each frame of a 3-frame swing.
+    if (f >= 4) {
+      SDL_Rect arm{ox + frameW * 5 / 8, frameH * 3 / 8, 4 + (f % 3) * 3, 4};
+      SDL_FillSurfaceRect(surf.get(), &arm, bladeC);
+    }
   }
 
   SDL_Texture* tex = SDL_CreateTextureFromSurface(renderer_.get(), surf.get());
@@ -102,6 +109,18 @@ void Renderer::fillRect(const SDL_FRect& r, SDL_Color c, const Camera& cam) {
   const SDL_FRect dst{p.x, p.y, r.w, r.h};
   SDL_SetRenderDrawColor(renderer_.get(), c.r, c.g, c.b, c.a);
   SDL_RenderFillRect(renderer_.get(), &dst);
+}
+
+void Renderer::strokeRect(const SDL_FRect& r, SDL_Color c, const Camera& cam) {
+  const SDL_FPoint p = cam.toScreen(r.x, r.y);
+  const SDL_FRect dst{p.x, p.y, r.w, r.h};
+  SDL_SetRenderDrawColor(renderer_.get(), c.r, c.g, c.b, c.a);
+  SDL_RenderRect(renderer_.get(), &dst);
+}
+
+void Renderer::drawDebugText(float x, float y, const std::string& text) {
+  SDL_SetRenderDrawColor(renderer_.get(), 40, 30, 20, 255);
+  SDL_RenderDebugText(renderer_.get(), x, y, text.c_str());
 }
 
 }  // namespace pp

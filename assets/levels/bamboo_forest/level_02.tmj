@@ -11,7 +11,7 @@
  "version": "1.10",
  "tiledversion": "1.10.2",
  "nextlayerid": 3,
- "nextobjectid": 3,
+ "nextobjectid": 8,
  "tilesets": [
   {
    "firstgid": 1,
@@ -551,6 +551,86 @@
      "height": 96,
      "rotation": 0,
      "visible": true
+    },
+    {
+     "id": 3,
+     "name": "dummy_a",
+     "class": "TrainingDummy",
+     "point": true,
+     "x": 368,
+     "y": 448,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 4,
+     "name": "dummy_b",
+     "class": "TrainingDummy",
+     "point": true,
+     "x": 656,
+     "y": 448,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 5,
+     "name": "beetle_a",
+     "class": "Enemy",
+     "point": true,
+     "x": 240,
+     "y": 448,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "enemy",
+       "type": "string",
+       "value": "moss_beetle"
+      }
+     ]
+    },
+    {
+     "id": 6,
+     "name": "boar_a",
+     "class": "Enemy",
+     "point": true,
+     "x": 720,
+     "y": 448,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "enemy",
+       "type": "string",
+       "value": "bristle_boar"
+      }
+     ]
+    },
+    {
+     "id": 7,
+     "name": "spikes",
+     "class": "Hazard",
+     "x": 768,
+     "y": 432,
+     "width": 64,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "damage",
+       "type": "int",
+       "value": 1
+      }
+     ]
     }
    ]
   }

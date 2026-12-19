@@ -1,0 +1,42 @@
+#include "ui/Hud.hpp"
+#include <string_view>
+
+namespace pp {
+
+void drawHud(Renderer& r, const Player& player, int logicalW, int logicalH) {
+  // A camera at (0,0) makes world-space draw calls behave as screen space.
+  const Camera screen{static_cast<float>(logicalW), static_cast<float>(logicalH)};
+  constexpr float kPad = 8.f;
+  constexpr float kHeart = 14.f;
+  constexpr float kGap = 4.f;
+
+  for (int i = 0; i < player.maxHealth(); ++i) {
+    const float x = kPad + static_cast<float>(i) * (kHeart + kGap);
+    const bool full = i < player.health();
+    r.fillRect({x - 1.f, kPad - 1.f, kHeart + 2.f, kHeart + 2.f}, {40, 25, 20, 255}, screen);
+    r.fillRect({x, kPad, kHeart, kHeart},
+               full ? SDL_Color{210, 60, 50, 255} : SDL_Color{90, 80, 75, 255}, screen);
+    if (full) r.fillRect({x + 2.f, kPad + 2.f, 4.f, 3.f}, {255, 170, 150, 255}, screen);
+  }
+
+  struct Slot {
+    std::string_view id;
+    SDL_Color tint;
+  };
+  static constexpr Slot kSlots[] = {
+      {"sword", {255, 220, 110, 255}},
+      {"doubleJump", {110, 220, 255, 255}},
+      {"boomerang", {255, 160, 80, 255}},
+  };
+  constexpr float kSlot = 12.f;
+  const float y = kPad + kHeart + 8.f;
+  float x = kPad;
+  for (const Slot& s : kSlots) {
+    r.fillRect({x - 1.f, y - 1.f, kSlot + 2.f, kSlot + 2.f}, {40, 25, 20, 255}, screen);
+    r.fillRect({x, y, kSlot, kSlot},
+               player.abilities().has(s.id) ? s.tint : SDL_Color{70, 62, 58, 255}, screen);
+    x += kSlot + kGap;
+  }
+}
+
+}  // namespace pp

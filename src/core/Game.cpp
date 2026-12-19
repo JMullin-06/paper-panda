@@ -1,4 +1,5 @@
 #include "core/Game.hpp"
+#include "ui/Hud.hpp"
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
@@ -10,6 +11,15 @@ namespace pp {
 namespace {
 constexpr const char* kPandaSheetPath = "assets/sprites/panda.png";
 constexpr const char* kWorldsPath = "assets/data/worlds.json";
+constexpr const char* kAnimationsPath = "assets/data/panda_animations.json";
+constexpr const char* kWeaponsPath = "assets/data/weapons.json";
+constexpr const char* kEnemiesPath = "assets/data/enemies.json";
+
+constexpr float kIntroRiseTime = 0.6f;    // icon floats up over the panda
+constexpr float kIntroPanelDelay = 0.6f;  // the tutorial panel appears after the icon rises
+constexpr float kShakeDuration = 0.12f;
+constexpr float kRespawnDelay = 0.8f;     // death screen shows its prompt after this
+constexpr float kDeathFadeTime = 0.6f;
 }  // namespace
 
 Game::Game() {
@@ -22,12 +32,24 @@ Game::Game() {
   }
   renderer_ = std::make_unique<Renderer>(window_.get(), kLogicalW, kLogicalH);
 
-  // Use real art if present (4+ frames of 32x32 in a horizontal strip),
-  // otherwise fall back to the procedural placeholder.
+  playerData_.animations = AnimationSet::load(kAnimationsPath);
+  playerData_.sword = SwordConfig::load(kWeaponsPath);
+  enemies_ = EnemyDatabase::load(kEnemiesPath);
+
+  // Use real art if present, otherwise a procedural placeholder. Either way the
+  // sheet must contain every frame the animation data refers to.
+  const AnimationSet& anims = playerData_.animations;
+  const int framesNeeded = anims.requiredFrames();
   if (std::filesystem::exists(kPandaSheetPath)) {
-    pandaSheet_ = renderer_->loadSpriteSheet(kPandaSheetPath, 32, 32);
+    pandaSheet_ = renderer_->loadSpriteSheet(kPandaSheetPath, anims.frameWidth(), anims.frameHeight());
+    if (pandaSheet_.columns() < framesNeeded) {
+      throw std::runtime_error(std::string(kPandaSheetPath) + " has " +
+                               std::to_string(pandaSheet_.columns()) + " frames but " +
+                               kAnimationsPath + " needs " + std::to_string(framesNeeded));
+    }
   } else {
-    pandaSheet_ = renderer_->createPlaceholderSheet(4, 32, 32, SDL_Color{200, 80, 40, 255});
+    pandaSheet_ = renderer_->createPlaceholderSheet(framesNeeded, anims.frameWidth(),
+                                                    anims.frameHeight(), SDL_Color{200, 80, 40, 255});
   }
 
   worlds_ = WorldDatabase::load(kWorldsPath);
@@ -49,8 +71,8 @@ void Game::loadLevel(std::size_t worldIndex, int levelNumber) {
   const Abilities abilities = session_ ? session_->player().abilities() : Abilities{};
 
   // Build the new session first so a bad map leaves the current level intact.
-  auto next = std::make_unique<LevelSession>(*renderer_, world.levelPath(levelNumber),
-                                             PlayerConfig{}, abilities);
+  auto next = std::make_unique<LevelSession>(*renderer_, world.levelPath(levelNumber), playerData_,
+                                             enemies_, abilities);
   session_ = std::move(next);
   worldIndex_ = worldIndex;
   levelNumber_ = levelNumber;
@@ -110,11 +132,12 @@ void Game::handleEvents() {
 
     // Temporary developer shortcuts (raw keys on purpose; not rebindable).
     if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+      Player& p = session_->player();
       if (e.key.scancode == SDL_SCANCODE_F1) debugOverlay_ = !debugOverlay_;
-      if (e.key.scancode == SDL_SCANCODE_F2) {
-        Abilities& a = session_->player().abilities();
-        a.doubleJump = !a.doubleJump;
-      }
+      if (e.key.scancode == SDL_SCANCODE_F2) p.abilities().doubleJump = !p.abilities().doubleJump;
+      if (e.key.scancode == SDL_SCANCODE_F3) p.abilities().sword = !p.abilities().sword;
+      if (e.key.scancode == SDL_SCANCODE_F4) debugBoxes_ = !debugBoxes_;
+      if (e.key.scancode == SDL_SCANCODE_F5) p.restoreHealth();
     }
   }
 }
@@ -123,9 +146,30 @@ void Game::update(float dt) {
   // Temporary: Pause quits until the pause menu exists.
   if (input_.pressed(Action::Pause)) running_ = false;
 
-  if (state_ == State::LevelComplete) {
-    if (input_.pressed(Action::Interact)) advanceLevel();
-    return;
+  switch (state_) {
+    case State::LevelComplete:
+      session_->updateEffects(dt);
+      if (input_.pressed(Action::Interact)) advanceLevel();
+      return;
+    case State::AbilityIntro:
+      introTime_ += dt;
+      session_->updateEffects(dt);
+      if (introTime_ >= kIntroPanelDelay && input_.pressed(Action::Interact)) {
+        state_ = State::Playing;
+      }
+      return;
+    case State::Dead:
+      deadTime_ += dt;
+      session_->updateEffects(dt);
+      if (deadTime_ >= kRespawnDelay && input_.pressed(Action::Interact)) {
+        session_->respawnPlayer();
+        const SDL_FPoint c = session_->player().renderCenter(0.f);
+        camera_.snapTo(c.x, c.y);
+        state_ = State::Playing;
+      }
+      return;
+    case State::Playing:
+      break;
   }
 
   switch (session_->update(input_, dt)) {
@@ -137,57 +181,114 @@ void Game::update(float dt) {
     case LevelSession::Event::ReachedExit:
       state_ = State::LevelComplete;
       break;
+    case LevelSession::Event::AbilityUnlocked:
+      if (session_->lastUnlocked()) {
+        state_ = State::AbilityIntro;
+        introTime_ = 0.f;
+      }
+      break;
+    case LevelSession::Event::PlayerDied:
+      state_ = State::Dead;
+      deadTime_ = 0.f;
+      break;
     case LevelSession::Event::None:
       break;
   }
+
+  const float shake = session_->consumeShake();
+  if (shake > 0.f) camera_.shake(shake, kShakeDuration);
 }
 
 void Game::updateCamera(float alpha, float frameDt) {
   const SDL_FPoint c = session_->player().renderCenter(alpha);
   camera_.follow(c.x, c.y, frameDt);
+  camera_.updateShake(frameDt);
 }
 
-void Game::drawLevelCompletePanel(Renderer& r) {
+void Game::drawPanel(Renderer& r, const std::vector<std::string>& lines) {
   // A camera at (0,0) makes world-space draw calls behave as screen space.
   const Camera screen{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
-  const std::string title = "LEVEL COMPLETE";
-  const std::string hint =
-      hasNextLevel() ? "Press E for the next level" : "No more levels yet. Press E to replay the world";
+  constexpr float kLineH = 12.f;
 
-  const float w = static_cast<float>(std::max(title.size(), hint.size()) * 8 + 32);
-  const float h = 64.f;
+  std::size_t longest = 0;
+  for (const std::string& l : lines) longest = std::max(longest, l.size());
+
+  const float w = static_cast<float>(longest * 8) + 32.f;
+  const float h = static_cast<float>(lines.size()) * kLineH + 24.f;
   const float x = (static_cast<float>(kLogicalW) - w) * 0.5f;
   const float y = (static_cast<float>(kLogicalH) - h) * 0.5f;
   r.fillRect({x - 2.f, y - 2.f, w + 4.f, h + 4.f}, {60, 45, 35, 255}, screen);
   r.fillRect({x, y, w, h}, {245, 235, 210, 255}, screen);
-  r.drawDebugText(x + (w - static_cast<float>(title.size() * 8)) * 0.5f, y + 16.f, title);
-  r.drawDebugText(x + (w - static_cast<float>(hint.size() * 8)) * 0.5f, y + 38.f, hint);
+
+  for (std::size_t i = 0; i < lines.size(); ++i) {
+    if (lines[i].empty()) continue;
+    const float tx = x + (w - static_cast<float>(lines[i].size() * 8)) * 0.5f;
+    r.drawDebugText(tx, y + 12.f + static_cast<float>(i) * kLineH, lines[i]);
+  }
+}
+
+void Game::drawAbilityIntro(Renderer& r, float alpha) {
+  const AbilityInfo* info = session_->lastUnlocked();
+  if (!info) return;
+
+  // The icon floats up above the panda's head (world space, so it follows the camera).
+  const SDL_FPoint c = session_->player().renderCenter(alpha);
+  const float rise = std::min(introTime_ / kIntroRiseTime, 1.f);
+  drawAbilityIcon(r, camera_, info->id, {c.x, c.y - 30.f - rise * 22.f}, introTime_);
+
+  if (introTime_ < kIntroPanelDelay) return;
+  std::vector<std::string> lines;
+  lines.push_back(std::string(info->name) + " ACQUIRED!");
+  lines.emplace_back();
+  for (const std::string_view line : info->tutorial) lines.emplace_back(line);
+  lines.emplace_back();
+  lines.emplace_back("Press E to continue");
+  drawPanel(r, lines);
+}
+
+void Game::drawDeathScreen(Renderer& r) {
+  const Camera screen{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
+  const float fade = std::min(deadTime_ / kDeathFadeTime, 1.f);
+  r.fillRect({0.f, 0.f, static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)},
+             {25, 10, 10, static_cast<Uint8>(fade * 150.f)}, screen);
+  if (deadTime_ >= kRespawnDelay) {
+    drawPanel(r, {"YOU DIED", "", "Press E to respawn"});
+  }
 }
 
 void Game::render(float alpha) {
   Renderer& r = *renderer_;
   r.beginFrame({235, 225, 200, 255});  // paper-ish background
 
-  session_->level().render(r, camera_);
+  session_->render(r, camera_, pandaSheet_, alpha, debugBoxes_);
+
   const Player& player = session_->player();
-  const SDL_FPoint sp = player.spritePosition(alpha);
-  r.drawSprite(pandaSheet_, player.frame(), sp.x, sp.y, player.facingLeft(), camera_);
+  drawHud(r, player, kLogicalW, kLogicalH);
 
   if (debugOverlay_) {
-    char line[128];
+    constexpr float kTop = 52.f;  // below the HUD
+    char line[160];
     const SDL_FPoint v = player.velocity();
-    std::snprintf(line, sizeof line, "grounded:%d vx:%4.0f vy:%5.0f airJumps:%d", player.grounded(),
-                  v.x, v.y, player.airJumpsUsed());
-    r.drawDebugText(6.f, 6.f, line);
-    std::snprintf(line, sizeof line, "F1 overlay  F2 double jump: %s",
-                  player.abilities().doubleJump ? "ON" : "OFF");
-    r.drawDebugText(6.f, 18.f, line);
+    std::snprintf(line, sizeof line, "hp:%d/%d inv:%d grounded:%d vx:%4.0f vy:%5.0f", player.health(),
+                  player.maxHealth(), player.invulnerable(), player.grounded(), v.x, v.y);
+    r.drawDebugText(6.f, kTop, line);
+    std::snprintf(line, sizeof line, "dblJump:%s  sword:%s  swingStep:%d",
+                  player.abilities().doubleJump ? "ON" : "OFF",
+                  player.abilities().sword ? "ON" : "OFF", player.attackStep());
+    r.drawDebugText(6.f, kTop + 12.f, line);
+    r.drawDebugText(6.f, kTop + 24.f, "F1 overlay F2 dbl-jump F3 sword F4 boxes F5 heal");
     std::snprintf(line, sizeof line, "%s  L%02d", worlds_.worlds()[worldIndex_].name.c_str(),
                   levelNumber_);
-    r.drawDebugText(6.f, 30.f, line);
+    r.drawDebugText(6.f, kTop + 36.f, line);
   }
 
-  if (state_ == State::LevelComplete) drawLevelCompletePanel(r);
+  if (state_ == State::AbilityIntro) drawAbilityIntro(r, alpha);
+  if (state_ == State::Dead) drawDeathScreen(r);
+  if (state_ == State::LevelComplete) {
+    drawPanel(r, {"LEVEL COMPLETE", "",
+                  hasNextLevel() ? "Press E for the next level"
+                                 : "No more levels yet. Press E to replay the world"});
+  }
   r.endFrame();
 }
 

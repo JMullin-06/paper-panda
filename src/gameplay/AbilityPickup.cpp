@@ -1,0 +1,38 @@
+#include "gameplay/AbilityPickup.hpp"
+#include <cmath>
+
+namespace pp {
+
+namespace {
+SDL_Color tintFor(std::string_view id) {
+  if (id == "sword") return {255, 220, 110, 255};
+  if (id == "doubleJump") return {110, 220, 255, 255};
+  if (id == "boomerang") return {255, 160, 80, 255};
+  return {255, 255, 255, 255};
+}
+}  // namespace
+
+void drawAbilityIcon(Renderer& r, const Camera& cam, std::string_view abilityId, SDL_FPoint c,
+                     float time) {
+  const SDL_Color tint = tintFor(abilityId);
+  const float pulse = 0.5f + 0.5f * std::sin(time * 5.f);
+
+  SDL_Color outer = tint;
+  outer.a = 35;
+  SDL_Color inner = tint;
+  inner.a = static_cast<Uint8>(55.f + pulse * 70.f);
+  r.fillRect({c.x - 15.f, c.y - 15.f, 30.f, 30.f}, outer, cam);
+  r.fillRect({c.x - 11.f, c.y - 11.f, 22.f, 22.f}, inner, cam);
+
+  r.fillRect({c.x - 2.f, c.y - 10.f, 4.f, 14.f}, {235, 238, 245, 255}, cam);  // blade
+  r.fillRect({c.x - 6.f, c.y + 4.f, 12.f, 3.f}, {200, 160, 60, 255}, cam);    // guard
+  r.fillRect({c.x - 2.f, c.y + 7.f, 4.f, 5.f}, {110, 70, 40, 255}, cam);      // grip
+}
+
+void AbilityPickup::render(Renderer& r, const Camera& cam) const {
+  if (collected_) return;
+  const float bob = std::sin(time_ * 3.f) * 3.f;
+  drawAbilityIcon(r, cam, abilityId_, {feet_.x, feet_.y - 18.f + bob}, time_);
+}
+
+}  // namespace pp

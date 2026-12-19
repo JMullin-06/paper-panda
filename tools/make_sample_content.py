@@ -89,14 +89,31 @@ class Grid:
         return out
 
 
-def write_map(path, grid, spawn_feet, exit_rect):
+def point_obj(oid, name, cls, x, y, props=None):
+    obj = {"id": oid, "name": name, "class": cls, "point": True, "x": x, "y": y,
+           "width": 0, "height": 0, "rotation": 0, "visible": True}
+    if props:
+        obj["properties"] = [{"name": k, "type": "string", "value": v} for k, v in props.items()]
+    return obj
+
+
+def write_map(path, grid, spawn_feet, exit_rect, extra_objects=()):
+    objects = [
+        {"id": 1, "name": "spawn", "class": "PlayerSpawn", "point": True,
+         "x": spawn_feet[0], "y": spawn_feet[1], "width": 0, "height": 0,
+         "rotation": 0, "visible": True},
+        {"id": 2, "name": "exit", "class": "LevelExit",
+         "x": exit_rect[0], "y": exit_rect[1],
+         "width": exit_rect[2], "height": exit_rect[3],
+         "rotation": 0, "visible": True},
+    ] + list(extra_objects)
     data = {
         "compressionlevel": -1, "infinite": False,
         "width": grid.w, "height": grid.h,
         "tilewidth": TILE, "tileheight": TILE,
         "orientation": "orthogonal", "renderorder": "right-down",
         "type": "map", "version": "1.10", "tiledversion": "1.10.2",
-        "nextlayerid": 3, "nextobjectid": 3,
+        "nextlayerid": 3, "nextobjectid": len(objects) + 1,
         "tilesets": [{"firstgid": 1, "source": "../../tilesets/placeholder.tsj"}],
         "layers": [
             {"id": 1, "name": "Ground", "type": "tilelayer", "x": 0, "y": 0,
@@ -104,20 +121,20 @@ def write_map(path, grid, spawn_feet, exit_rect):
              "properties": [{"name": "solid", "type": "bool", "value": True}],
              "data": grid.gids()},
             {"id": 2, "name": "Objects", "type": "objectgroup", "draworder": "topdown",
-             "opacity": 1, "visible": True, "x": 0, "y": 0,
-             "objects": [
-                 {"id": 1, "name": "spawn", "class": "PlayerSpawn", "point": True,
-                  "x": spawn_feet[0], "y": spawn_feet[1], "width": 0, "height": 0,
-                  "rotation": 0, "visible": True},
-                 {"id": 2, "name": "exit", "class": "LevelExit",
-                  "x": exit_rect[0], "y": exit_rect[1],
-                  "width": exit_rect[2], "height": exit_rect[3],
-                  "rotation": 0, "visible": True},
-             ]},
+             "opacity": 1, "visible": True, "x": 0, "y": 0, "objects": objects},
         ],
     }
     with open(path, "w") as f:
         json.dump(data, f, indent=1)
+
+def rect_obj(oid, name, cls, x, y, w, h, props=None):
+    obj = {"id": oid, "name": name, "class": cls, "x": x, "y": y,
+           "width": w, "height": h, "rotation": 0, "visible": True}
+    if props:
+        obj["properties"] = [
+            {"name": k, "type": "int" if isinstance(v, int) else "string", "value": v}
+            for k, v in props.items()]
+    return obj
 
 
 def level_01():
@@ -133,9 +150,18 @@ def level_01():
     for r in (20, 21):   # floor with a 4-tile pit (cols 30-33): needs a sprint jump
         g.fill(r, 0, 29)
         g.fill(r, 34, 49)
+    extra = [
+        point_obj(3, "sword", "AbilityPickup", 14 * TILE + 16, 20 * TILE, {"ability": "sword"}),
+        point_obj(4, "dummy_a", "TrainingDummy", 20 * TILE + 16, 20 * TILE),
+        point_obj(5, "dummy_b", "TrainingDummy", 26 * TILE + 16, 20 * TILE),
+        point_obj(6, "beetle_a", "Enemy", 9 * TILE + 16, 20 * TILE, {"enemy": "moss_beetle"}),
+        point_obj(7, "boar_a", "Enemy", 36 * TILE + 16, 20 * TILE, {"enemy": "bristle_boar"}),
+        point_obj(8, "beetle_b", "Enemy", 40 * TILE + 16, 18 * TILE, {"enemy": "moss_beetle"}),
+    ]
     write_map(f"{LEVEL_DIR}/level_01.tmj", g,
               spawn_feet=(3 * TILE + 16, 20 * TILE),
-              exit_rect=(47 * TILE, 17 * TILE, 2 * TILE, 3 * TILE))
+              exit_rect=(47 * TILE, 17 * TILE, 2 * TILE, 3 * TILE),
+              extra_objects=extra)
 
 
 def level_02():
@@ -145,10 +171,17 @@ def level_02():
     for r in (14, 15):   # 3-tile pit (cols 14-16)
         g.fill(r, 0, 13)
         g.fill(r, 17, 29)
+    extra = [
+        point_obj(3, "dummy_a", "TrainingDummy", 11 * TILE + 16, 14 * TILE),
+        point_obj(4, "dummy_b", "TrainingDummy", 20 * TILE + 16, 14 * TILE),
+        point_obj(5, "beetle_a", "Enemy", 7 * TILE + 16, 14 * TILE, {"enemy": "moss_beetle"}),
+        point_obj(6, "boar_a", "Enemy", 22 * TILE + 16, 14 * TILE, {"enemy": "bristle_boar"}),
+        rect_obj(7, "spikes", "Hazard", 24 * TILE, 14 * TILE - 16, 2 * TILE, 16, {"damage": 1}),
+    ]
     write_map(f"{LEVEL_DIR}/level_02.tmj", g,
               spawn_feet=(2 * TILE + 16, 14 * TILE),
-              exit_rect=(26 * TILE, 11 * TILE, 2 * TILE, 3 * TILE))
-
+              exit_rect=(26 * TILE, 11 * TILE, 2 * TILE, 3 * TILE),
+              extra_objects=extra)
 
 if __name__ == "__main__":
     os.makedirs(LEVEL_DIR, exist_ok=True)

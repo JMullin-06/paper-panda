@@ -16,13 +16,19 @@ public:
   // Switching to the animation that is already playing does not restart it.
   void play(const Animation& anim) {
     if (anim == current_) return;
+    playFromStart(anim);
+  }
+
+  // Always restarts (used for attacks, which must replay even if identical).
+  void playFromStart(const Animation& anim) {
     current_ = anim;
     time_ = 0.f;
+    finished_ = false;
   }
 
   void update(float dt) {
     time_ += dt;
-    finished_ = !current_.loop && time_ * current_.fps >= current_.frameCount;
+    finished_ = !current_.loop && time_ * current_.fps >= static_cast<float>(current_.frameCount);
   }
 
   int frame() const {

@@ -17,6 +17,31 @@ Level::Level(PhysicsWorld& world, Renderer& renderer, const std::filesystem::pat
   buildColliders(world);
 }
 
+bool Level::overlapsSolid(const SDL_FRect& r) const {
+  const float tw = static_cast<float>(map_.tileWidth);
+  const float th = static_cast<float>(map_.tileHeight);
+  const int c0 = static_cast<int>(std::floor(r.x / tw));
+  const int c1 = static_cast<int>(std::ceil((r.x + r.w) / tw)) - 1;  // touching an edge is not overlap
+  const int r0 = static_cast<int>(std::floor(r.y / th));
+  const int r1 = static_cast<int>(std::ceil((r.y + r.h) / th)) - 1;
+  for (int row = r0; row <= r1; ++row) {
+    for (int col = c0; col <= c1; ++col) {
+      if (col < 0 || col >= map_.width || row < 0) return true;
+      if (row >= map_.height) continue;
+      if (solid_[static_cast<std::size_t>(row * map_.width + col)] != 0) return true;
+    }
+  }
+  return false;
+}
+
+std::vector<const TiledObject*> Level::objectsOfType(std::string_view type) const {
+  std::vector<const TiledObject*> out;
+  for (const TiledObject& o : map_.objects) {
+    if (o.type == type) out.push_back(&o);
+  }
+  return out;
+}
+
 void Level::readObjects(const std::filesystem::path& mapFile) {
   bool foundSpawn = false;
   for (const TiledObject& o : map_.objects) {
@@ -114,10 +139,10 @@ auto Level::tilesetFor(std::uint32_t gid) const -> const Tileset* {
 void Level::render(Renderer& r, const Camera& cam) const {
   const float tw = static_cast<float>(map_.tileWidth);
   const float th = static_cast<float>(map_.tileHeight);
-  const int c0 = std::max(0, static_cast<int>(std::floor(cam.x() / tw)));
-  const int c1 = std::min(map_.width - 1, static_cast<int>(std::floor((cam.x() + cam.viewW()) / tw)));
-  const int r0 = std::max(0, static_cast<int>(std::floor(cam.y() / th)));
-  const int r1 = std::min(map_.height - 1, static_cast<int>(std::floor((cam.y() + cam.viewH()) / th)));
+  const int c0 = std::max(0, static_cast<int>(std::floor(cam.x() / tw)) - 1);
+  const int c1 = std::min(map_.width - 1, static_cast<int>(std::floor((cam.x() + cam.viewW()) / tw)) + 1);
+  const int r0 = std::max(0, static_cast<int>(std::floor(cam.y() / th)) - 1);
+  const int r1 = std::min(map_.height - 1, static_cast<int>(std::floor((cam.y() + cam.viewH()) / th)) + 1);
 
   for (const TiledTileLayer& layer : map_.tileLayers) {
     if (!layer.visible) continue;

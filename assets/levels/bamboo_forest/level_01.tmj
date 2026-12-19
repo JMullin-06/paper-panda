@@ -11,7 +11,7 @@
  "version": "1.10",
  "tiledversion": "1.10.2",
  "nextlayerid": 3,
- "nextobjectid": 3,
+ "nextobjectid": 9,
  "tilesets": [
   {
    "firstgid": 1,
@@ -1171,6 +1171,106 @@
      "height": 96,
      "rotation": 0,
      "visible": true
+    },
+    {
+     "id": 3,
+     "name": "sword",
+     "class": "AbilityPickup",
+     "point": true,
+     "x": 464,
+     "y": 640,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "ability",
+       "type": "string",
+       "value": "sword"
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "name": "dummy_a",
+     "class": "TrainingDummy",
+     "point": true,
+     "x": 656,
+     "y": 640,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 5,
+     "name": "dummy_b",
+     "class": "TrainingDummy",
+     "point": true,
+     "x": 848,
+     "y": 640,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 6,
+     "name": "beetle_a",
+     "class": "Enemy",
+     "point": true,
+     "x": 304,
+     "y": 640,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "enemy",
+       "type": "string",
+       "value": "moss_beetle"
+      }
+     ]
+    },
+    {
+     "id": 7,
+     "name": "boar_a",
+     "class": "Enemy",
+     "point": true,
+     "x": 1168,
+     "y": 640,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "enemy",
+       "type": "string",
+       "value": "bristle_boar"
+      }
+     ]
+    },
+    {
+     "id": 8,
+     "name": "beetle_b",
+     "class": "Enemy",
+     "point": true,
+     "x": 1296,
+     "y": 576,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "enemy",
+       "type": "string",
+       "value": "moss_beetle"
+      }
+     ]
     }
    ]
   }

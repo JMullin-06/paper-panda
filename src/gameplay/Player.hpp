@@ -1,18 +1,37 @@
 #pragma once
+#include "combat/Hit.hpp"
 #include "gameplay/Abilities.hpp"
 #include "gameplay/PlayerConfig.hpp"
+#include "gameplay/PlayerData.hpp"
 #include "input/InputManager.hpp"
 #include "physics/PhysicsWorld.hpp"
 #include "render/Animator.hpp"
 #include <SDL3/SDL.h>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <vector>
 
 namespace pp {
 
+// A live sword hitbox this tick, plus what it delivers.
+struct SwordStrike {
+  SDL_FRect rect;
+  Hit hit;
+};
+
+// What to draw for the slash effect.
+struct SlashVisual {
+  SDL_FRect rect;
+  AttackDir dir;
+  int facing;      // +1 right, -1 left
+  float progress;  // 0 at the start of the active window, 1 when fully faded
+};
+
 class Player {
 public:
-  static constexpr float kSpriteSize = 32.f;
-
-  Player(PhysicsWorld& world, const PlayerConfig& config, SDL_FPoint feet);
+  // `data` must outlive the player.
+  Player(PhysicsWorld& world, const PlayerData& data, SDL_FPoint feet);
   ~Player();
   Player(const Player&) = delete;
   Player& operator=(const Player&) = delete;
@@ -24,9 +43,9 @@ public:
 
   // Interpolated between the last two physics states (alpha in [0,1)).
   SDL_FPoint renderCenter(float alpha) const;
-  SDL_FPoint spritePosition(float alpha) const;  // top-left of the 32x32 sprite
+  SDL_FPoint spritePosition(float alpha) const;  // top-left of the sprite
+
   SDL_FRect bounds() const;  // collision AABB in pixels (current physics state)
-  
   SDL_FPoint feet() const { return {pos_.x, pos_.y + halfHeight()}; }
   int frame() const { return animator_.frame(); }
   bool facingLeft() const { return facingLeft_; }
@@ -36,12 +55,56 @@ public:
   Abilities& abilities() { return abilities_; }
   const Abilities& abilities() const { return abilities_; }
 
+  // --- Health ---
+  int health() const { return health_; }
+  int maxHealth() const { return cfg_.maxHealth; }
+  bool dead() const { return dead_; }
+  bool invulnerable() const { return invuln_ > 0.f; }
+  // True on the "off" frames of the post-hit blink (skip drawing the sprite).
+  bool blinkHidden() const {
+    return !dead_ && invuln_ > 0.f && (static_cast<int>(invuln_ * 16.f) % 2 == 0);
+  }
+  // Applies damage and knockback away from the source (knockDir: -1 left, +1 right,
+  // 0 none). Returns false if nothing happened (dead or invulnerable, unless
+  // ignoreInvuln). Death is reported through dead().
+  bool takeDamage(int amount, float knockDir, bool ignoreInvuln = false);
+  // Full health, brief invulnerability, back at `feet`.
+  void revive(SDL_FPoint feet);
+  void restoreHealth() {
+    if (!dead_) health_ = cfg_.maxHealth;
+  }
+
+  // --- Sword ---
+  bool attacking() const { return attackStep_ >= 0; }
+  int attackStep() const { return attackStep_; }  // -1 when not swinging
+  // Present only while the hitbox is live (the active window of a swing).
+  std::optional<SwordStrike> activeStrike() const;
+  // Present from the start of the active window until the slash has faded.
+  std::optional<SlashVisual> slashVisual(float alpha) const;
+
 private:
+  struct StateAnims {
+    Animation idle, walk, sprint, jump, fall, hurt, death;
+  };
+
   float halfHeight() const { return cfg_.bodyHalfSegment + cfg_.bodyRadius; }
+  const SwordConfig& sword() const { return data_.sword; }
+  const SwordStep& currentStep() const {
+    return data_.sword.steps[static_cast<std::size_t>(attackStep_)];
+  }
   bool touchingGround() const;
 
-  PlayerConfig cfg_;
+  void updateSword(const InputManager& input, float dt, float& vx);
+  void startAttack(int step, const InputManager& input, float& vx);
+  void cancelAttack();
+  SDL_FRect swordRectAt(SDL_FPoint center, const SwordStep& step, AttackDir dir, int facing) const;
+  SDL_FPoint knockbackFor(const SwordStep& step) const;
+
+  const PlayerData& data_;
+  const PlayerConfig& cfg_;
   Abilities abilities_;
+  StateAnims anim_;
+  std::vector<Animation> swordAnims_;  // one per combo step, fps fitted to the step duration
   b2BodyId body_ = b2_nullBodyId;
   b2ShapeId shape_ = b2_nullShapeId;
 
@@ -53,6 +116,23 @@ private:
   float coyote_ = 0.f;
   float jumpBuffer_ = 0.f;
   int airJumpsUsed_ = 0;
+
+  // Health
+  int health_ = 0;
+  bool dead_ = false;
+  float invuln_ = 0.f;
+  float hurtTimer_ = 0.f;  // > 0: knocked back, no control
+
+  // Sword state. attackStep_ == -1 means not swinging.
+  int attackStep_ = -1;
+  float attackTime_ = 0.f;
+  bool attackQueued_ = false;  // a click arrived mid-swing; chain when the step ends
+  int nextComboStep_ = 0;      // step a click within comboTimer_ will start
+  float comboTimer_ = 0.f;
+  float swordCooldown_ = 0.f;
+  AttackDir attackDir_ = AttackDir::Forward;
+  int attackFacing_ = 1;
+  std::uint32_t attackId_ = 0;
 };
 
 }  // namespace pp
