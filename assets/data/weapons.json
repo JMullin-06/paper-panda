@@ -13,5 +13,18 @@
       { "animation": "attack_3", "damage": 18, "knockback": [380, -220],
         "windup": 0.09, "active": 0.10, "recovery": 0.22, "reach": 44, "arc": 38, "lunge": 160 }
     ]
+  },
+  "boomerang": {
+    "damage": 8,
+    "knockback": [170, -90],
+    "throwSpeed": 420,
+    "outTime": 0.9,
+    "curveAccel": 100,
+    "returnAccel": 1600,
+    "returnMaxSpeed": 460,
+    "catchRadius": 16,
+    "hitSize": 14,
+    "cooldown": 0.25,
+    "throwAnimTime": 0.2
   }
 }

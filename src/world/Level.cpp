@@ -31,7 +31,30 @@ bool Level::overlapsSolid(const SDL_FRect& r) const {
       if (solid_[static_cast<std::size_t>(row * map_.width + col)] != 0) return true;
     }
   }
+  for (const Blocker& b : blockers_) {
+    if (!b.open && SDL_HasRectIntersectionFloat(&r, &b.rect)) return true;
+  }
   return false;
+}
+
+int Level::addBlocker(PhysicsWorld& world, const SDL_FRect& rect) {
+  constexpr float kPpm = PhysicsWorld::kPixelsPerMeter;
+  b2BodyDef bd = b2DefaultBodyDef();  // static
+  bd.position = {(rect.x + rect.w * 0.5f) / kPpm, (rect.y + rect.h * 0.5f) / kPpm};
+  const b2BodyId body = b2CreateBody(world.id(), &bd);
+  const b2Polygon box = b2MakeBox(rect.w * 0.5f / kPpm, rect.h * 0.5f / kPpm);
+  const b2ShapeDef sd = makeShapeDef(0.f);
+  b2CreatePolygonShape(body, &sd, &box);
+  blockers_.push_back(Blocker{rect, body, false});
+  return static_cast<int>(blockers_.size()) - 1;
+}
+
+void Level::setBlockerOpen(int id, bool open) {
+  Blocker& b = blockers_.at(static_cast<std::size_t>(id));
+  if (b.open == open) return;
+  b.open = open;
+  if (open) b2Body_Disable(b.body);
+  else b2Body_Enable(b.body);
 }
 
 std::vector<const TiledObject*> Level::objectsOfType(std::string_view type) const {

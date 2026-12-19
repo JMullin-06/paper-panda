@@ -67,6 +67,9 @@ add_executable(paperpanda
   src/gameplay/EnemyDef.cpp
   src/gameplay/Enemy.cpp
   src/ui/Hud.cpp
+  src/gameplay/BoomerangConfig.cpp
+  src/gameplay/Boomerang.cpp
+  src/gameplay/Checkpoint.cpp
   third_party/stb/stb_image.cpp)
 
 # Third-party code: don't hold it to a strict warning level

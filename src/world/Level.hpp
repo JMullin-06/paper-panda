@@ -20,6 +20,10 @@ class Level {
 public:
   Level(PhysicsWorld& world, Renderer& renderer, const std::filesystem::path& mapFile);
 
+    // Movable solid rectangles (used for gates). The rect should be tile-aligned,
+  // because enemy collision snaps to tile edges. Returns an id for setBlockerOpen.
+  int addBlocker(PhysicsWorld& world, const SDL_FRect& rect);
+  void setBlockerOpen(int id, bool open);
   float widthPx() const { return static_cast<float>(map_.width * map_.tileWidth); }
   float heightPx() const { return static_cast<float>(map_.height * map_.tileHeight); }
   SDL_FPoint spawnFeet() const { return spawnFeet_; }
@@ -34,7 +38,7 @@ public:
   // True if the rectangle overlaps any solid tile. Outside the map counts as
   // solid on the left, right and top, and as open air below (so things can fall out).
   bool overlapsSolid(const SDL_FRect& rect) const;
-  
+
   void render(Renderer& r, const Camera& cam) const;
 
 private:
@@ -43,7 +47,12 @@ private:
     int tileCount = 0;
     SpriteSheet sheet;
   };
-
+  struct Blocker {
+    SDL_FRect rect;
+    b2BodyId body;
+    bool open = false;
+  };
+  std::vector<Blocker> blockers_;
   auto tilesetFor(std::uint32_t gid) const -> const Tileset*;
   bool solid(int col, int row) const;
   void readObjects(const std::filesystem::path& mapFile);

@@ -26,7 +26,13 @@ Player::Player(PhysicsWorld& world, const PlayerData& data, SDL_FPoint feet)
   const AnimationSet& set = data.animations;
   anim_ = StateAnims{set.require("idle"), set.require("walk"), set.require("sprint"),
                      set.require("jump"), set.require("fall"), set.require("hurt"),
-                     set.require("death")};
+                     set.require("death"), set.require("throw")};
+  // The throw animation spans exactly the throw pose time.
+  anim_.throwing.loop = false;
+  if (data.boomerang.throwAnimTime > 0.f) {
+    anim_.throwing.fps =
+        static_cast<float>(anim_.throwing.frameCount) / data.boomerang.throwAnimTime;
+  }
   for (const SwordStep& step : data.sword.steps) {
     Animation a = set.require(step.animation);
     a.loop = false;
@@ -170,6 +176,7 @@ void Player::update(const InputManager& in, float dt) {
   if (!stunned) updateSword(in, dt, vx);
   const bool swinging = attacking();
 
+    updateBoomerang(in, dt, stunned);
   // --- Horizontal movement -------------------------------------------------
   const float axis = stunned ? 0.f : in.axisX();
   float maxSpeed = in.down(Action::Sprint) ? cfg_.sprintSpeed : cfg_.runSpeed;
@@ -201,7 +208,10 @@ void Player::update(const InputManager& in, float dt) {
   } else if (stunned) {
     animator_.play(anim_.hurt);
   } else if (!swinging) {  // while swinging, the attack animation is already playing
-    if (!grounded_) {
+    if (throwTimer_ > 0.f) {
+      animator_.play(anim_.throwing);
+    }
+    else if (!grounded_) {
       animator_.play(vy < 0.f ? anim_.jump : anim_.fall);
     } else if (std::fabs(vx) > 5.f) {
       animator_.play(std::fabs(vx) > cfg_.runSpeed + 10.f ? anim_.sprint : anim_.walk);
@@ -381,6 +391,50 @@ SDL_FPoint Player::spritePosition(float alpha) const {
   const float w = static_cast<float>(data_.animations.frameWidth());
   const float h = static_cast<float>(data_.animations.frameHeight());
   return {c.x - w * 0.5f, c.y + halfHeight() - h};
+}
+
+// ---------------------------------------------------------------------------
+// Boomerang
+// ---------------------------------------------------------------------------
+
+void Player::updateBoomerang(const InputManager& in, float dt, bool stunned) {
+  throwCooldown_ = std::max(0.f, throwCooldown_ - dt);
+  throwTimer_ = std::max(0.f, throwTimer_ - dt);
+
+  if (stunned || !abilities_.boomerang) return;
+  if (!in.pressed(Action::BoomerangThrow)) return;
+  if (boomerangBusy_ || throwCooldown_ > 0.f || attacking()) return;
+
+  // Throw toward a held direction, otherwise the way we face. W / S tilt it ~30 degrees.
+  const float axisX = in.axisX();
+  if (axisX != 0.f) facingLeft_ = axisX < 0.f;
+  const int facing = facingLeft_ ? -1 : 1;
+  const float axisY = in.axisY();  // -1 = W held, +1 = S held
+  const float dy = axisY < 0.f ? -0.6f : (axisY > 0.f ? 0.6f : 0.f);
+  const float len = std::sqrt(1.f + dy * dy);
+  pendingThrow_ = BoomerangThrow{{static_cast<float>(facing) / len, dy / len}, facing};
+
+  boomerangBusy_ = true;
+  throwTimer_ = data_.boomerang.throwAnimTime;
+  if (throwTimer_ > 0.f) animator_.playFromStart(anim_.throwing);
+}
+
+std::optional<BoomerangThrow> Player::takeThrow() {
+  const auto t = pendingThrow_;
+  pendingThrow_.reset();
+  return t;
+}
+
+void Player::onBoomerangCaught() {
+  boomerangBusy_ = false;
+  throwCooldown_ = data_.boomerang.cooldown;
+}
+
+void Player::resetBoomerang() {
+  boomerangBusy_ = false;
+  throwCooldown_ = 0.f;
+  throwTimer_ = 0.f;
+  pendingThrow_.reset();
 }
 
 }  // namespace pp

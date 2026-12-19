@@ -24,6 +24,17 @@ void drawAbilityIcon(Renderer& r, const Camera& cam, std::string_view abilityId,
   r.fillRect({c.x - 15.f, c.y - 15.f, 30.f, 30.f}, outer, cam);
   r.fillRect({c.x - 11.f, c.y - 11.f, 22.f, 22.f}, inner, cam);
 
+  if (abilityId == "boomerang") {
+    // A "V": two arms meeting at the bottom center.
+    for (int i = 0; i < 5; ++i) {
+      const float fi = static_cast<float>(i);
+      r.fillRect({c.x - 10.f + fi * 2.5f, c.y - 9.f + fi * 3.2f, 4.f, 4.f}, {235, 170, 80, 255}, cam);
+      r.fillRect({c.x + 6.f - fi * 2.5f, c.y - 9.f + fi * 3.2f, 4.f, 4.f}, {235, 170, 80, 255}, cam);
+    }
+    r.fillRect({c.x - 3.f, c.y + 6.f, 6.f, 5.f}, {150, 95, 45, 255}, cam);
+    return;
+  }
+
   r.fillRect({c.x - 2.f, c.y - 10.f, 4.f, 14.f}, {235, 238, 245, 255}, cam);  // blade
   r.fillRect({c.x - 6.f, c.y + 4.f, 12.f, 3.f}, {200, 160, 60, 255}, cam);    // guard
   r.fillRect({c.x - 2.f, c.y + 7.f, 4.f, 5.f}, {110, 70, 40, 255}, cam);      // grip

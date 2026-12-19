@@ -157,6 +157,7 @@ def level_01():
         point_obj(6, "beetle_a", "Enemy", 9 * TILE + 16, 20 * TILE, {"enemy": "moss_beetle"}),
         point_obj(7, "boar_a", "Enemy", 36 * TILE + 16, 20 * TILE, {"enemy": "bristle_boar"}),
         point_obj(8, "beetle_b", "Enemy", 40 * TILE + 16, 18 * TILE, {"enemy": "moss_beetle"}),
+        point_obj(9, "checkpoint_a", "Checkpoint", 35 * TILE + 16, 20 * TILE),
     ]
     write_map(f"{LEVEL_DIR}/level_01.tmj", g,
               spawn_feet=(3 * TILE + 16, 20 * TILE),
@@ -165,24 +166,28 @@ def level_01():
 
 
 def level_02():
-    g = Grid(30, 16)
+    g = Grid(36, 16)
     g.fill(12, 5, 9)
-    g.fill(12, 20, 23)
-    for r in (14, 15):   # 3-tile pit (cols 14-16)
+    for r in (14, 15):   # floor with a 3-tile pit (cols 14-16)
         g.fill(r, 0, 13)
-        g.fill(r, 17, 29)
+        g.fill(r, 17, 35)
     extra = [
-        point_obj(3, "dummy_a", "TrainingDummy", 11 * TILE + 16, 14 * TILE),
-        point_obj(4, "dummy_b", "TrainingDummy", 20 * TILE + 16, 14 * TILE),
+        point_obj(3, "boomerang", "AbilityPickup", 4 * TILE + 16, 14 * TILE, {"ability": "boomerang"}),
+        point_obj(4, "dummy_a", "TrainingDummy", 11 * TILE + 16, 14 * TILE),
         point_obj(5, "beetle_a", "Enemy", 7 * TILE + 16, 14 * TILE, {"enemy": "moss_beetle"}),
-        point_obj(6, "boar_a", "Enemy", 22 * TILE + 16, 14 * TILE, {"enemy": "bristle_boar"}),
-        rect_obj(7, "spikes", "Hazard", 24 * TILE, 14 * TILE - 16, 2 * TILE, 16, {"damage": 1}),
+        point_obj(6, "checkpoint_a", "Checkpoint", 18 * TILE + 16, 14 * TILE),
+        point_obj(7, "boar_a", "Enemy", 21 * TILE + 16, 14 * TILE, {"enemy": "bristle_boar"}),
+        # Spikes sit between you and the lever, so you throw across them.
+        rect_obj(8, "spikes", "Hazard", 24 * TILE, 14 * TILE - 16, 3 * TILE, 16, {"damage": 1}),
+        rect_obj(9, "lever", "Switch", 28 * TILE + 6, 14 * TILE - 44, 20, 44, {"target": "gate_a"}),
+        # A full-height gate in front of the exit (rows 1-13).
+        rect_obj(10, "gate", "Gate", 31 * TILE, 1 * TILE, TILE, 13 * TILE, {"id": "gate_a"}),
     ]
     write_map(f"{LEVEL_DIR}/level_02.tmj", g,
               spawn_feet=(2 * TILE + 16, 14 * TILE),
-              exit_rect=(26 * TILE, 11 * TILE, 2 * TILE, 3 * TILE),
+              exit_rect=(33 * TILE, 11 * TILE, 2 * TILE, 3 * TILE),
               extra_objects=extra)
-
+    
 if __name__ == "__main__":
     os.makedirs(LEVEL_DIR, exist_ok=True)
     write_tileset()

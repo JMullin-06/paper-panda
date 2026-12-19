@@ -33,8 +33,9 @@ void drawHud(Renderer& r, const Player& player, int logicalW, int logicalH) {
   float x = kPad;
   for (const Slot& s : kSlots) {
     r.fillRect({x - 1.f, y - 1.f, kSlot + 2.f, kSlot + 2.f}, {40, 25, 20, 255}, screen);
-    r.fillRect({x, y, kSlot, kSlot},
-               player.abilities().has(s.id) ? s.tint : SDL_Color{70, 62, 58, 255}, screen);
+    SDL_Color fill = player.abilities().has(s.id) ? s.tint : SDL_Color{70, 62, 58, 255};
+    if (s.id == "boomerang" && player.boomerangInFlight()) fill = SDL_Color{120, 90, 60, 255};
+    r.fillRect({x, y, kSlot, kSlot}, fill, screen);
     x += kSlot + kGap;
   }
 }

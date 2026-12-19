@@ -2,6 +2,8 @@
 #include "gameplay/AbilityInfo.hpp"
 #include "gameplay/AbilityPickup.hpp"
 #include "gameplay/Abilities.hpp"
+#include "gameplay/Boomerang.hpp"
+#include "gameplay/Checkpoint.hpp"
 #include "gameplay/Enemy.hpp"
 #include "gameplay/EnemyDef.hpp"
 #include "gameplay/Player.hpp"
@@ -13,6 +15,7 @@
 #include "render/Renderer.hpp"
 #include "world/Level.hpp"
 #include <filesystem>
+#include <string>
 #include <vector>
 
 namespace pp {
@@ -22,7 +25,7 @@ namespace pp {
 // Replaced wholesale when changing levels.
 class LevelSession {
 public:
-  enum class Event { None, Respawned, ReachedExit, AbilityUnlocked, PlayerDied };
+  enum class Event { None, Respawned, ReachedExit, AbilityUnlocked, PlayerDied, CheckpointReached };
 
   // `data` and `enemyDefs` must outlive the session.
   LevelSession(Renderer& renderer, const std::filesystem::path& mapFile, const PlayerData& data,
@@ -57,23 +60,42 @@ private:
     SDL_FRect rect;
     int damage;
   };
+  struct Switch {
+    SDL_FRect rect;
+    std::string target;  // id of the gate(s) it opens
+    bool on = false;
+    float flash = 0.f;
+  };
+  struct Gate {
+    std::string id;
+    SDL_FRect rect;  // tile-aligned
+    int blocker = -1;
+    bool open = false;
+    float openAmount = 0.f;  // 0 closed .. 1 fully retracted (visual only)
+  };
 
   void resolveSwordHits();
+  void resolveBoomerangHits();
   void resolvePlayerDamage();
   void damagePlayer(int amount, float knockDir);
+  void activateSwitch(Switch& s);
 
   // Declaration order is destruction order in reverse:
   // player's body, then the level's bodies, then the physics world.
   PhysicsWorld physics_;
   Level level_;
   Player player_;
+  Boomerang boomerang_;
 
   std::vector<AbilityPickup> pickups_;
   std::vector<TrainingDummy> dummies_;
   std::vector<Enemy> enemies_;
   std::vector<Hazard> hazards_;
+  std::vector<Checkpoint> checkpoints_;
+  std::vector<Switch> switches_;
+  std::vector<Gate> gates_;
   ParticleSystem particles_;
-  SDL_FPoint respawnFeet_{};  // level spawn for now; checkpoints will move it
+  SDL_FPoint respawnFeet_{};  // level spawn until a checkpoint is touched
   float shake_ = 0.f;
   const AbilityInfo* lastUnlocked_ = nullptr;
 };

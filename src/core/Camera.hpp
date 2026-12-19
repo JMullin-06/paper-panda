@@ -90,6 +90,7 @@ private:
   float x_ = 0.f, y_ = 0.f;
   float shakeAmp_ = 0.f, shakeDuration_ = 0.f, shakeTime_ = 0.f;
   float offX_ = 0.f, offY_ = 0.f;
+  float toastTime_ = 0.f;  // "checkpoint reached" message timer
   std::uint32_t rng_ = 2463534242u;
 };
 

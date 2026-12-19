@@ -1,3 +1,4 @@
+
 #include "core/Game.hpp"
 #include "ui/Hud.hpp"
 #include <algorithm>
@@ -34,6 +35,7 @@ Game::Game() {
 
   playerData_.animations = AnimationSet::load(kAnimationsPath);
   playerData_.sword = SwordConfig::load(kWeaponsPath);
+  playerData_.boomerang = BoomerangConfig::load(kWeaponsPath);
   enemies_ = EnemyDatabase::load(kEnemiesPath);
 
   // Use real art if present, otherwise a procedural placeholder. Either way the
@@ -138,6 +140,7 @@ void Game::handleEvents() {
       if (e.key.scancode == SDL_SCANCODE_F3) p.abilities().sword = !p.abilities().sword;
       if (e.key.scancode == SDL_SCANCODE_F4) debugBoxes_ = !debugBoxes_;
       if (e.key.scancode == SDL_SCANCODE_F5) p.restoreHealth();
+      if (e.key.scancode == SDL_SCANCODE_F6) p.abilities().boomerang = !p.abilities().boomerang;
     }
   }
 }
@@ -145,6 +148,7 @@ void Game::handleEvents() {
 void Game::update(float dt) {
   // Temporary: Pause quits until the pause menu exists.
   if (input_.pressed(Action::Pause)) running_ = false;
+  toastTime_ = std::max(0.f, toastTime_ - dt);
 
   switch (state_) {
     case State::LevelComplete:
@@ -186,6 +190,9 @@ void Game::update(float dt) {
         state_ = State::AbilityIntro;
         introTime_ = 0.f;
       }
+      break;
+    case LevelSession::Event::CheckpointReached:
+      toastTime_ = 2.0f;
       break;
     case LevelSession::Event::PlayerDied:
       state_ = State::Dead;
@@ -265,6 +272,12 @@ void Game::render(float alpha) {
   const Player& player = session_->player();
   drawHud(r, player, kLogicalW, kLogicalH);
 
+  if (toastTime_ > 0.f) {
+    const std::string msg = "CHECKPOINT REACHED";
+    r.drawDebugText((static_cast<float>(kLogicalW) - static_cast<float>(msg.size() * 8)) * 0.5f, 14.f,
+                    msg);
+  }
+
   if (debugOverlay_) {
     constexpr float kTop = 52.f;  // below the HUD
     char line[160];
@@ -272,11 +285,13 @@ void Game::render(float alpha) {
     std::snprintf(line, sizeof line, "hp:%d/%d inv:%d grounded:%d vx:%4.0f vy:%5.0f", player.health(),
                   player.maxHealth(), player.invulnerable(), player.grounded(), v.x, v.y);
     r.drawDebugText(6.f, kTop, line);
-    std::snprintf(line, sizeof line, "dblJump:%s  sword:%s  swingStep:%d",
+    std::snprintf(line, sizeof line, "dbl:%s sword:%s boom:%s%s swing:%d",
                   player.abilities().doubleJump ? "ON" : "OFF",
-                  player.abilities().sword ? "ON" : "OFF", player.attackStep());
+                  player.abilities().sword ? "ON" : "OFF",
+                  player.abilities().boomerang ? "ON" : "OFF",
+                  player.boomerangInFlight() ? "(flying)" : "", player.attackStep());
     r.drawDebugText(6.f, kTop + 12.f, line);
-    r.drawDebugText(6.f, kTop + 24.f, "F1 overlay F2 dbl-jump F3 sword F4 boxes F5 heal");
+    r.drawDebugText(6.f, kTop + 24.f, "F1 overlay F2 dbl F3 sword F4 boxes F5 heal F6 boom");
     std::snprintf(line, sizeof line, "%s  L%02d", worlds_.worlds()[worldIndex_].name.c_str(),
                   levelNumber_);
     r.drawDebugText(6.f, kTop + 36.f, line);

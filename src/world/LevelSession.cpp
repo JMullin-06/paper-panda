@@ -7,7 +7,8 @@
 namespace pp {
 
 namespace {
-constexpr float kKillMargin = 96.f;  // fall this far below the level to count as a pit fall
+constexpr float kKillMargin = 96.f;     // fall this far below the level to count as a pit fall
+constexpr float kGateOpenTime = 0.4f;   // visual retract time
 
 // Point objects mark the feet position; rectangles use bottom-center.
 SDL_FPoint feetOf(const TiledObject& o) {
@@ -63,19 +64,44 @@ void drawHazard(Renderer& r, const Camera& cam, const SDL_FRect& h) {
   }
 }
 
-// Applies a sword strike to every living target it overlaps (once per swing,
-// enforced by each target's attack-id check) and spawns hit feedback.
+// Wooden gate that retracts upward as `open` goes 0 -> 1.
+void drawGate(Renderer& r, const Camera& cam, const SDL_FRect& g, float open) {
+  const float h = g.h * (1.f - open);
+  if (h <= 0.5f) return;
+  r.fillRect({g.x, g.y, g.w, h}, {118, 84, 54, 255}, cam);
+  for (float y = g.y + 6.f; y < g.y + h - 2.f; y += 16.f) {
+    r.fillRect({g.x, y, g.w, 3.f}, {75, 52, 34, 255}, cam);
+  }
+  r.fillRect({g.x, g.y, 3.f, h}, {75, 52, 34, 255}, cam);
+  r.fillRect({g.x + g.w - 3.f, g.y, 3.f, h}, {75, 52, 34, 255}, cam);
+}
+
+// A post topped with an orb: red when off, green when on.
+void drawSwitch(Renderer& r, const Camera& cam, const SDL_FRect& rc, bool on, float flash) {
+  const float cx = rc.x + rc.w * 0.5f;
+  const float base = rc.y + rc.h;
+  const SDL_Color orb = flash > 0.f ? SDL_Color{255, 255, 255, 255}
+                        : on        ? SDL_Color{90, 210, 100, 255}
+                                    : SDL_Color{210, 70, 60, 255};
+  r.fillRect({cx - 7.f, base - 5.f, 14.f, 5.f}, {85, 70, 60, 255}, cam);
+  r.fillRect({cx - 2.f, rc.y + 14.f, 4.f, std::max(0.f, rc.h - 18.f)}, {110, 90, 70, 255}, cam);
+  r.fillRect({cx - 8.f, rc.y, 16.f, 16.f}, {40, 30, 25, 255}, cam);
+  r.fillRect({cx - 6.f, rc.y + 2.f, 12.f, 12.f}, orb, cam);
+}
+
+// Applies one weapon hit (sword strike or boomerang leg) to every living target
+// it overlaps (once per attack id, enforced by each target) and spawns feedback.
 template <class T>
-void hitTargets(std::vector<T>& targets, const SwordStrike& strike, ParticleSystem& particles,
-                float& shake) {
+void hitTargets(std::vector<T>& targets, const SDL_FRect& area, const Hit& hit,
+                ParticleSystem& particles, float& shake) {
   for (T& t : targets) {
     if (t.dead()) continue;
     const SDL_FRect box = t.hurtbox();
     SDL_FRect overlap;
-    if (!SDL_GetRectIntersectionFloat(&strike.rect, &box, &overlap)) continue;
-    if (!t.takeHit(strike.hit)) continue;
+    if (!SDL_GetRectIntersectionFloat(&area, &box, &overlap)) continue;
+    if (!t.takeHit(hit)) continue;
 
-    const float dir = strike.hit.knockback.x >= 0.f ? 1.f : -1.f;
+    const float dir = hit.knockback.x >= 0.f ? 1.f : -1.f;
     particles.burst({overlap.x + overlap.w * 0.5f, overlap.y + overlap.h * 0.5f}, 8,
                     {255, 240, 200, 255}, 160.f, 0.35f, {dir * 60.f, -40.f});
     shake = std::max(shake, t.dead() ? 4.f : 1.5f);
@@ -93,14 +119,16 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
     : physics_(PhysicsWorld::kDefaultGravity),
       level_(physics_, renderer, mapFile),
       player_(physics_, data, level_.spawnFeet()),
+      boomerang_(data.boomerang),
       respawnFeet_(level_.spawnFeet()) {
   player_.abilities() = abilities;
+  const std::string where = mapFile.string();
 
   for (const TiledObject* o : level_.objectsOfType("AbilityPickup")) {
     const std::string id = o->properties.getString("ability");
     if (!Abilities::isKnown(id)) {
       std::fprintf(stderr, "%s: AbilityPickup '%s' has unknown ability '%s'; ignoring\n",
-                   mapFile.string().c_str(), o->name.c_str(), id.c_str());
+                   where.c_str(), o->name.c_str(), id.c_str());
       continue;
     }
     if (abilities.has(id)) continue;  // already owned: nothing to find here
@@ -113,24 +141,64 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
     const std::string id = o->properties.getString("enemy");
     const EnemyDef* def = enemyDefs.find(id);
     if (!def) {
-      std::fprintf(stderr, "%s: Enemy '%s' has unknown type '%s'; ignoring\n",
-                   mapFile.string().c_str(), o->name.c_str(), id.c_str());
+      std::fprintf(stderr, "%s: Enemy '%s' has unknown type '%s'; ignoring\n", where.c_str(),
+                   o->name.c_str(), id.c_str());
       continue;
     }
     enemies_.emplace_back(*def, feetOf(*o));
   }
   for (const TiledObject* o : level_.objectsOfType("Hazard")) {
     if (o->isPoint || o->bounds.w <= 0.f || o->bounds.h <= 0.f) {
-      std::fprintf(stderr, "%s: Hazard '%s' must be a rectangle; ignoring\n",
-                   mapFile.string().c_str(), o->name.c_str());
+      std::fprintf(stderr, "%s: Hazard '%s' must be a rectangle; ignoring\n", where.c_str(),
+                   o->name.c_str());
       continue;
     }
     hazards_.push_back(Hazard{o->bounds, static_cast<int>(o->properties.getNumber("damage", 1.0))});
+  }
+  for (const TiledObject* o : level_.objectsOfType("Checkpoint")) {
+    checkpoints_.emplace_back(feetOf(*o));
+  }
+
+  for (const TiledObject* o : level_.objectsOfType("Gate")) {
+    const std::string id = o->properties.getString("id");
+    if (o->isPoint || o->bounds.w <= 0.f || o->bounds.h <= 0.f || id.empty()) {
+      std::fprintf(stderr, "%s: Gate '%s' must be a rectangle with a string property 'id'; ignoring\n",
+                   where.c_str(), o->name.c_str());
+      continue;
+    }
+    // Snap outward to the tile grid (enemy collision assumes tile-aligned solids).
+    const float tw = level_.tileW();
+    const float th = level_.tileH();
+    const float x0 = std::floor(o->bounds.x / tw) * tw;
+    const float y0 = std::floor(o->bounds.y / th) * th;
+    const float x1 = std::ceil((o->bounds.x + o->bounds.w) / tw) * tw;
+    const float y1 = std::ceil((o->bounds.y + o->bounds.h) / th) * th;
+    const SDL_FRect snapped{x0, y0, x1 - x0, y1 - y0};
+    gates_.push_back(Gate{id, snapped, level_.addBlocker(physics_, snapped)});
+  }
+  for (const TiledObject* o : level_.objectsOfType("Switch")) {
+    const std::string target = o->properties.getString("target");
+    if (target.empty()) {
+      std::fprintf(stderr, "%s: Switch '%s' needs a string property 'target'; ignoring\n",
+                   where.c_str(), o->name.c_str());
+      continue;
+    }
+    const SDL_FRect rect = o->isPoint ? SDL_FRect{o->bounds.x - 10.f, o->bounds.y - 44.f, 20.f, 44.f}
+                                      : o->bounds;
+    const bool hasGate = std::any_of(gates_.begin(), gates_.end(),
+                                     [&](const Gate& g) { return g.id == target; });
+    if (!hasGate) {
+      std::fprintf(stderr, "%s: Switch '%s' targets '%s' but no Gate has that id\n", where.c_str(),
+                   o->name.c_str(), target.c_str());
+    }
+    switches_.push_back(Switch{rect, target});
   }
 }
 
 void LevelSession::respawnPlayer() {
   player_.revive(respawnFeet_);
+  player_.resetBoomerang();
+  boomerang_.reset();
   for (Enemy& e : enemies_) e.reset();
   particles_.clear();
 }
@@ -141,12 +209,30 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
   player_.postStep();
 
   const SDL_FRect playerBox = player_.bounds();
+  const SDL_FPoint playerCenter{playerBox.x + playerBox.w * 0.5f, playerBox.y + playerBox.h * 0.5f};
+
+  // Boomerang: spawn a requested throw, fly, and catch.
+  if (const auto t = player_.takeThrow()) boomerang_.throwFrom(playerCenter, t->dir, t->facing);
+  if (boomerang_.update(dt, level_, playerCenter)) {
+    player_.onBoomerangCaught();
+    particles_.burst(playerCenter, 6, {255, 190, 90, 255}, 120.f, 0.25f);
+  }
+  if (const auto p = boomerang_.consumeBounce()) {
+    particles_.burst(*p, 6, {230, 230, 235, 255}, 140.f, 0.25f);
+  }
+
   for (Enemy& e : enemies_) e.update(dt, level_, playerBox);
   for (TrainingDummy& d : dummies_) d.update(dt);
   for (AbilityPickup& p : pickups_) p.update(dt);
+  for (Checkpoint& c : checkpoints_) c.update(dt);
+  for (Switch& s : switches_) s.flash = std::max(0.f, s.flash - dt);
+  for (Gate& g : gates_) {
+    if (g.open) g.openAmount = std::min(1.f, g.openAmount + dt / kGateOpenTime);
+  }
   particles_.update(dt);
 
   resolveSwordHits();
+  resolveBoomerangHits();
   resolvePlayerDamage();
   if (player_.dead()) return Event::PlayerDied;
 
@@ -172,6 +258,18 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
     }
   }
 
+  for (Checkpoint& c : checkpoints_) {
+    if (c.active()) continue;
+    const SDL_FRect trigger = c.trigger();
+    if (!SDL_HasRectIntersectionFloat(&playerBox, &trigger)) continue;
+    for (Checkpoint& other : checkpoints_) other.setActive(false);  // only one at a time
+    c.setActive(true);
+    respawnFeet_ = c.feet();
+    particles_.burst({c.feet().x, c.feet().y - 40.f}, 24, {255, 220, 110, 255}, 180.f, 0.7f,
+                     {0.f, -60.f});
+    return Event::CheckpointReached;
+  }
+
   if (const auto& exit = level_.exitRect()) {
     if (SDL_HasRectIntersectionFloat(&playerBox, &*exit)) return Event::ReachedExit;
   }
@@ -181,8 +279,36 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
 void LevelSession::resolveSwordHits() {
   const auto strike = player_.activeStrike();
   if (!strike) return;
-  hitTargets(dummies_, *strike, particles_, shake_);
-  hitTargets(enemies_, *strike, particles_, shake_);
+  hitTargets(dummies_, strike->rect, strike->hit, particles_, shake_);
+  hitTargets(enemies_, strike->rect, strike->hit, particles_, shake_);
+}
+
+void LevelSession::resolveBoomerangHits() {
+  if (!boomerang_.active()) return;
+  const SDL_FRect box = boomerang_.hitbox();
+  const Hit hit = boomerang_.currentHit();
+  hitTargets(dummies_, box, hit, particles_, shake_);
+  hitTargets(enemies_, box, hit, particles_, shake_);
+
+  for (Switch& s : switches_) {
+    if (s.on) continue;
+    if (SDL_HasRectIntersectionFloat(&box, &s.rect)) activateSwitch(s);
+  }
+}
+
+void LevelSession::activateSwitch(Switch& s) {
+  s.on = true;
+  s.flash = 0.2f;
+  particles_.burst({s.rect.x + s.rect.w * 0.5f, s.rect.y + 8.f}, 14, {110, 230, 120, 255}, 150.f,
+                   0.5f, {0.f, -40.f});
+  for (Gate& g : gates_) {
+    if (g.id != s.target || g.open) continue;
+    g.open = true;
+    level_.setBlockerOpen(g.blocker, true);
+    particles_.burst({g.rect.x + g.rect.w * 0.5f, g.rect.y + g.rect.h * 0.5f}, 24,
+                     {170, 130, 90, 255}, 160.f, 0.6f);
+    shake_ = std::max(shake_, 3.f);
+  }
 }
 
 void LevelSession::damagePlayer(int amount, float knockDir) {
@@ -214,7 +340,10 @@ void LevelSession::resolvePlayerDamage() {
 void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& playerSheet,
                           float alpha, bool debugBoxes) const {
   level_.render(r, cam);
+  for (const Gate& g : gates_) drawGate(r, cam, g.rect, g.openAmount);
+  for (const Checkpoint& c : checkpoints_) c.render(r, cam);
   for (const Hazard& h : hazards_) drawHazard(r, cam, h.rect);
+  for (const Switch& s : switches_) drawSwitch(r, cam, s.rect, s.on, s.flash);
   for (const AbilityPickup& p : pickups_) p.render(r, cam);
   for (const TrainingDummy& d : dummies_) d.render(r, cam);
   for (const Enemy& e : enemies_) e.render(r, cam);
@@ -224,6 +353,7 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
     r.drawSprite(playerSheet, player_.frame(), sp.x, sp.y, player_.facingLeft(), cam);
   }
   if (const auto slash = player_.slashVisual(alpha)) drawSlash(r, cam, *slash);
+  boomerang_.render(r, cam, alpha);
   particles_.render(r, cam);
 
   if (debugBoxes) {
@@ -235,6 +365,10 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
       if (!e.dead()) r.strokeRect(e.hurtbox(), {240, 140, 40, 255}, cam);
     }
     for (const Hazard& h : hazards_) r.strokeRect(h.rect, {200, 60, 200, 255}, cam);
+    for (const Switch& s : switches_) r.strokeRect(s.rect, {200, 60, 200, 255}, cam);
+    for (const Gate& g : gates_) r.strokeRect(g.rect, {200, 60, 200, 255}, cam);
+    for (const Checkpoint& c : checkpoints_) r.strokeRect(c.trigger(), {80, 140, 240, 255}, cam);
+    if (boomerang_.active()) r.strokeRect(boomerang_.hitbox(), {60, 220, 230, 255}, cam);
     if (const auto strike = player_.activeStrike()) r.strokeRect(strike->rect, {240, 60, 60, 255}, cam);
   }
 }

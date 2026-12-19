@@ -1,3 +1,4 @@
+
 #pragma once
 #include "core/Camera.hpp"
 #include "core/SdlDeleters.hpp"
@@ -60,6 +61,7 @@ private:
   int levelNumber_ = 1;
   float introTime_ = 0.f;
   float deadTime_ = 0.f;
+  float toastTime_ = 0.f;
   bool running_ = true;
   bool debugOverlay_ = true;
   bool debugBoxes_ = false;

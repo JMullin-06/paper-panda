@@ -28,6 +28,12 @@ struct SlashVisual {
   float progress;  // 0 at the start of the active window, 1 when fully faded
 };
 
+// A throw the player decided to make this tick; LevelSession spawns the projectile.
+struct BoomerangThrow {
+  SDL_FPoint dir;  // normalized
+  int facing;      // +1 right, -1 left
+};
+
 class Player {
 public:
   // `data` must outlive the player.
@@ -35,6 +41,12 @@ public:
   ~Player();
   Player(const Player&) = delete;
   Player& operator=(const Player&) = delete;
+
+    // --- Boomerang ---
+  std::optional<BoomerangThrow> takeThrow();  // consumed once by LevelSession
+  void onBoomerangCaught();                   // clears "in flight", starts the cooldown
+  void resetBoomerang();                      // forget any flight (respawn)
+  bool boomerangInFlight() const { return boomerangBusy_; }
 
   // Tick order: update() -> PhysicsWorld::step() -> postStep().
   void update(const InputManager& input, float dt);
@@ -84,7 +96,7 @@ public:
 
 private:
   struct StateAnims {
-    Animation idle, walk, sprint, jump, fall, hurt, death;
+    Animation idle, walk, sprint, jump, fall, hurt, death, throwing;
   };
 
   float halfHeight() const { return cfg_.bodyHalfSegment + cfg_.bodyRadius; }
@@ -93,6 +105,14 @@ private:
     return data_.sword.steps[static_cast<std::size_t>(attackStep_)];
   }
   bool touchingGround() const;
+  
+  void updateBoomerang(const InputManager& input, float dt, bool stunned);
+
+  // Boomerang state
+  bool boomerangBusy_ = false;  // thrown and not yet caught
+  float throwCooldown_ = 0.f;
+  float throwTimer_ = 0.f;      // > 0 while the throw pose plays
+  std::optional<BoomerangThrow> pendingThrow_;
 
   void updateSword(const InputManager& input, float dt, float& vx);
   void startAttack(int step, const InputManager& input, float& vx);
