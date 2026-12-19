@@ -115,7 +115,7 @@ void hitTargets(std::vector<T>& targets, const SDL_FRect& area, const Hit& hit,
 
 LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapFile,
                            const PlayerData& data, const EnemyDatabase& enemyDefs,
-                           const Abilities& abilities)
+                           const Abilities& abilities, const std::set<int>& collectedCoins)
     : physics_(PhysicsWorld::kDefaultGravity),
       level_(physics_, renderer, mapFile),
       player_(physics_, data, level_.spawnFeet()),
@@ -183,6 +183,19 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
                    where.c_str(), o->name.c_str());
       continue;
     }
+
+  for (const TiledObject* o : level_.objectsOfType("Coin")) {
+    ++coinsTotal_;
+    if (collectedCoins.count(o->id) != 0) {
+      ++coinsFound_;  // collected in an earlier visit: counted, but not spawned
+      continue;
+    }
+    const SDL_FPoint center = o->isPoint
+        ? SDL_FPoint{o->bounds.x, o->bounds.y}
+        : SDL_FPoint{o->bounds.x + o->bounds.w * 0.5f, o->bounds.y + o->bounds.h * 0.5f};
+    const int value = std::max(1, static_cast<int>(o->properties.getNumber("value", 1.0)));
+    coins_.emplace_back(o->id, value, center);
+  }
     const SDL_FRect rect = o->isPoint ? SDL_FRect{o->bounds.x - 10.f, o->bounds.y - 44.f, 20.f, 44.f}
                                       : o->bounds;
     const bool hasGate = std::any_of(gates_.begin(), gates_.end(),
@@ -236,6 +249,17 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
   resolvePlayerDamage();
   if (player_.dead()) return Event::PlayerDied;
 
+  for (Coin& c : coins_) {
+  c.update(dt);
+  if (c.collected()) continue;
+  const SDL_FRect cb = c.bounds();
+  if (!SDL_HasRectIntersectionFloat(&playerBox, &cb)) continue;
+  c.collect();
+  ++coinsFound_;
+  newCoins_.push_back(CoinPickup{c.objectId(), c.value()});
+  particles_.burst({cb.x + cb.w * 0.5f, cb.y + cb.h * 0.5f}, 8, {255, 220, 90, 255}, 120.f, 0.35f,
+                    {0.f, -40.f});
+}
   // Pit fall: costs one health (ignoring invulnerability), then back to the respawn point.
   if (player_.feet().y > level_.heightPx() + kKillMargin) {
     player_.takeDamage(1, 0.f, /*ignoreInvuln=*/true);
@@ -345,6 +369,7 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
   for (const Hazard& h : hazards_) drawHazard(r, cam, h.rect);
   for (const Switch& s : switches_) drawSwitch(r, cam, s.rect, s.on, s.flash);
   for (const AbilityPickup& p : pickups_) p.render(r, cam);
+  for (const Coin& c : coins_) c.render(r, cam);
   for (const TrainingDummy& d : dummies_) d.render(r, cam);
   for (const Enemy& e : enemies_) e.render(r, cam);
 

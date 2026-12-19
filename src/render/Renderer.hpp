@@ -28,8 +28,8 @@ public:
   void strokeRect(const SDL_FRect& worldRect, SDL_Color color, const Camera& cam);
 
   // SDL's built-in 8x8 debug font, in logical (screen) coordinates.
-  void drawDebugText(float x, float y, const std::string& text);
-
+  void drawDebugText(float x, float y, const std::string& text,
+                     SDL_Color color = SDL_Color{40, 30, 20, 255});
 private:
   std::unique_ptr<SDL_Renderer, SdlDeleter> renderer_;
 };

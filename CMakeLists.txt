@@ -70,6 +70,9 @@ add_executable(paperpanda
   src/gameplay/BoomerangConfig.cpp
   src/gameplay/Boomerang.cpp
   src/gameplay/Checkpoint.cpp
+  src/progress/ProgressState.cpp
+  src/gameplay/Coin.cpp
+  src/ui/Menu.cpp
   third_party/stb/stb_image.cpp)
 
 # Third-party code: don't hold it to a strict warning level

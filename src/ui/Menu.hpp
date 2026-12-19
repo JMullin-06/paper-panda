@@ -1,0 +1,33 @@
+#pragma once
+#include "render/Renderer.hpp"
+#include <string>
+#include <vector>
+
+namespace pp {
+
+struct MenuItem {
+  std::string label;
+  std::string status;  // right-aligned note ("DONE", "LOCKED", ...)
+  bool enabled = true;
+};
+
+// A vertical list with a selection that wraps and skips disabled items.
+class MenuList {
+public:
+  // `selected` is clamped; a disabled selection moves forward to the next enabled item.
+  void setItems(std::vector<MenuItem> items, int selected = 0);
+  void move(int delta);
+
+  int selected() const { return selected_; }
+  const std::vector<MenuItem>& items() const { return items_; }
+
+private:
+  std::vector<MenuItem> items_;
+  int selected_ = 0;
+};
+
+// Draws a full-screen menu page (screen space).
+void drawMenu(Renderer& r, int logicalW, int logicalH, const std::string& title,
+              const MenuList& menu, const std::string& footer);
+
+}  // namespace pp

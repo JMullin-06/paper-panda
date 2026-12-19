@@ -1,8 +1,8 @@
-
 #include "core/Game.hpp"
 #include "ui/Hud.hpp"
 #include <algorithm>
 #include <cstdio>
+#include <exception>
 #include <filesystem>
 #include <stdexcept>
 #include <string>
@@ -21,6 +21,12 @@ constexpr float kIntroPanelDelay = 0.6f;  // the tutorial panel appears after th
 constexpr float kShakeDuration = 0.12f;
 constexpr float kRespawnDelay = 0.8f;     // death screen shows its prompt after this
 constexpr float kDeathFadeTime = 0.6f;
+
+std::string levelLabel(int n) {
+  char buf[16];
+  std::snprintf(buf, sizeof buf, "Level %02d", n);
+  return buf;
+}
 }  // namespace
 
 Game::Game() {
@@ -55,7 +61,7 @@ Game::Game() {
   }
 
   worlds_ = WorldDatabase::load(kWorldsPath);
-  loadLevel(0, 1);
+  enterMenu(State::MainMenu);
 }
 
 Game::~Game() {
@@ -66,19 +72,112 @@ Game::~Game() {
   SDL_Quit();
 }
 
+// ---------------------------------------------------------------------------
+// Menus
+// ---------------------------------------------------------------------------
+
+int Game::firstOpenLevel(std::size_t worldIndex) const {
+  const WorldDef& w = worlds_.worlds()[worldIndex];
+  int firstEnabled = -1;
+  for (int n = 1; n <= w.levelCount; ++n) {
+    if (!progress_.levelUnlocked(w, n) || !std::filesystem::exists(w.levelPath(n))) continue;
+    if (firstEnabled < 0) firstEnabled = n - 1;
+    if (!progress_.levelComplete(w.id, n)) return n - 1;  // first unfinished level
+  }
+  return std::max(firstEnabled, 0);
+}
+
+void Game::enterMenu(State menuState, int selected) {
+  if (!isMenu(menuState)) return;
+  state_ = menuState;
+  SDL_SetWindowTitle(window_.get(), "Paper Panda");
+
+  std::vector<MenuItem> items;
+  switch (menuState) {
+    case State::MainMenu:
+      items.push_back({"Play", "", true});
+      items.push_back({"Quit", "", true});
+      break;
+
+    case State::WorldSelect:
+      for (std::size_t i = 0; i < worlds_.worlds().size(); ++i) {
+        const WorldDef& w = worlds_.worlds()[i];
+        const bool unlocked = progress_.worldUnlocked(worlds_, i);
+        const bool playable = std::filesystem::exists(w.levelPath(1));
+        std::string status;
+        if (!unlocked) status = "LOCKED";
+        else if (!playable) status = "COMING SOON";
+        else status = std::to_string(progress_.completedCount(w)) + "/" + std::to_string(w.levelCount);
+        items.push_back({w.name, status, unlocked && playable});
+      }
+      break;
+
+    case State::LevelSelect: {
+      const WorldDef& w = worlds_.worlds()[worldIndex_];
+      for (int n = 1; n <= w.levelCount; ++n) {
+        const bool exists = std::filesystem::exists(w.levelPath(n));
+        const bool unlocked = progress_.levelUnlocked(w, n);
+        std::string status;
+        if (progress_.levelComplete(w.id, n)) status = "DONE";
+        else if (!exists) status = "COMING SOON";
+        else if (!unlocked) status = "LOCKED";
+        else status = "NEW";
+        items.push_back({levelLabel(n), status, exists && unlocked});
+      }
+      break;
+    }
+    default:
+      break;
+  }
+  menu_.setItems(std::move(items), selected);
+}
+
+void Game::updateMenu() {
+  if (input_.pressed(Action::MoveUp)) menu_.move(-1);
+  if (input_.pressed(Action::MoveDown)) menu_.move(1);
+  const bool confirm = input_.pressed(Action::Interact) || input_.pressed(Action::Jump);
+  const bool back = input_.pressed(Action::Pause);
+
+  switch (state_) {
+    case State::MainMenu:
+      if (back) running_ = false;
+      else if (confirm) {
+        if (menu_.selected() == 0) enterMenu(State::WorldSelect, static_cast<int>(worldIndex_));
+        else running_ = false;
+      }
+      break;
+    case State::WorldSelect:
+      if (back) enterMenu(State::MainMenu);
+      else if (confirm) {
+        worldIndex_ = static_cast<std::size_t>(menu_.selected());
+        enterMenu(State::LevelSelect, firstOpenLevel(worldIndex_));
+      }
+      break;
+    case State::LevelSelect:
+      if (back) enterMenu(State::WorldSelect, static_cast<int>(worldIndex_));
+      else if (confirm) startLevel(worldIndex_, menu_.selected() + 1);
+      break;
+    default:
+      break;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Levels
+// ---------------------------------------------------------------------------
+
 void Game::loadLevel(std::size_t worldIndex, int levelNumber) {
   const WorldDef& world = worlds_.worlds().at(worldIndex);
 
-  // Abilities are permanent: carry them over from the previous level.
-  const Abilities abilities = session_ ? session_->player().abilities() : Abilities{};
-
-  // Build the new session first so a bad map leaves the current level intact.
+  // Build the new session first so a bad map leaves the current state intact.
   auto next = std::make_unique<LevelSession>(*renderer_, world.levelPath(levelNumber), playerData_,
-                                             enemies_, abilities);
+                                             enemies_, progress_.abilities(),
+                                             progress_.collectedCoins(world.id, levelNumber));
   session_ = std::move(next);
   worldIndex_ = worldIndex;
   levelNumber_ = levelNumber;
   state_ = State::Playing;
+  toastTime_ = 0.f;
 
   camera_.setBounds(session_->level().widthPx(), session_->level().heightPx());
   const SDL_FPoint c = session_->player().renderCenter(0.f);
@@ -88,16 +187,36 @@ void Game::loadLevel(std::size_t worldIndex, int levelNumber) {
   SDL_SetWindowTitle(window_.get(), title.c_str());
 }
 
+bool Game::startLevel(std::size_t worldIndex, int levelNumber) {
+  try {
+    loadLevel(worldIndex, levelNumber);
+    return true;
+  } catch (const std::exception& e) {
+    std::fprintf(stderr, "Could not load level: %s\n", e.what());
+    menuMessage_ = "Could not load that level (see console)";
+    messageTime_ = 4.f;
+    return false;
+  }
+}
+
+void Game::leaveLevel() {
+  const WorldDef& w = worlds_.worlds()[worldIndex_];
+  // After a clear, point at the next level; otherwise at the one just left.
+  int pre = progress_.levelComplete(w.id, levelNumber_) ? levelNumber_ : levelNumber_ - 1;
+  pre = std::clamp(pre, 0, w.levelCount - 1);
+  session_.reset();
+  enterMenu(State::LevelSelect, pre);
+}
+
 bool Game::hasNextLevel() const {
   const WorldDef& world = worlds_.worlds()[worldIndex_];
   const int next = levelNumber_ + 1;
   return next <= world.levelCount && std::filesystem::exists(world.levelPath(next));
 }
 
-void Game::advanceLevel() {
-  // Placeholder until world/level select (Stage 14): wrap to level 1 after the last one.
-  loadLevel(worldIndex_, hasNextLevel() ? levelNumber_ + 1 : 1);
-}
+// ---------------------------------------------------------------------------
+// Main loop
+// ---------------------------------------------------------------------------
 
 void Game::run() {
   const Uint64 freq = SDL_GetPerformanceFrequency();
@@ -118,7 +237,7 @@ void Game::run() {
       accumulator -= kDt;
     }
 
-    // When gameplay is frozen, stop interpolating so the sprite doesn't wobble.
+    // When gameplay is frozen (or in a menu), stop interpolating.
     float alpha = static_cast<float>(accumulator / kDt);
     if (state_ != State::Playing) alpha = 1.f;
     updateCamera(alpha, static_cast<float>(frame));
@@ -134,26 +253,44 @@ void Game::handleEvents() {
 
     // Temporary developer shortcuts (raw keys on purpose; not rebindable).
     if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
-      Player& p = session_->player();
       if (e.key.scancode == SDL_SCANCODE_F1) debugOverlay_ = !debugOverlay_;
-      if (e.key.scancode == SDL_SCANCODE_F2) p.abilities().doubleJump = !p.abilities().doubleJump;
-      if (e.key.scancode == SDL_SCANCODE_F3) p.abilities().sword = !p.abilities().sword;
       if (e.key.scancode == SDL_SCANCODE_F4) debugBoxes_ = !debugBoxes_;
-      if (e.key.scancode == SDL_SCANCODE_F5) p.restoreHealth();
-      if (e.key.scancode == SDL_SCANCODE_F6) p.abilities().boomerang = !p.abilities().boomerang;
+      if (e.key.scancode == SDL_SCANCODE_F7) {
+        progress_.debugUnlockAll = !progress_.debugUnlockAll;
+        if (isMenu(state_)) enterMenu(state_, menu_.selected());  // refresh lock states
+      }
+      if (session_) {
+        Player& p = session_->player();
+        if (e.key.scancode == SDL_SCANCODE_F2) p.abilities().doubleJump = !p.abilities().doubleJump;
+        if (e.key.scancode == SDL_SCANCODE_F3) p.abilities().sword = !p.abilities().sword;
+        if (e.key.scancode == SDL_SCANCODE_F5) p.restoreHealth();
+        if (e.key.scancode == SDL_SCANCODE_F6) p.abilities().boomerang = !p.abilities().boomerang;
+      }
     }
   }
 }
 
 void Game::update(float dt) {
-  // Temporary: Pause quits until the pause menu exists.
-  if (input_.pressed(Action::Pause)) running_ = false;
   toastTime_ = std::max(0.f, toastTime_ - dt);
+  messageTime_ = std::max(0.f, messageTime_ - dt);
+
+  if (isMenu(state_)) {
+    updateMenu();
+    return;
+  }
+
+  // Temporary: Esc leaves the level. A real pause menu arrives in Stage 14.
+  if (input_.pressed(Action::Pause)) {
+    leaveLevel();
+    return;
+  }
 
   switch (state_) {
     case State::LevelComplete:
       session_->updateEffects(dt);
-      if (input_.pressed(Action::Interact)) advanceLevel();
+      if (input_.pressed(Action::Interact)) {
+        if (!hasNextLevel() || !startLevel(worldIndex_, levelNumber_ + 1)) leaveLevel();
+      }
       return;
     case State::AbilityIntro:
       introTime_ += dt;
@@ -174,29 +311,41 @@ void Game::update(float dt) {
       return;
     case State::Playing:
       break;
+    default:  // menu states are handled above
+      return;
   }
 
-  switch (session_->update(input_, dt)) {
+  const WorldDef& world = worlds_.worlds()[worldIndex_];
+  const LevelSession::Event event = session_->update(input_, dt);
+
+  // Coins are permanent the moment they are picked up.
+  for (const auto& coin : session_->takeNewCoins()) {
+    progress_.recordCoin(world.id, levelNumber_, coin.objectId, coin.value);
+  }
+
+  switch (event) {
     case LevelSession::Event::Respawned: {
       const SDL_FPoint c = session_->player().renderCenter(0.f);
       camera_.snapTo(c.x, c.y);
       break;
     }
     case LevelSession::Event::ReachedExit:
+      progress_.markLevelComplete(world.id, levelNumber_);
       state_ = State::LevelComplete;
       break;
     case LevelSession::Event::AbilityUnlocked:
       if (session_->lastUnlocked()) {
+        progress_.abilities().unlock(session_->lastUnlocked()->id);  // permanent
         state_ = State::AbilityIntro;
         introTime_ = 0.f;
       }
       break;
-    case LevelSession::Event::CheckpointReached:
-      toastTime_ = 2.0f;
-      break;
     case LevelSession::Event::PlayerDied:
       state_ = State::Dead;
       deadTime_ = 0.f;
+      break;
+    case LevelSession::Event::CheckpointReached:
+      toastTime_ = 2.0f;
       break;
     case LevelSession::Event::None:
       break;
@@ -207,10 +356,15 @@ void Game::update(float dt) {
 }
 
 void Game::updateCamera(float alpha, float frameDt) {
+  if (!session_) return;
   const SDL_FPoint c = session_->player().renderCenter(alpha);
   camera_.follow(c.x, c.y, frameDt);
   camera_.updateShake(frameDt);
 }
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
 
 void Game::drawPanel(Renderer& r, const std::vector<std::string>& lines) {
   // A camera at (0,0) makes world-space draw calls behave as screen space.
@@ -259,19 +413,47 @@ void Game::drawDeathScreen(Renderer& r) {
   r.fillRect({0.f, 0.f, static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)},
              {25, 10, 10, static_cast<Uint8>(fade * 150.f)}, screen);
   if (deadTime_ >= kRespawnDelay) {
-    drawPanel(r, {"YOU DIED", "", "Press E to respawn"});
+    drawPanel(r, {"YOU DIED", "", "Press E to respawn   Esc: level select"});
   }
+}
+
+void Game::renderMenu(Renderer& r) {
+  std::string title, footer;
+  switch (state_) {
+    case State::MainMenu:
+      title = "PAPER PANDA";
+      footer = "W/S: move   E or Space: select   Esc: quit";
+      break;
+    case State::WorldSelect:
+      title = "SELECT WORLD";
+      footer = "Coins: " + std::to_string(progress_.coins()) + "    Esc: back";
+      break;
+    case State::LevelSelect:
+      title = worlds_.worlds()[worldIndex_].name;
+      footer = "Coins: " + std::to_string(progress_.coins()) + "    Esc: back";
+      break;
+    default:
+      break;
+  }
+  if (progress_.debugUnlockAll) footer += "  [UNLOCK-ALL]";
+  if (messageTime_ > 0.f) footer = menuMessage_;
+  drawMenu(r, kLogicalW, kLogicalH, title, menu_, footer);
 }
 
 void Game::render(float alpha) {
   Renderer& r = *renderer_;
   r.beginFrame({235, 225, 200, 255});  // paper-ish background
 
+  if (isMenu(state_) || !session_) {
+    renderMenu(r);
+    r.endFrame();
+    return;
+  }
+
   session_->render(r, camera_, pandaSheet_, alpha, debugBoxes_);
 
   const Player& player = session_->player();
-  drawHud(r, player, kLogicalW, kLogicalH);
-
+  drawHud(r, player, progress_.coins(), kLogicalW, kLogicalH);
   if (toastTime_ > 0.f) {
     const std::string msg = "CHECKPOINT REACHED";
     r.drawDebugText((static_cast<float>(kLogicalW) - static_cast<float>(msg.size() * 8)) * 0.5f, 14.f,
@@ -292,17 +474,26 @@ void Game::render(float alpha) {
                   player.boomerangInFlight() ? "(flying)" : "", player.attackStep());
     r.drawDebugText(6.f, kTop + 12.f, line);
     r.drawDebugText(6.f, kTop + 24.f, "F1 overlay F2 dbl F3 sword F4 boxes F5 heal F6 boom");
-    std::snprintf(line, sizeof line, "%s  L%02d", worlds_.worlds()[worldIndex_].name.c_str(),
-                  levelNumber_);
+    std::snprintf(line, sizeof line, "%s  L%02d  coins here: %d/%d",
+                  worlds_.worlds()[worldIndex_].name.c_str(), levelNumber_, session_->coinsFound(),
+                  session_->coinsTotal());
     r.drawDebugText(6.f, kTop + 36.f, line);
   }
 
   if (state_ == State::AbilityIntro) drawAbilityIntro(r, alpha);
   if (state_ == State::Dead) drawDeathScreen(r);
   if (state_ == State::LevelComplete) {
-    drawPanel(r, {"LEVEL COMPLETE", "",
-                  hasNextLevel() ? "Press E for the next level"
-                                 : "No more levels yet. Press E to replay the world"});
+    const WorldDef& world = worlds_.worlds()[worldIndex_];
+    std::vector<std::string> lines{"LEVEL COMPLETE", ""};
+    lines.push_back("Coins: " + std::to_string(session_->coinsFound()) + "/" +
+                    std::to_string(session_->coinsTotal()));
+    if (levelNumber_ == world.levelCount) {
+      lines.push_back(worldIndex_ + 1 < worlds_.worlds().size() ? "World complete! Next world unlocked."
+                                                                 : "World complete!");
+    }
+    lines.emplace_back();
+    lines.emplace_back(hasNextLevel() ? "E: next level   Esc: level select" : "E: level select");
+    drawPanel(r, lines);
   }
   r.endFrame();
 }

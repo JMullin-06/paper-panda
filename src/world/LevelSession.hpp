@@ -17,6 +17,9 @@
 #include <filesystem>
 #include <string>
 #include <vector>
+#include "gameplay/Coin.hpp"
+#include <set>
+#include <utility>
 
 namespace pp {
 
@@ -28,8 +31,9 @@ public:
   enum class Event { None, Respawned, ReachedExit, AbilityUnlocked, PlayerDied, CheckpointReached };
 
   // `data` and `enemyDefs` must outlive the session.
-  LevelSession(Renderer& renderer, const std::filesystem::path& mapFile, const PlayerData& data,
-               const EnemyDatabase& enemyDefs, const Abilities& abilities);
+    LevelSession(Renderer& renderer, const std::filesystem::path& mapFile, const PlayerData& data,
+               const EnemyDatabase& enemyDefs, const Abilities& abilities,
+               const std::set<int>& collectedCoins);
 
   // One fixed step: player -> physics -> objects -> combat -> rule checks.
   Event update(const InputManager& input, float dt);
@@ -50,12 +54,27 @@ public:
   // Set by the most recent Event::AbilityUnlocked.
   const AbilityInfo* lastUnlocked() const { return lastUnlocked_; }
 
+    struct CoinPickup {
+    int objectId;
+    int value;
+  };
+  // Coins collected since the last call (Game records them in ProgressState).
+  std::vector<CoinPickup> takeNewCoins() { return std::exchange(newCoins_, {}); }
+  int coinsFound() const { return coinsFound_; }  // includes coins from earlier visits
+  int coinsTotal() const { return coinsTotal_; }
+
   Level& level() { return level_; }
   const Level& level() const { return level_; }
   Player& player() { return player_; }
   const Player& player() const { return player_; }
 
 private:
+
+  std::vector<Coin> coins_;
+  std::vector<CoinPickup> newCoins_;
+  int coinsFound_ = 0;
+  int coinsTotal_ = 0;
+
   struct Hazard {
     SDL_FRect rect;
     int damage;

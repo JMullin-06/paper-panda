@@ -11,7 +11,7 @@
  "version": "1.10",
  "tiledversion": "1.10.2",
  "nextlayerid": 3,
- "nextobjectid": 11,
+ "nextobjectid": 14,
  "tilesets": [
   {
    "firstgid": 1,
@@ -728,6 +728,42 @@
        "value": "bristle_boar"
       }
      ]
+    },
+    {
+     "id": 11,
+     "name": "coin_a",
+     "class": "Coin",
+     "point": true,
+     "x": 240,
+     "y": 360,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 12,
+     "name": "coin_b",
+     "class": "Coin",
+     "point": true,
+     "x": 496,
+     "y": 384,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 13,
+     "name": "coin_c",
+     "class": "Coin",
+     "point": true,
+     "x": 816,
+     "y": 392,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true
     },
     {
      "id": 8,

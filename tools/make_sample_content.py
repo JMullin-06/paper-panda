@@ -158,6 +158,11 @@ def level_01():
         point_obj(7, "boar_a", "Enemy", 36 * TILE + 16, 20 * TILE, {"enemy": "bristle_boar"}),
         point_obj(8, "beetle_b", "Enemy", 40 * TILE + 16, 18 * TILE, {"enemy": "moss_beetle"}),
         point_obj(9, "checkpoint_a", "Checkpoint", 35 * TILE + 16, 20 * TILE),
+        point_obj(10, "coin_a", "Coin", 8 * TILE + 16, 18 * TILE - 24),
+        point_obj(11, "coin_b", "Coin", 14 * TILE + 16, 16 * TILE - 24),
+        point_obj(12, "coin_c", "Coin", 20 * TILE + 16, 14 * TILE - 24),
+        point_obj(13, "coin_d", "Coin", 26 * TILE + 16, 12 * TILE - 24),
+        point_obj(14, "coin_e", "Coin", 33 * TILE + 16, 8 * TILE - 24),  # needs the double jump
     ]
     write_map(f"{LEVEL_DIR}/level_01.tmj", g,
               spawn_feet=(3 * TILE + 16, 20 * TILE),
@@ -177,6 +182,9 @@ def level_02():
         point_obj(5, "beetle_a", "Enemy", 7 * TILE + 16, 14 * TILE, {"enemy": "moss_beetle"}),
         point_obj(6, "checkpoint_a", "Checkpoint", 18 * TILE + 16, 14 * TILE),
         point_obj(7, "boar_a", "Enemy", 21 * TILE + 16, 14 * TILE, {"enemy": "bristle_boar"}),
+        point_obj(11, "coin_a", "Coin", 7 * TILE + 16, 12 * TILE - 24),
+        point_obj(12, "coin_b", "Coin", 15 * TILE + 16, 12 * TILE),       # above the pit
+        point_obj(13, "coin_c", "Coin", 25 * TILE + 16, 14 * TILE - 56),  # above the spikes
         # Spikes sit between you and the lever, so you throw across them.
         rect_obj(8, "spikes", "Hazard", 24 * TILE, 14 * TILE - 16, 3 * TILE, 16, {"damage": 1}),
         rect_obj(9, "lever", "Switch", 28 * TILE + 6, 14 * TILE - 44, 20, 44, {"target": "gate_a"}),

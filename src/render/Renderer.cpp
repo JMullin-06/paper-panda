@@ -118,8 +118,8 @@ void Renderer::strokeRect(const SDL_FRect& r, SDL_Color c, const Camera& cam) {
   SDL_RenderRect(renderer_.get(), &dst);
 }
 
-void Renderer::drawDebugText(float x, float y, const std::string& text) {
-  SDL_SetRenderDrawColor(renderer_.get(), 40, 30, 20, 255);
+void Renderer::drawDebugText(float x, float y, const std::string& text, SDL_Color color) {
+  SDL_SetRenderDrawColor(renderer_.get(), color.r, color.g, color.b, color.a);
   SDL_RenderDebugText(renderer_.get(), x, y, text.c_str());
 }
 
