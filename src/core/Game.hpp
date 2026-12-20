@@ -7,6 +7,8 @@
 #include "input/InputManager.hpp"
 #include "progress/ProgressState.hpp"
 #include "render/Renderer.hpp"
+#include "save/SaveFile.hpp"
+#include "settings/Settings.hpp"
 #include "ui/Menu.hpp"
 #include "world/LevelSession.hpp"
 #include "world/WorldDatabase.hpp"
@@ -35,14 +37,16 @@ class Game {
     enum class State {
         MainMenu,
         WorldSelect,
-        LevelSelect, // menu screens (no level loaded)
+        LevelSelect,
+        ConfirmNew, // menu screens (no level loaded)
         Playing,
         AbilityIntro,
         LevelComplete,
         Dead
     };
     static bool isMenu(State s) {
-        return s == State::MainMenu || s == State::WorldSelect || s == State::LevelSelect;
+        return s == State::MainMenu || s == State::WorldSelect || s == State::LevelSelect ||
+               s == State::ConfirmNew;
     }
 
     void handleEvents();
@@ -57,6 +61,10 @@ class Game {
 
     // Menus
     void enterMenu(State menuState, int selected = 0);
+    void continueGame();
+    bool saveGame(); // false (and a toast) on failure
+    void applySettings();
+    void captureWindowSettings();
     int firstOpenLevel(std::size_t worldIndex) const; // 0-based index for the level menu
 
     // Levels
@@ -77,6 +85,9 @@ class Game {
     BossDatabase bosses_;
     std::string toastMessage_;
     ProgressState progress_;
+    SaveFile save_;
+    Settings settings_;
+    bool saveDirty_ = false; // something changed since the last write
     std::unique_ptr<LevelSession> session_; // null while in the menus
 
     InputManager input_;

@@ -64,6 +64,25 @@ Game::Game() {
   }
 
   worlds_ = WorldDatabase::load(kWorldsPath);
+
+  save_ = SaveFile(SaveFile::defaultPath());
+  std::fprintf(stderr, "Save file: %s\n", save_.path().string().c_str());
+  const SaveFile::LoadResult loaded = save_.load();
+  if (loaded.status == SaveFile::LoadStatus::Loaded ||
+      loaded.status == SaveFile::LoadStatus::Recovered) {
+    progress_ = loaded.data.progress;
+    settings_ = loaded.data.settings;
+    for (std::size_t i = 0; i < kActionCount; ++i) {
+      if (!loaded.data.bindings[i].empty()) {
+        input_.setBindings(static_cast<Action>(i), loaded.data.bindings[i]);
+      }
+    }
+  }
+  if (!loaded.message.empty()) {
+    menuMessage_ = loaded.message;
+    messageTime_ = 8.f;
+  }
+  applySettings();
   enterMenu(State::MainMenu);
 }
 
@@ -73,6 +92,70 @@ Game::~Game() {
   renderer_.reset();
   window_.reset();
   SDL_Quit();
+}
+
+void Game::applySettings() {
+  settings_.sanitize();
+  SDL_SetWindowFullscreen(window_.get(), settings_.fullscreen);
+  if (!settings_.fullscreen) {
+    SDL_SetWindowSize(window_.get(), settings_.windowWidth, settings_.windowHeight);
+  }
+}
+
+void Game::captureWindowSettings() {
+  if (SDL_GetWindowFlags(window_.get()) & SDL_WINDOW_FULLSCREEN) return;  // keep the windowed size
+  int w = 0, h = 0;
+  if (SDL_GetWindowSize(window_.get(), &w, &h) && w > 0 && h > 0) {
+    settings_.windowWidth = w;
+    settings_.windowHeight = h;
+  }
+}
+
+bool Game::saveGame() {
+  captureWindowSettings();
+  SaveData data;
+  data.progress = progress_;
+  data.settings = settings_;
+  for (std::size_t i = 0; i < kActionCount; ++i) {
+    data.bindings[i] = input_.bindings(static_cast<Action>(i));
+  }
+  try {
+    save_.save(data);
+    saveDirty_ = false;
+    return true;
+  } catch (const std::exception& e) {
+    std::fprintf(stderr, "Could not save: %s\n", e.what());
+    toastMessage_ = "COULD NOT SAVE (see console)";
+    toastTime_ = 4.f;
+    return false;
+  }
+}
+
+void Game::continueGame() {
+  const auto last = progress_.lastPlayed();
+  const auto& worlds = worlds_.worlds();
+  const auto it = last ? std::find_if(worlds.begin(), worlds.end(),
+                                      [&](const WorldDef& w) { return w.id == last->first; })
+                       : worlds.end();
+  if (it == worlds.end()) {  // nothing sensible to resume: let the player choose
+    enterMenu(State::WorldSelect, 0);
+    return;
+  }
+
+  const std::size_t wi = static_cast<std::size_t>(it - worlds.begin());
+  const WorldDef& w = *it;
+  int n = last->second;
+  // A finished level continues into the next one, if it exists and is open.
+  if (progress_.levelComplete(w.id, n) && n < w.levelCount &&
+      std::filesystem::exists(w.levelPath(n + 1)) && progress_.levelUnlocked(w, n + 1)) {
+    ++n;
+  }
+  if (std::filesystem::exists(w.levelPath(n)) && progress_.levelUnlocked(w, n)) {
+    startLevel(wi, n);  // on failure it sets a message and we stay on the menu
+    return;
+  }
+  worldIndex_ = wi;
+  enterMenu(State::LevelSelect, firstOpenLevel(wi));
 }
 
 // ---------------------------------------------------------------------------
@@ -97,9 +180,16 @@ void Game::enterMenu(State menuState, int selected) {
 
   std::vector<MenuItem> items;
   switch (menuState) {
-    case State::MainMenu:
-      items.push_back({"Play", "", true});
+    case State::MainMenu: {
+      const bool canContinue = progress_.hasProgress();
+      items.push_back({"Continue", canContinue ? "" : "NO SAVE", canContinue});
+      items.push_back({"New Game", "", true});
       items.push_back({"Quit", "", true});
+      break;
+    }
+    case State::ConfirmNew:
+      items.push_back({"Cancel", "", true});
+      items.push_back({"Erase progress and start over", "", true});
       break;
 
     case State::WorldSelect:
@@ -143,10 +233,28 @@ void Game::updateMenu() {
 
   switch (state_) {
     case State::MainMenu:
-      if (back) running_ = false;
-      else if (confirm) {
-        if (menu_.selected() == 0) enterMenu(State::WorldSelect, static_cast<int>(worldIndex_));
-        else running_ = false;
+      if (back) {
+        running_ = false;
+      } else if (confirm) {
+        switch (menu_.selected()) {
+          case 0: continueGame(); break;
+          case 1:
+            if (progress_.hasProgress()) enterMenu(State::ConfirmNew);
+            else enterMenu(State::WorldSelect, 0);
+            break;
+          default: running_ = false; break;
+        }
+      }
+      break;
+    case State::ConfirmNew:
+      if (back || (confirm && menu_.selected() == 0)) {
+        enterMenu(State::MainMenu, 1);
+      } else if (confirm) {
+        save_.archive("before-new-game");  // safety net: the old save is kept
+        progress_ = ProgressState{};
+        worldIndex_ = 0;
+        saveGame();
+        enterMenu(State::WorldSelect, 0);
       }
       break;
     case State::WorldSelect:
@@ -175,11 +283,13 @@ void Game::loadLevel(std::size_t worldIndex, int levelNumber) {
   // Build the new session first so a bad map leaves the current state intact.
   auto next = std::make_unique<LevelSession>(*renderer_, world.levelPath(levelNumber), playerData_,
                                              enemies_, bosses_, progress_.abilities(),
-                                             progress_.collectedCoins(world.id, levelNumber));
+                                             progress_.levelProgress(world.id, levelNumber));
   session_ = std::move(next);
   worldIndex_ = worldIndex;
   levelNumber_ = levelNumber;
   state_ = State::Playing;
+  progress_.setLastPlayed(world.id, levelNumber);
+  saveDirty_ = true;
   toastTime_ = 0.f;
 
   camera_.setBounds(session_->level().widthPx(), session_->level().heightPx());
@@ -203,6 +313,7 @@ bool Game::startLevel(std::size_t worldIndex, int levelNumber) {
 }
 
 void Game::leaveLevel() {
+  if (saveDirty_) saveGame();
   const WorldDef& w = worlds_.worlds()[worldIndex_];
   // After a clear, point at the next level; otherwise at the one just left.
   int pre = progress_.levelComplete(w.id, levelNumber_) ? levelNumber_ : levelNumber_ - 1;
@@ -246,6 +357,7 @@ void Game::run() {
     updateCamera(alpha, static_cast<float>(frame));
     render(alpha);
   }
+  if (saveDirty_) saveGame();
 }
 
 void Game::handleEvents() {
@@ -258,6 +370,12 @@ void Game::handleEvents() {
     if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
       if (e.key.scancode == SDL_SCANCODE_F1) debugOverlay_ = !debugOverlay_;
       if (e.key.scancode == SDL_SCANCODE_F4) debugBoxes_ = !debugBoxes_;
+      if (e.key.scancode == SDL_SCANCODE_F11) {
+        captureWindowSettings();  // remember the windowed size before going fullscreen
+        settings_.fullscreen = !settings_.fullscreen;
+        applySettings();
+        saveDirty_ = true;
+      }
       if (e.key.scancode == SDL_SCANCODE_F7) {
         progress_.debugUnlockAll = !progress_.debugUnlockAll;
         if (isMenu(state_)) enterMenu(state_, menu_.selected());  // refresh lock states
@@ -322,9 +440,19 @@ void Game::update(float dt) {
   const WorldDef& world = worlds_.worlds()[worldIndex_];
   const LevelSession::Event event = session_->update(input_, dt);
 
-  // Coins are permanent the moment they are picked up.
+  // Everything the player finds is permanent the moment it happens.
   for (const auto& coin : session_->takeNewCoins()) {
-    progress_.recordCoin(world.id, levelNumber_, coin.objectId, coin.value);
+    if (progress_.recordCoin(world.id, levelNumber_, coin.objectId, coin.value)) saveDirty_ = true;
+  }
+  for (const int id : session_->takeNewSecrets()) {
+    if (progress_.recordSecret(world.id, levelNumber_, id)) saveDirty_ = true;
+  }
+  for (const int id : session_->takeNewBrokenWalls()) {
+    if (progress_.recordBrokenWall(world.id, levelNumber_, id)) saveDirty_ = true;
+  }
+  if (const auto cp = session_->takeNewCheckpoint()) {
+    progress_.setCheckpoint(world.id, levelNumber_, *cp);
+    saveDirty_ = true;
   }
 
   switch (event) {
@@ -336,6 +464,7 @@ void Game::update(float dt) {
     case LevelSession::Event::ReachedExit:
       progress_.markLevelComplete(world.id, levelNumber_);
       state_ = State::LevelComplete;
+      saveGame();
       break;
     case LevelSession::Event::AbilityUnlocked:
       if (session_->lastUnlocked()) {
@@ -343,6 +472,7 @@ void Game::update(float dt) {
         state_ = State::AbilityIntro;
         introTime_ = 0.f;
       }
+      saveGame();
       break;
     case LevelSession::Event::PlayerDied:
       state_ = State::Dead;
@@ -351,15 +481,19 @@ void Game::update(float dt) {
     case LevelSession::Event::CheckpointReached:
       toastMessage_ = "CHECKPOINT REACHED";
       toastTime_ = 2.0f;
+      saveGame();
       break;
     case LevelSession::Event::BossDefeated:
       toastMessage_ = "BOSS DEFEATED!";
       toastTime_ = 3.5f;
+      progress_.markBossDefeated(world.id, levelNumber_);
+      saveGame();
       break;
     case LevelSession::Event::SecretFound:
       toastMessage_ = "SECRET FOUND!  (" + std::to_string(session_->secretsFound()) + "/" +
                       std::to_string(session_->secretsTotal()) + ")";
       toastTime_ = 2.5f;
+      saveGame();
       break;
     case LevelSession::Event::None:
       break;
@@ -442,6 +576,10 @@ void Game::renderMenu(Renderer& r) {
     case State::WorldSelect:
       title = "SELECT WORLD";
       footer = "Coins: " + std::to_string(progress_.coins()) + "    Esc: back";
+      break;
+    case State::ConfirmNew:
+      title = "ERASE PROGRESS?";
+      footer = "The old save is archived first.   Esc: cancel";
       break;
     case State::LevelSelect:
       title = worlds_.worlds()[worldIndex_].name;

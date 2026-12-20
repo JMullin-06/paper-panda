@@ -14,6 +14,7 @@
 #include "gameplay/TrainingDummy.hpp"
 #include "input/InputManager.hpp"
 #include "physics/PhysicsWorld.hpp"
+#include "progress/LevelRecord.hpp"
 #include "render/Particles.hpp"
 #include "render/Renderer.hpp"
 #include "world/Level.hpp"
@@ -40,7 +41,7 @@ public:
   // `data` and `enemyDefs` must outlive the session.
   LevelSession(Renderer& renderer, const std::filesystem::path& mapFile, const PlayerData& data,
                const EnemyDatabase& enemyDefs, const BossDatabase& bossDefs,
-               const Abilities& abilities, const std::set<int>& collectedCoins);
+               const Abilities& abilities, const LevelRecord& record);
   // One fixed step: player -> physics -> objects -> combat -> rule checks.
   Event update(const InputManager& input, float dt);
   // Cosmetic-only step, used while gameplay is frozen (intro panel, death, level complete).
@@ -80,6 +81,10 @@ public:
   std::vector<CoinPickup> takeNewCoins() { return std::exchange(newCoins_, {}); }
   int coinsFound() const { return coinsFound_; }  // includes coins from earlier visits
   int coinsTotal() const { return coinsTotal_; }
+  // Discoveries since the last call (Game records them in ProgressState).
+  std::vector<int> takeNewSecrets() { return std::exchange(newSecrets_, {}); }
+  std::vector<int> takeNewBrokenWalls() { return std::exchange(newWalls_, {}); }
+  std::optional<int> takeNewCheckpoint() { return std::exchange(newCheckpoint_, std::nullopt); }
   int secretsFound() const {
     int n = 0;
     for (const Secret& s : secrets_) n += s.found ? 1 : 0;
@@ -96,6 +101,9 @@ private:
 
   std::vector<Coin> coins_;
   std::vector<CoinPickup> newCoins_;
+  std::vector<int> newSecrets_;
+  std::vector<int> newWalls_;
+  std::optional<int> newCheckpoint_;
   int coinsFound_ = 0;
   int coinsTotal_ = 0;
 
@@ -130,6 +138,7 @@ private:
     SDL_FRect rect;
     float cover = 1.f;  // 1 = fully hidden, fades to 0 once found
     bool found = false;
+    int id = 0;
   };
 
   void resolveSwordHits();

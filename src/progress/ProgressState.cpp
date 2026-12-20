@@ -1,55 +1,86 @@
 #include "progress/ProgressState.hpp"
-
+#include <charconv>
 #include <cstdio>
 
 namespace pp {
 
 std::string ProgressState::levelKey(const std::string& worldId, int levelNumber) {
-    char num[16];
-    std::snprintf(num, sizeof num, "%02d", levelNumber);
-    return worldId + "/" + num;
+  char num[16];
+  std::snprintf(num, sizeof num, "%02d", levelNumber);
+  return worldId + "/" + num;
 }
 
 void ProgressState::markLevelComplete(const std::string& worldId, int levelNumber) {
-    completed_.insert(levelKey(worldId, levelNumber));
+  LevelRecord& r = levels_[levelKey(worldId, levelNumber)];
+  r.complete = true;
+  r.checkpoint = -1;  // a replay starts from the beginning
 }
 
 bool ProgressState::levelComplete(const std::string& worldId, int levelNumber) const {
-    return completed_.count(levelKey(worldId, levelNumber)) > 0;
+  const auto it = levels_.find(levelKey(worldId, levelNumber));
+  return it != levels_.end() && it->second.complete;
 }
 
 int ProgressState::completedCount(const WorldDef& world) const {
-    int count = 0;
-    for (int n = 1; n <= world.levelCount; ++n) {
-        if (levelComplete(world.id, n))
-            ++count;
-    }
-    return count;
+  int count = 0;
+  for (int n = 1; n <= world.levelCount; ++n) {
+    if (levelComplete(world.id, n)) ++count;
+  }
+  return count;
 }
 
 bool ProgressState::worldUnlocked(const WorldDatabase& db, std::size_t worldIndex) const {
-    if (debugUnlockAll || worldIndex == 0)
-        return true;
-    // A world opens when the previous world's last level (its boss) is complete.
-    const WorldDef& prev = db.worlds().at(worldIndex - 1);
-    return levelComplete(prev.id, prev.levelCount);
+  if (debugUnlockAll || worldIndex == 0) return true;
+  // A world opens when the previous world's last level (its boss) is complete.
+  const WorldDef& prev = db.worlds().at(worldIndex - 1);
+  return levelComplete(prev.id, prev.levelCount);
 }
 
 bool ProgressState::levelUnlocked(const WorldDef& world, int levelNumber) const {
-    return debugUnlockAll || levelNumber <= 1 || levelComplete(world.id, levelNumber - 1);
+  return debugUnlockAll || levelNumber <= 1 || levelComplete(world.id, levelNumber - 1);
 }
 
-bool ProgressState::recordCoin(const std::string& worldId, int levelNumber, int objectId,
-                               int value) {
-    const bool added = coinIds_[levelKey(worldId, levelNumber)].insert(objectId).second;
-    if (added)
-        coins_ += value;
-    return added;
+bool ProgressState::recordCoin(const std::string& worldId, int levelNumber, int objectId, int value) {
+  const bool added = levels_[levelKey(worldId, levelNumber)].coins.insert(objectId).second;
+  if (added) coins_ += value;
+  return added;
 }
 
-std::set<int> ProgressState::collectedCoins(const std::string& worldId, int levelNumber) const {
-    const auto it = coinIds_.find(levelKey(worldId, levelNumber));
-    return it == coinIds_.end() ? std::set<int>{} : it->second;
+bool ProgressState::recordSecret(const std::string& worldId, int levelNumber, int objectId) {
+  return levels_[levelKey(worldId, levelNumber)].secrets.insert(objectId).second;
 }
 
-} // namespace pp
+bool ProgressState::recordBrokenWall(const std::string& worldId, int levelNumber, int objectId) {
+  return levels_[levelKey(worldId, levelNumber)].brokenWalls.insert(objectId).second;
+}
+
+void ProgressState::markBossDefeated(const std::string& worldId, int levelNumber) {
+  levels_[levelKey(worldId, levelNumber)].bossDefeated = true;
+}
+
+void ProgressState::setCheckpoint(const std::string& worldId, int levelNumber, int objectId) {
+  levels_[levelKey(worldId, levelNumber)].checkpoint = objectId;
+}
+
+LevelRecord ProgressState::levelProgress(const std::string& worldId, int levelNumber) const {
+  const auto it = levels_.find(levelKey(worldId, levelNumber));
+  return it == levels_.end() ? LevelRecord{} : it->second;
+}
+
+std::optional<std::pair<std::string, int>> ProgressState::lastPlayed() const {
+  const std::size_t slash = lastPlayed_.rfind('/');
+  if (slash == std::string::npos || slash == 0 || slash + 1 >= lastPlayed_.size()) return std::nullopt;
+  int level = 0;
+  const char* begin = lastPlayed_.data() + slash + 1;
+  const char* end = lastPlayed_.data() + lastPlayed_.size();
+  const auto [ptr, ec] = std::from_chars(begin, end, level);
+  if (ec != std::errc{} || ptr != end || level < 1) return std::nullopt;
+  return std::make_pair(lastPlayed_.substr(0, slash), level);
+}
+
+bool ProgressState::hasProgress() const {
+  return !levels_.empty() || coins_ > 0 || !lastPlayed_.empty() || abilities_.sword ||
+         abilities_.doubleJump || abilities_.boomerang;
+}
+
+}  // namespace pp

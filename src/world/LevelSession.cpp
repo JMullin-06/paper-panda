@@ -138,7 +138,7 @@ void drawSecretCover(Renderer& r, const Camera& cam, const SDL_FRect& rc, float 
 LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapFile,
                            const PlayerData& data, const EnemyDatabase& enemyDefs,
                            const BossDatabase& bossDefs, const Abilities& abilities,
-                           const std::set<int>& collectedCoins)
+                           const LevelRecord& record)
     : physics_(PhysicsWorld::kDefaultGravity),
       level_(physics_, renderer, mapFile),
       player_(physics_, data, level_.spawnFeet()),
@@ -179,7 +179,15 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
     hazards_.push_back(Hazard{o->bounds, static_cast<int>(o->properties.getNumber("damage", 1.0))});
   }
   for (const TiledObject* o : level_.objectsOfType("Checkpoint")) {
-    checkpoints_.emplace_back(feetOf(*o));
+    checkpoints_.emplace_back(feetOf(*o), o->id);
+  }
+  if (record.checkpoint >= 0) {  // resume from the last checkpoint touched
+    for (Checkpoint& c : checkpoints_) {
+      if (c.id() != record.checkpoint) continue;
+      c.restoreActive();
+      respawnFeet_ = c.feet();
+      player_.teleportToFeet(c.feet());
+    }
   }
 
   for (const TiledObject* o : level_.objectsOfType("Gate")) {
@@ -219,7 +227,7 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
 
   for (const TiledObject* o : level_.objectsOfType("Coin")) {
     ++coinsTotal_;
-    if (collectedCoins.count(o->id) != 0) {
+    if (record.coins.count(o->id) != 0) {
       ++coinsFound_;  // collected in an earlier visit: counted, but not spawned
       continue;
     }
@@ -234,7 +242,7 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
   // --- Boss encounter: one Boss + one BossArena (+ optional ArenaSeal) ---
   const auto bossObjs = level_.objectsOfType("Boss");
   const auto arenaObjs = level_.objectsOfType("BossArena");
-  if (!bossObjs.empty()) {
+  if (!bossObjs.empty() && !record.bossDefeated) {
     const std::string bossId = bossObjs.front()->properties.getString("boss");
     const BossDef* def = bossDefs.find(bossId);
     if (!def) {
@@ -293,14 +301,21 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
                    o->name.c_str());
       continue;
     }
+    if (record.brokenWalls.count(o->id) != 0) continue;
     // Tile-aligned, because enemy collision snaps to tile edges.
     const SDL_FRect rect = snapToTiles(o->bounds, level_.tileW(), level_.tileH());
     const int hits = std::max(1, static_cast<int>(o->properties.getNumber("hits", 1.0)));
-    breakables_.emplace_back(rect, hits, level_.addBlocker(physics_, rect));
+    breakables_.emplace_back(rect, hits, level_.addBlocker(physics_, rect), o->id);
   }
   for (const TiledObject* o : level_.objectsOfType("SecretArea")) {
     if (o->isPoint || o->bounds.w <= 0.f || o->bounds.h <= 0.f) continue;
-    secrets_.push_back(Secret{snapToTiles(o->bounds, level_.tileW(), level_.tileH())});
+    Secret s{snapToTiles(o->bounds, level_.tileW(), level_.tileH())};
+    s.id = o->id;
+    if (record.secrets.count(o->id) != 0) {  // already revealed in an earlier visit
+      s.found = true;
+      s.cover = 0.f;
+    }
+    secrets_.push_back(s);
   }
 }
 
@@ -424,6 +439,7 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
     if (!SDL_HasRectIntersectionFloat(&playerBox, &trigger)) continue;
     for (Checkpoint& other : checkpoints_) other.setActive(false);  // only one at a time
     c.setActive(true);
+    newCheckpoint_ = c.id();
     respawnFeet_ = c.feet();
     particles_.burst({c.feet().x, c.feet().y - 40.f}, 24, {255, 220, 110, 255}, 180.f, 0.7f,
                      {0.f, -60.f});
@@ -439,6 +455,7 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
                pc.y <= s.rect.y + s.rect.h) {
       s.found = true;
       secretFoundNow = true;
+      newSecrets_.push_back(s.id);
       particles_.burst(pc, 20, {255, 230, 140, 255}, 180.f, 0.7f, {0.f, -50.f});
     }
   }
@@ -556,6 +573,7 @@ void LevelSession::resolveBoomerangHits() {
 void LevelSession::processBreakables() {
   for (Breakable& b : breakables_) {
     if (!b.consumeBroken()) continue;
+    newWalls_.push_back(b.objectId());
     level_.setBlockerOpen(b.blocker(), true);  // opens the way for you, enemies and the boomerang
     const SDL_FRect& r = b.rect();
     particles_.burst({r.x + r.w * 0.5f, r.y + r.h * 0.5f}, 26, {170, 130, 80, 255}, 240.f, 0.8f);

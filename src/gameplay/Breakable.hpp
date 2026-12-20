@@ -12,8 +12,8 @@ namespace pp {
 // once it reports being broken.
 class Breakable final : public Hurtable {
 public:
-  Breakable(const SDL_FRect& rect, int hits, int blocker)
-      : rect_(rect), hits_(hits), maxHits_(hits), blocker_(blocker) {}
+  Breakable(const SDL_FRect& rect, int hits, int blocker, int objectId)
+      : rect_(rect), hits_(hits), maxHits_(hits), blocker_(blocker), objectId_(objectId) {}
 
   void update(float dt) { shake_ = std::max(0.f, shake_ - dt); }
 
@@ -29,6 +29,7 @@ public:
     return true;
   }
   int blocker() const { return blocker_; }
+  int objectId() const { return objectId_; }
   const SDL_FRect& rect() const { return rect_; }
 
   void render(Renderer& r, const Camera& cam) const;
@@ -38,6 +39,7 @@ private:
   int hits_;
   int maxHits_;
   int blocker_;
+  int objectId_;
   bool broken_ = false;
   bool reported_ = false;
   float shake_ = 0.f;

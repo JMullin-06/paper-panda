@@ -11,7 +11,14 @@ namespace pp {
 // of the pole (feet position).
 class Checkpoint {
   public:
-    explicit Checkpoint(SDL_FPoint feet) : feet_(feet) {}
+    Checkpoint(SDL_FPoint feet, int id) : feet_(feet), id_(id) {}
+    int id() const {
+        return id_;
+    }
+    // Used when a saved checkpoint is restored on level load (no activation glow).
+    void restoreActive() {
+        active_ = true;
+    }
 
     SDL_FPoint feet() const {
         return feet_;
@@ -36,6 +43,7 @@ class Checkpoint {
 
   private:
     SDL_FPoint feet_;
+    int id_ = 0;
     bool active_ = false;
     float time_ = 0.f;
     float pulse_ = 0.f; // activation glow

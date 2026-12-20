@@ -78,6 +78,7 @@ add_executable(paperpanda
   src/gameplay/Projectile.cpp
   src/gameplay/Platform.cpp
   src/gameplay/Breakable.cpp
+  src/save/SaveFile.cpp
   third_party/stb/stb_image.cpp)
 
 # Third-party code: don't hold it to a strict warning level
