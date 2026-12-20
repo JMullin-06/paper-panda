@@ -55,6 +55,7 @@ void InputManager::processEvent(const SDL_Event& e) {
         if (sc <= 0 || sc >= SDL_SCANCODE_COUNT)
             break;
         keys_[sc] = true;
+        keyEdges_[static_cast<std::size_t>(sc)] = true;
         dispatch(Binding::key(e.key.scancode), true);
         break;
     }
@@ -93,6 +94,12 @@ void InputManager::processEvent(const SDL_Event& e) {
 void InputManager::endTick() {
     pressed_.fill(false);
     released_.fill(false);
+    keyEdges_.fill(false);
+}
+
+bool InputManager::keyPressed(SDL_Scancode sc) const {
+    const int i = static_cast<int>(sc);
+    return i > 0 && i < SDL_SCANCODE_COUNT && keyEdges_[static_cast<std::size_t>(i)];
 }
 
 bool InputManager::down(Action a) const {

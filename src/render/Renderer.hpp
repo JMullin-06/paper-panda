@@ -14,6 +14,10 @@ class Renderer {
   public:
     Renderer(SDL_Window* window, int logicalW, int logicalH);
 
+    void setVSync(bool on);
+    // true: whole-number scales only (pixel-perfect, borders); false: scale to fit.
+    void setIntegerScaling(bool on);
+
     void beginFrame(SDL_Color clear);
     void endFrame();
 
@@ -34,6 +38,8 @@ class Renderer {
 
   private:
     std::unique_ptr<SDL_Renderer, SdlDeleter> renderer_;
+    int logicalW_ = 0;
+    int logicalH_ = 0;
 };
 
 } // namespace pp

@@ -50,6 +50,8 @@ json toJson(const SaveData& d) {
   settings["fullscreen"] = s.fullscreen;
   settings["windowWidth"] = s.windowWidth;
   settings["windowHeight"] = s.windowHeight;
+  settings["vsync"] = s.vsync;
+  settings["integerScaling"] = s.integerScaling;
   root["settings"] = settings;
 
   // Keys are stored by name ("Space", "Left Shift") so the file stays readable
@@ -121,6 +123,8 @@ SaveData fromJson(const json& root) {
     out.fullscreen = s.value("fullscreen", out.fullscreen);
     out.windowWidth = s.value("windowWidth", out.windowWidth);
     out.windowHeight = s.value("windowHeight", out.windowHeight);
+    out.vsync = s.value("vsync", out.vsync);
+    out.integerScaling = s.value("integerScaling", out.integerScaling);
     out.sanitize();
   }
 

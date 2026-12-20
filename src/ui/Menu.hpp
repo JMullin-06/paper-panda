@@ -31,8 +31,14 @@ class MenuList {
     int selected_ = 0;
 };
 
-// Draws a full-screen menu page (screen space).
+enum class MenuStyle {
+    Page, // fills the screen
+    Panel // a centered panel over the dimmed game (pause menu)
+};
+
+// Draws a menu (screen space).
 void drawMenu(Renderer& r, int logicalW, int logicalH, const std::string& title,
-              const MenuList& menu, const std::string& footer);
+              const MenuList& menu, const std::string& footer,
+              MenuStyle style = MenuStyle::Page);
 
 } // namespace pp

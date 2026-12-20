@@ -11,6 +11,8 @@ struct Settings {
   bool fullscreen = false;
   int windowWidth = 1280;
   int windowHeight = 720;
+  bool vsync = true;
+  bool integerScaling = false;  // false: scale to fit (letterboxed); true: whole-number scales only
 
   // Clamps everything to sane values (a hand-edited save can contain anything).
   void sanitize() {

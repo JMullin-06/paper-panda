@@ -13,6 +13,8 @@ namespace {
 } // namespace
 
 Renderer::Renderer(SDL_Window* window, int logicalW, int logicalH) {
+    logicalW_ = logicalW;
+    logicalH_ = logicalH;
     renderer_.reset(SDL_CreateRenderer(window, nullptr));
     if (!renderer_)
         fail("SDL_CreateRenderer failed");
@@ -21,6 +23,16 @@ Renderer::Renderer(SDL_Window* window, int logicalW, int logicalH) {
                                      SDL_LOGICAL_PRESENTATION_LETTERBOX);
     // Alpha is used by slash effects, particles and health bars.
     SDL_SetRenderDrawBlendMode(renderer_.get(), SDL_BLENDMODE_BLEND);
+}
+
+void Renderer::setVSync(bool on) {
+    SDL_SetRenderVSync(renderer_.get(), on ? 1 : 0);
+}
+
+void Renderer::setIntegerScaling(bool on) {
+    SDL_SetRenderLogicalPresentation(renderer_.get(), logicalW_, logicalH_,
+                                     on ? SDL_LOGICAL_PRESENTATION_INTEGER_SCALE
+                                        : SDL_LOGICAL_PRESENTATION_LETTERBOX);
 }
 
 void Renderer::beginFrame(SDL_Color c) {

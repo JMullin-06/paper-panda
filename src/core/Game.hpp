@@ -35,18 +35,22 @@ class Game {
 
   private:
     enum class State {
+        // Full-screen menus (no level needed). Keep these first: isMenu() relies on the order.
         MainMenu,
         WorldSelect,
         LevelSelect,
-        ConfirmNew, // menu screens (no level loaded)
+        ConfirmNew,
+        Settings,
+        Controls,
+        // In a level
         Playing,
+        Paused,
         AbilityIntro,
         LevelComplete,
         Dead
     };
     static bool isMenu(State s) {
-        return s == State::MainMenu || s == State::WorldSelect || s == State::LevelSelect ||
-               s == State::ConfirmNew;
+        return static_cast<int>(s) <= static_cast<int>(State::Controls);
     }
 
     void handleEvents();
@@ -65,6 +69,12 @@ class Game {
     bool saveGame(); // false (and a toast) on failure
     void applySettings();
     void captureWindowSettings();
+    void adjustSetting(int row, int dir, bool confirm);
+    void leaveSettings();
+    void leaveControls();
+    void finishCapture(const Binding* binding); // nullptr = cancelled
+    void rebind(Action action, const Binding& binding);
+    void restartFromCheckpoint();
     int firstOpenLevel(std::size_t worldIndex) const; // 0-based index for the level menu
 
     // Levels
@@ -95,6 +105,9 @@ class Game {
     MenuList menu_;
     std::string menuMessage_;
     State state_ = State::MainMenu;
+    State settingsReturn_ = State::MainMenu; // where Back from Settings goes
+    bool capturing_ = false;                 // waiting for a key or mouse button to bind
+    Action captureAction_ = Action::Jump;
     std::size_t worldIndex_ = 0;
     int levelNumber_ = 1;
     float introTime_ = 0.f;

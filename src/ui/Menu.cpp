@@ -36,21 +36,36 @@ void MenuList::move(int delta) {
 }
 
 void drawMenu(Renderer& r, int logicalW, int logicalH, const std::string& title,
-              const MenuList& menu, const std::string& footer) {
+              const MenuList& menu, const std::string& footer, MenuStyle style) {
     // A camera at (0,0) makes world-space draw calls behave as screen space.
     const float w = static_cast<float>(logicalW);
     const float h = static_cast<float>(logicalH);
     const Camera screen{w, h};
     constexpr float kColW = 320.f;
+    constexpr float kRow = 16.f;
     const float x0 = (w - kColW) * 0.5f;
 
-    r.fillRect({0.f, 0.f, w, h}, {235, 225, 200, 255}, screen);
-    r.drawDebugText((w - static_cast<float>(title.size() * 8)) * 0.5f, 36.f, title);
-    r.fillRect({x0, 54.f, kColW, 2.f}, {60, 45, 35, 255}, screen);
+    float titleY = 36.f, ruleY = 54.f, itemsY = 70.f, footerY = h - 28.f;
+    if (style == MenuStyle::Panel) {
+        const float panelH = static_cast<float>(menu.items().size()) * kRow + 96.f;
+        const float py = (h - panelH) * 0.5f;
+        r.fillRect({0.f, 0.f, w, h}, {20, 15, 10, 150}, screen); // dim the game behind
+        r.fillRect({x0 - 22.f, py - 2.f, kColW + 44.f, panelH + 4.f}, {60, 45, 35, 255}, screen);
+        r.fillRect({x0 - 20.f, py, kColW + 40.f, panelH}, {245, 235, 210, 255}, screen);
+        titleY = py + 16.f;
+        ruleY = py + 34.f;
+        itemsY = py + 50.f;
+        footerY = py + panelH - 22.f;
+    } else {
+        r.fillRect({0.f, 0.f, w, h}, {235, 225, 200, 255}, screen);
+    }
+
+    r.drawDebugText((w - static_cast<float>(title.size() * 8)) * 0.5f, titleY, title);
+    r.fillRect({x0, ruleY, kColW, 2.f}, {60, 45, 35, 255}, screen);
 
     const SDL_Color normal{40, 30, 20, 255};
     const SDL_Color dim{150, 140, 130, 255};
-    float y = 70.f;
+    float y = itemsY;
     const auto& items = menu.items();
     for (std::size_t i = 0; i < items.size(); ++i) {
         const MenuItem& it = items[i];
@@ -62,10 +77,10 @@ void drawMenu(Renderer& r, int logicalW, int logicalH, const std::string& title,
         if (!it.status.empty()) {
             r.drawDebugText(x0 + kColW - static_cast<float>(it.status.size() * 8), y, it.status, c);
         }
-        y += 16.f;
+        y += kRow;
     }
 
-    r.drawDebugText((w - static_cast<float>(footer.size() * 8)) * 0.5f, h - 28.f, footer);
+    r.drawDebugText((w - static_cast<float>(footer.size() * 8)) * 0.5f, footerY, footer);
 }
 
 } // namespace pp

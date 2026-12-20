@@ -1,7 +1,11 @@
 #include "core/Game.hpp"
 #include "ui/Hud.hpp"
 #include <algorithm>
+#include <array>
+#include <climits>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <stdexcept>
@@ -28,6 +32,46 @@ std::string levelLabel(int n) {
   char buf[16];
   std::snprintf(buf, sizeof buf, "Level %02d", n);
   return buf;
+}
+
+// Order must match the Action enum.
+constexpr std::array<const char*, kActionCount> kActionLabels = {
+    "Move left", "Move right", "Move up", "Move down", "Jump",
+    "Sprint", "Sword attack", "Boomerang", "Interact", "Pause"};
+
+constexpr std::array<std::pair<int, int>, 4> kWindowSizes = {
+    {{960, 540}, {1280, 720}, {1600, 900}, {1920, 1080}}};
+
+// Rows of the settings menu (order matches enterMenu).
+enum SettingsRow {
+  kRowMaster, kRowMusic, kRowSfx, kRowFullscreen, kRowSize, kRowVsync, kRowScaling,
+  kRowControls, kRowBack
+};
+
+std::string bindingName(const Binding& b) {
+  if (b.device == Binding::Device::Mouse) {
+    switch (b.code) {
+      case 1: return "Left Click";
+      case 2: return "Middle Click";
+      case 3: return "Right Click";
+      default: return "Mouse " + std::to_string(b.code);
+    }
+  }
+  const char* n = SDL_GetScancodeName(static_cast<SDL_Scancode>(b.code));
+  return (n && *n) ? n : "?";
+}
+
+std::string bindingList(const std::vector<Binding>& list) {
+  std::string out;
+  for (const Binding& b : list) {
+    if (!out.empty()) out += ", ";
+    out += bindingName(b);
+  }
+  return out.empty() ? "(none)" : out;
+}
+
+std::string percent(float v) {
+  return "< " + std::to_string(static_cast<int>(std::lround(v * 100.f))) + "% >";
 }
 }  // namespace
 
@@ -100,6 +144,8 @@ void Game::applySettings() {
   if (!settings_.fullscreen) {
     SDL_SetWindowSize(window_.get(), settings_.windowWidth, settings_.windowHeight);
   }
+  renderer_->setVSync(settings_.vsync);
+  renderer_->setIntegerScaling(settings_.integerScaling);
 }
 
 void Game::captureWindowSettings() {
@@ -162,6 +208,139 @@ void Game::continueGame() {
 // Menus
 // ---------------------------------------------------------------------------
 
+void Game::adjustSetting(int row, int dir, bool confirm) {
+  bool changed = false;
+  auto stepVolume = [&](float& v) {
+    if (dir == 0) return;
+    v = std::clamp(std::round((v + static_cast<float>(dir) * 0.1f) * 10.f) / 10.f, 0.f, 1.f);
+    changed = true;
+  };
+  const bool flip = dir != 0 || confirm;
+
+  switch (row) {
+    case kRowMaster: stepVolume(settings_.masterVolume); break;
+    case kRowMusic: stepVolume(settings_.musicVolume); break;
+    case kRowSfx: stepVolume(settings_.sfxVolume); break;
+    case kRowFullscreen:
+      if (flip) {
+        captureWindowSettings();  // remember the windowed size first
+        settings_.fullscreen = !settings_.fullscreen;
+        applySettings();
+        changed = true;
+      }
+      break;
+    case kRowSize:
+      if (dir != 0 && !settings_.fullscreen) {
+        // Find the nearest preset to the current width, then step from there.
+        std::size_t best = 0;
+        int bestDiff = INT_MAX;
+        for (std::size_t i = 0; i < kWindowSizes.size(); ++i) {
+          const int diff = std::abs(kWindowSizes[i].first - settings_.windowWidth);
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            best = i;
+          }
+        }
+        const int next = std::clamp(static_cast<int>(best) + dir, 0, static_cast<int>(kWindowSizes.size()) - 1);
+        settings_.windowWidth = kWindowSizes[static_cast<std::size_t>(next)].first;
+        settings_.windowHeight = kWindowSizes[static_cast<std::size_t>(next)].second;
+        applySettings();
+        changed = true;
+      }
+      break;
+    case kRowVsync:
+      if (flip) {
+        settings_.vsync = !settings_.vsync;
+        applySettings();
+        changed = true;
+      }
+      break;
+    case kRowScaling:
+      if (flip) {
+        settings_.integerScaling = !settings_.integerScaling;
+        applySettings();
+        changed = true;
+      }
+      break;
+    case kRowControls:
+      if (confirm) {
+        enterMenu(State::Controls, 0);
+        return;
+      }
+      break;
+    case kRowBack:
+      if (confirm) {
+        leaveSettings();
+        return;
+      }
+      break;
+    default:
+      break;
+  }
+
+  if (changed) {
+    saveDirty_ = true;
+    enterMenu(State::Settings, row);  // rebuild the rows so the values refresh
+  }
+}
+
+void Game::leaveSettings() {
+  if (saveDirty_) saveGame();
+  if (settingsReturn_ == State::Paused && session_) enterMenu(State::Paused, 2);
+  else enterMenu(State::MainMenu, 2);
+}
+
+void Game::leaveControls() {
+  capturing_ = false;
+  if (saveDirty_) saveGame();
+  enterMenu(State::Settings, kRowControls);
+}
+
+void Game::finishCapture(const Binding* binding) {
+  capturing_ = false;
+  if (binding) rebind(captureAction_, *binding);
+  enterMenu(State::Controls, static_cast<int>(captureAction_));
+}
+
+void Game::rebind(Action action, const Binding& nb) {
+  const std::vector<Binding> old = input_.bindings(action);
+  const bool hadOld = !old.empty();
+
+  // If another action already uses this input, that action takes over our old
+  // primary binding (a swap), so nothing is ever left unbound.
+  for (std::size_t i = 0; i < kActionCount; ++i) {
+    const Action other = static_cast<Action>(i);
+    if (other == action) continue;
+    std::vector<Binding> list = input_.bindings(other);
+    bool had = false;
+    for (Binding& b : list) {
+      if (b == nb) {
+        had = true;
+        if (hadOld) b = old.front();
+      }
+    }
+    if (!had) continue;
+    std::vector<Binding> unique;  // drop duplicates the swap may have created
+    for (const Binding& b : list) {
+      if (std::find(unique.begin(), unique.end(), b) == unique.end()) unique.push_back(b);
+    }
+    input_.setBindings(other, unique);
+    menuMessage_ = std::string("Swapped with \"") + kActionLabels[i] + "\"";
+    messageTime_ = 3.f;
+  }
+
+  input_.setBindings(action, {nb});
+  saveDirty_ = true;
+}
+
+void Game::restartFromCheckpoint() {
+  session_->respawnPlayer();
+  camera_.setBoundsRect(session_->cameraBounds());
+  const SDL_FPoint c = session_->player().renderCenter(0.f);
+  camera_.snapTo(c.x, c.y);
+  state_ = State::Playing;
+}
+
 int Game::firstOpenLevel(std::size_t worldIndex) const {
   const WorldDef& w = worlds_.worlds()[worldIndex];
   int firstEnabled = -1;
@@ -174,9 +353,9 @@ int Game::firstOpenLevel(std::size_t worldIndex) const {
 }
 
 void Game::enterMenu(State menuState, int selected) {
-  if (!isMenu(menuState)) return;
+  if (!isMenu(menuState) && menuState != State::Paused) return;
   state_ = menuState;
-  SDL_SetWindowTitle(window_.get(), "Paper Panda");
+  if (menuState != State::Paused) SDL_SetWindowTitle(window_.get(), "Paper Panda");
 
   std::vector<MenuItem> items;
   switch (menuState) {
@@ -184,9 +363,38 @@ void Game::enterMenu(State menuState, int selected) {
       const bool canContinue = progress_.hasProgress();
       items.push_back({"Continue", canContinue ? "" : "NO SAVE", canContinue});
       items.push_back({"New Game", "", true});
+      items.push_back({"Settings", "", true});
       items.push_back({"Quit", "", true});
       break;
     }
+    case State::Paused:
+      items.push_back({"Resume", "", true});
+      items.push_back({"Restart from checkpoint", "", true});
+      items.push_back({"Settings", "", true});
+      items.push_back({"Quit to level select", "", true});
+      break;
+    case State::Settings: {
+      const std::string size = std::to_string(settings_.windowWidth) + "x" + std::to_string(settings_.windowHeight);
+      items.push_back({"Master volume", percent(settings_.masterVolume), true});
+      items.push_back({"Music volume", percent(settings_.musicVolume), true});
+      items.push_back({"SFX volume", percent(settings_.sfxVolume), true});
+      items.push_back({"Fullscreen", settings_.fullscreen ? "< ON >" : "< OFF >", true});
+      items.push_back({"Window size", "< " + size + " >", !settings_.fullscreen});
+      items.push_back({"VSync", settings_.vsync ? "< ON >" : "< OFF >", true});
+      items.push_back({"Pixel scaling", settings_.integerScaling ? "< INTEGER >" : "< FIT >", true});
+      items.push_back({"Controls", "", true});
+      items.push_back({"Back", "", true});
+      break;
+    }
+    case State::Controls:
+      for (std::size_t i = 0; i < kActionCount; ++i) {
+        const Action a = static_cast<Action>(i);
+        const bool waiting = capturing_ && a == captureAction_;
+        items.push_back({kActionLabels[i], waiting ? "press a key..." : bindingList(input_.bindings(a)), true});
+      }
+      items.push_back({"Reset to defaults", "", true});
+      items.push_back({"Back", "", true});
+      break;
     case State::ConfirmNew:
       items.push_back({"Cancel", "", true});
       items.push_back({"Erase progress and start over", "", true});
@@ -226,10 +434,17 @@ void Game::enterMenu(State menuState, int selected) {
 }
 
 void Game::updateMenu() {
-  if (input_.pressed(Action::MoveUp)) menu_.move(-1);
-  if (input_.pressed(Action::MoveDown)) menu_.move(1);
-  const bool confirm = input_.pressed(Action::Interact) || input_.pressed(Action::Jump);
-  const bool back = input_.pressed(Action::Pause);
+  if (capturing_) return;  // handleEvents owns the keyboard while we wait for a key
+
+  // Arrow keys, Enter and Esc always work, so rebinding can never lock you out of the menus.
+  auto edge = [&](Action a, SDL_Scancode alt) { return input_.pressed(a) || input_.keyPressed(alt); };
+  if (edge(Action::MoveUp, SDL_SCANCODE_UP)) menu_.move(-1);
+  if (edge(Action::MoveDown, SDL_SCANCODE_DOWN)) menu_.move(1);
+  const int dir = (edge(Action::MoveRight, SDL_SCANCODE_RIGHT) ? 1 : 0) -
+                  (edge(Action::MoveLeft, SDL_SCANCODE_LEFT) ? 1 : 0);
+  const bool confirm = input_.pressed(Action::Interact) || input_.pressed(Action::Jump) ||
+                       input_.keyPressed(SDL_SCANCODE_RETURN) || input_.keyPressed(SDL_SCANCODE_KP_ENTER);
+  const bool back = input_.pressed(Action::Pause) || input_.keyPressed(SDL_SCANCODE_ESCAPE);
 
   switch (state_) {
     case State::MainMenu:
@@ -242,10 +457,15 @@ void Game::updateMenu() {
             if (progress_.hasProgress()) enterMenu(State::ConfirmNew);
             else enterMenu(State::WorldSelect, 0);
             break;
+          case 2:
+            settingsReturn_ = State::MainMenu;
+            enterMenu(State::Settings);
+            break;
           default: running_ = false; break;
         }
       }
       break;
+
     case State::ConfirmNew:
       if (back || (confirm && menu_.selected() == 0)) {
         enterMenu(State::MainMenu, 1);
@@ -257,17 +477,61 @@ void Game::updateMenu() {
         enterMenu(State::WorldSelect, 0);
       }
       break;
+
     case State::WorldSelect:
-      if (back) enterMenu(State::MainMenu);
-      else if (confirm) {
+      if (back) {
+        enterMenu(State::MainMenu);
+      } else if (confirm) {
         worldIndex_ = static_cast<std::size_t>(menu_.selected());
         enterMenu(State::LevelSelect, firstOpenLevel(worldIndex_));
       }
       break;
+
     case State::LevelSelect:
       if (back) enterMenu(State::WorldSelect, static_cast<int>(worldIndex_));
       else if (confirm) startLevel(worldIndex_, menu_.selected() + 1);
       break;
+
+    case State::Paused:
+      if (back) {
+        state_ = State::Playing;
+      } else if (confirm) {
+        switch (menu_.selected()) {
+          case 0: state_ = State::Playing; break;
+          case 1: restartFromCheckpoint(); break;
+          case 2:
+            settingsReturn_ = State::Paused;
+            enterMenu(State::Settings);
+            break;
+          default: leaveLevel(); break;
+        }
+      }
+      break;
+
+    case State::Settings:
+      if (back) leaveSettings();
+      else if (dir != 0 || confirm) adjustSetting(menu_.selected(), dir, confirm);
+      break;
+
+    case State::Controls:
+      if (back) {
+        leaveControls();
+      } else if (confirm) {
+        const int row = menu_.selected();
+        if (row < static_cast<int>(kActionCount)) {
+          capturing_ = true;
+          captureAction_ = static_cast<Action>(row);
+          enterMenu(State::Controls, row);
+        } else if (row == static_cast<int>(kActionCount)) {
+          input_.resetToDefaults();
+          saveDirty_ = true;
+          enterMenu(State::Controls, row);
+        } else {
+          leaveControls();
+        }
+      }
+      break;
+
     default:
       break;
   }
@@ -364,7 +628,29 @@ void Game::handleEvents() {
   SDL_Event e;
   while (SDL_PollEvent(&e)) {
     if (e.type == SDL_EVENT_QUIT) running_ = false;
+
+    if (capturing_) {  // waiting for the player to press the new key or button
+      if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+        if (e.key.scancode == SDL_SCANCODE_ESCAPE) {
+          finishCapture(nullptr);
+        } else {
+          const Binding b = Binding::key(e.key.scancode);
+          finishCapture(&b);
+        }
+      } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button <= 5) {
+        const Binding b = Binding::mouse(e.button.button);
+        finishCapture(&b);
+      } else if (e.type == SDL_EVENT_KEY_UP || e.type == SDL_EVENT_MOUSE_BUTTON_UP ||
+                 e.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+        input_.processEvent(e);  // releases must still arrive, or keys would get stuck
+      }
+      continue;
+    }
+
     input_.processEvent(e);
+    if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST && state_ == State::Playing && session_) {
+      enterMenu(State::Paused);  // alt-tabbing away pauses
+    }
 
     // Temporary developer shortcuts (raw keys on purpose; not rebindable).
     if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
@@ -395,15 +681,20 @@ void Game::update(float dt) {
   toastTime_ = std::max(0.f, toastTime_ - dt);
   messageTime_ = std::max(0.f, messageTime_ - dt);
 
-  if (isMenu(state_)) {
+  if (isMenu(state_) || state_ == State::Paused) {
     updateMenu();
     return;
   }
 
-  // Temporary: Esc leaves the level. A real pause menu arrives in Stage 14.
-  if (input_.pressed(Action::Pause)) {
-    leaveLevel();
-    return;
+  if (input_.pressed(Action::Pause) || input_.keyPressed(SDL_SCANCODE_ESCAPE)) {
+    if (state_ == State::Playing) {
+      enterMenu(State::Paused);
+      return;
+    }
+    if (state_ == State::Dead || state_ == State::LevelComplete) {
+      leaveLevel();
+      return;
+    }
   }
 
   switch (state_) {
@@ -585,6 +876,14 @@ void Game::renderMenu(Renderer& r) {
       title = worlds_.worlds()[worldIndex_].name;
       footer = "Coins: " + std::to_string(progress_.coins()) + "    Esc: back";
       break;
+    case State::Settings:
+      title = "SETTINGS";
+      footer = "A/D: change   E: select   Esc: back";
+      break;
+    case State::Controls:
+      title = "CONTROLS";
+      footer = capturing_ ? "Press a key or mouse button...   Esc: cancel" : "E: rebind   Esc: back";
+      break;
     default:
       break;
   }
@@ -637,6 +936,9 @@ void Game::render(float alpha) {
 
   if (state_ == State::AbilityIntro) drawAbilityIntro(r, alpha);
   if (state_ == State::Dead) drawDeathScreen(r);
+  if (state_ == State::Paused) {
+    drawMenu(r, kLogicalW, kLogicalH, "PAUSED", menu_, "Esc: resume", MenuStyle::Panel);
+  }
   if (state_ == State::LevelComplete) {
     const WorldDef& world = worlds_.worlds()[worldIndex_];
     std::vector<std::string> lines{"LEVEL COMPLETE", ""};

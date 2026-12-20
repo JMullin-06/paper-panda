@@ -54,6 +54,9 @@ class InputManager {
     bool pressed(Action a) const;  // went down since the last endTick()
     bool released(Action a) const; // went up since the last endTick()
 
+    // Raw key press edge (for menu fallbacks that must work whatever the bindings are).
+    bool keyPressed(SDL_Scancode sc) const;
+
     // -1, 0 or +1 from the MoveLeft/MoveRight (and Up/Down) actions.
     float axisX() const;
     float axisY() const;
@@ -72,6 +75,7 @@ class InputManager {
 
     std::array<std::vector<Binding>, kActionCount> bindings_;
     std::array<bool, SDL_SCANCODE_COUNT> keys_{};
+    std::array<bool, SDL_SCANCODE_COUNT> keyEdges_{};
     std::array<bool, 8> mouse_{};
     std::array<bool, kActionCount> pressed_{};
     std::array<bool, kActionCount> released_{};
