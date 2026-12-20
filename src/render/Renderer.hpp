@@ -29,6 +29,13 @@ class Renderer {
 
     void drawSprite(const SpriteSheet& sheet, int frame, float worldX, float worldY, bool flipX,
                     const Camera& cam);
+    // Screen-space image (backgrounds, overlays). `tint` multiplies color and alpha.
+    void drawImage(const Texture& tex, const SDL_FRect& dst,
+                   SDL_Color tint = SDL_Color{255, 255, 255, 255});
+    // Screen-space two-color gradient (sky, vignette). `horizontal`: from left to right.
+    void fillGradient(const SDL_FRect& rect, SDL_Color from, SDL_Color to, bool horizontal);
+    // Multiplies a sprite sheet's colors (per-world palette).
+    void setSpriteTint(const SpriteSheet& sheet, SDL_Color tint);
     void fillRect(const SDL_FRect& worldRect, SDL_Color color, const Camera& cam);
     void strokeRect(const SDL_FRect& worldRect, SDL_Color color, const Camera& cam);
 

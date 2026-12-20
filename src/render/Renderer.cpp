@@ -124,6 +124,36 @@ void Renderer::drawSprite(const SpriteSheet& sheet, int frame, float wx, float w
                              flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
 }
 
+void Renderer::drawImage(const Texture& tex, const SDL_FRect& dst, SDL_Color tint) {
+    SDL_Texture* t = tex.get();
+    if (!t)
+        return;
+    SDL_SetTextureColorMod(t, tint.r, tint.g, tint.b);
+    SDL_SetTextureAlphaMod(t, tint.a);
+    SDL_RenderTexture(renderer_.get(), t, nullptr, &dst);
+}
+
+void Renderer::fillGradient(const SDL_FRect& r, SDL_Color c0, SDL_Color c1, bool horizontal) {
+    const auto fc = [](SDL_Color c) {
+        return SDL_FColor{c.r / 255.f, c.g / 255.f, c.b / 255.f, c.a / 255.f};
+    };
+    const SDL_FColor a = fc(c0);
+    const SDL_FColor b = fc(c1);
+    const SDL_Vertex v[4] = {
+        {{r.x, r.y}, a, {0.f, 0.f}},
+        {{r.x + r.w, r.y}, horizontal ? b : a, {0.f, 0.f}},
+        {{r.x + r.w, r.y + r.h}, b, {0.f, 0.f}},
+        {{r.x, r.y + r.h}, horizontal ? a : b, {0.f, 0.f}},
+    };
+    const int idx[6] = {0, 1, 2, 0, 2, 3};
+    SDL_RenderGeometry(renderer_.get(), nullptr, v, 4, idx, 6);
+}
+
+void Renderer::setSpriteTint(const SpriteSheet& sheet, SDL_Color c) {
+    if (sheet.texture)
+        SDL_SetTextureColorMod(sheet.texture.get(), c.r, c.g, c.b);
+}
+
 void Renderer::fillRect(const SDL_FRect& r, SDL_Color c, const Camera& cam) {
     const SDL_FPoint p = cam.toScreen(r.x, r.y);
     const SDL_FRect dst{p.x, p.y, r.w, r.h};
