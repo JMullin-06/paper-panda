@@ -6,6 +6,7 @@
 #include "input/InputManager.hpp"
 #include "physics/PhysicsWorld.hpp"
 #include "render/Animator.hpp"
+
 #include <SDL3/SDL.h>
 #include <cstddef>
 #include <cstdint>
@@ -16,143 +17,179 @@ namespace pp {
 
 // A live sword hitbox this tick, plus what it delivers.
 struct SwordStrike {
-  SDL_FRect rect;
-  Hit hit;
+    SDL_FRect rect;
+    Hit hit;
 };
 
 // What to draw for the slash effect.
 struct SlashVisual {
-  SDL_FRect rect;
-  AttackDir dir;
-  int facing;      // +1 right, -1 left
-  float progress;  // 0 at the start of the active window, 1 when fully faded
+    SDL_FRect rect;
+    AttackDir dir;
+    int facing;     // +1 right, -1 left
+    float progress; // 0 at the start of the active window, 1 when fully faded
 };
 
 // A throw the player decided to make this tick; LevelSession spawns the projectile.
 struct BoomerangThrow {
-  SDL_FPoint dir;  // normalized
-  int facing;      // +1 right, -1 left
+    SDL_FPoint dir; // normalized
+    int facing;     // +1 right, -1 left
 };
 
 class Player {
-public:
-  // `data` must outlive the player.
-  Player(PhysicsWorld& world, const PlayerData& data, SDL_FPoint feet);
-  ~Player();
-  Player(const Player&) = delete;
-  Player& operator=(const Player&) = delete;
+  public:
+    // `data` must outlive the player.
+    Player(PhysicsWorld& world, const PlayerData& data, SDL_FPoint feet);
+    ~Player();
+    Player(const Player&) = delete;
+    Player& operator=(const Player&) = delete;
 
     // --- Boomerang ---
-  std::optional<BoomerangThrow> takeThrow();  // consumed once by LevelSession
-  void onBoomerangCaught();                   // clears "in flight", starts the cooldown
-  void resetBoomerang();                      // forget any flight (respawn)
-  bool boomerangInFlight() const { return boomerangBusy_; }
+    std::optional<BoomerangThrow> takeThrow(); // consumed once by LevelSession
+    void onBoomerangCaught();                  // clears "in flight", starts the cooldown
+    void resetBoomerang();                     // forget any flight (respawn)
+    bool boomerangInFlight() const {
+        return boomerangBusy_;
+    }
 
-  // Tick order: update() -> PhysicsWorld::step() -> postStep().
-  void update(const InputManager& input, float dt);
-  void postStep();
-  void teleportToFeet(SDL_FPoint feet);
+    // Tick order: update() -> PhysicsWorld::step() -> postStep().
+    void update(const InputManager& input, float dt);
+    void postStep();
+    void teleportToFeet(SDL_FPoint feet);
 
-  // Interpolated between the last two physics states (alpha in [0,1)).
-  SDL_FPoint renderCenter(float alpha) const;
-  SDL_FPoint spritePosition(float alpha) const;  // top-left of the sprite
+    // Interpolated between the last two physics states (alpha in [0,1)).
+    SDL_FPoint renderCenter(float alpha) const;
+    SDL_FPoint spritePosition(float alpha) const; // top-left of the sprite
 
-  SDL_FRect bounds() const;  // collision AABB in pixels (current physics state)
-  SDL_FPoint feet() const { return {pos_.x, pos_.y + halfHeight()}; }
-  int frame() const { return animator_.frame(); }
-  bool facingLeft() const { return facingLeft_; }
-  bool grounded() const { return grounded_; }
-  int airJumpsUsed() const { return airJumpsUsed_; }
-  SDL_FPoint velocity() const { return vel_; }  // px/s, as of the last update()
-  Abilities& abilities() { return abilities_; }
-  const Abilities& abilities() const { return abilities_; }
+    SDL_FRect bounds() const; // collision AABB in pixels (current physics state)
+    SDL_FPoint feet() const {
+        return {pos_.x, pos_.y + halfHeight()};
+    }
+    int frame() const {
+        return animator_.frame();
+    }
+    bool facingLeft() const {
+        return facingLeft_;
+    }
+    bool grounded() const {
+        return grounded_;
+    }
+    int airJumpsUsed() const {
+        return airJumpsUsed_;
+    }
+    SDL_FPoint velocity() const {
+        return vel_;
+    } // px/s, as of the last update()
+    Abilities& abilities() {
+        return abilities_;
+    }
+    const Abilities& abilities() const {
+        return abilities_;
+    }
 
-  // --- Health ---
-  int health() const { return health_; }
-  int maxHealth() const { return cfg_.maxHealth; }
-  bool dead() const { return dead_; }
-  bool invulnerable() const { return invuln_ > 0.f; }
-  // True on the "off" frames of the post-hit blink (skip drawing the sprite).
-  bool blinkHidden() const {
-    return !dead_ && invuln_ > 0.f && (static_cast<int>(invuln_ * 16.f) % 2 == 0);
-  }
-  // Applies damage and knockback away from the source (knockDir: -1 left, +1 right,
-  // 0 none). Returns false if nothing happened (dead or invulnerable, unless
-  // ignoreInvuln). Death is reported through dead().
-  bool takeDamage(int amount, float knockDir, bool ignoreInvuln = false);
-  // Full health, brief invulnerability, back at `feet`.
-  void revive(SDL_FPoint feet);
-  void restoreHealth() {
-    if (!dead_) health_ = cfg_.maxHealth;
-  }
+    // --- Health ---
+    int health() const {
+        return health_;
+    }
+    int maxHealth() const {
+        return cfg_.maxHealth;
+    }
+    bool dead() const {
+        return dead_;
+    }
+    bool invulnerable() const {
+        return invuln_ > 0.f;
+    }
+    // True on the "off" frames of the post-hit blink (skip drawing the sprite).
+    bool blinkHidden() const {
+        return !dead_ && invuln_ > 0.f && (static_cast<int>(invuln_ * 16.f) % 2 == 0);
+    }
+    // Applies damage and knockback away from the source (knockDir: -1 left, +1 right,
+    // 0 none). Returns false if nothing happened (dead or invulnerable, unless
+    // ignoreInvuln). Death is reported through dead().
+    bool takeDamage(int amount, float knockDir, bool ignoreInvuln = false);
+    // Full health, brief invulnerability, back at `feet`.
+    void revive(SDL_FPoint feet);
+    void restoreHealth() {
+        if (!dead_)
+            health_ = cfg_.maxHealth;
+    }
 
-  // --- Sword ---
-  bool attacking() const { return attackStep_ >= 0; }
-  int attackStep() const { return attackStep_; }  // -1 when not swinging
-  // Present only while the hitbox is live (the active window of a swing).
-  std::optional<SwordStrike> activeStrike() const;
-  // Present from the start of the active window until the slash has faded.
-  std::optional<SlashVisual> slashVisual(float alpha) const;
+    // --- Sword ---
+    bool attacking() const {
+        return attackStep_ >= 0;
+    }
+    int attackStep() const {
+        return attackStep_;
+    } // -1 when not swinging
+    // Present only while the hitbox is live (the active window of a swing).
+    std::optional<SwordStrike> activeStrike() const;
+    // Present from the start of the active window until the slash has faded.
+    std::optional<SlashVisual> slashVisual(float alpha) const;
 
-private:
-  struct StateAnims {
-    Animation idle, walk, sprint, jump, fall, hurt, death, throwing;
-  };
+  private:
+    struct StateAnims {
+        Animation idle, walk, sprint, jump, fall, hurt, death, throwing;
+    };
 
-  float halfHeight() const { return cfg_.bodyHalfSegment + cfg_.bodyRadius; }
-  const SwordConfig& sword() const { return data_.sword; }
-  const SwordStep& currentStep() const {
-    return data_.sword.steps[static_cast<std::size_t>(attackStep_)];
-  }
-  bool touchingGround() const;
-  
-  void updateBoomerang(const InputManager& input, float dt, bool stunned);
+    float halfHeight() const {
+        return cfg_.bodyHalfSegment + cfg_.bodyRadius;
+    }
+    const SwordConfig& sword() const {
+        return data_.sword;
+    }
+    const SwordStep& currentStep() const {
+        return data_.sword.steps[static_cast<std::size_t>(attackStep_)];
+    }
+    bool touchingGround() const;
 
-  // Boomerang state
-  bool boomerangBusy_ = false;  // thrown and not yet caught
-  float throwCooldown_ = 0.f;
-  float throwTimer_ = 0.f;      // > 0 while the throw pose plays
-  std::optional<BoomerangThrow> pendingThrow_;
+    void updateBoomerang(const InputManager& input, float dt, bool stunned);
 
-  void updateSword(const InputManager& input, float dt, float& vx);
-  void startAttack(int step, const InputManager& input, float& vx);
-  void cancelAttack();
-  SDL_FRect swordRectAt(SDL_FPoint center, const SwordStep& step, AttackDir dir, int facing) const;
-  SDL_FPoint knockbackFor(const SwordStep& step) const;
+    // Boomerang state
+    bool boomerangBusy_ = false; // thrown and not yet caught
+    float throwCooldown_ = 0.f;
+    float throwTimer_ = 0.f; // > 0 while the throw pose plays
+    std::optional<BoomerangThrow> pendingThrow_;
 
-  const PlayerData& data_;
-  const PlayerConfig& cfg_;
-  Abilities abilities_;
-  StateAnims anim_;
-  std::vector<Animation> swordAnims_;  // one per combo step, fps fitted to the step duration
-  b2BodyId body_ = b2_nullBodyId;
-  b2ShapeId shape_ = b2_nullShapeId;
+    void updateSword(const InputManager& input, float dt, float& vx);
+    void startAttack(int step, const InputManager& input, float& vx);
+    void cancelAttack();
+    SDL_FRect swordRectAt(SDL_FPoint center, const SwordStep& step, AttackDir dir,
+                          int facing) const;
+    SDL_FPoint knockbackFor(const SwordStep& step) const;
 
-  SDL_FPoint pos_{}, prev_{}, vel_{};  // body center, pixels
-  Animator animator_;
-  bool facingLeft_ = false;
-  bool grounded_ = false;
-  bool jumping_ = false;  // true while a jump is rising (enables the early-release cut)
-  float coyote_ = 0.f;
-  float jumpBuffer_ = 0.f;
-  int airJumpsUsed_ = 0;
+    const PlayerData& data_;
+    const PlayerConfig& cfg_;
+    Abilities abilities_;
+    StateAnims anim_;
+    std::vector<Animation> swordAnims_; // one per combo step, fps fitted to the step duration
+    b2BodyId body_ = b2_nullBodyId;
+    b2ShapeId shape_ = b2_nullShapeId;
 
-  // Health
-  int health_ = 0;
-  bool dead_ = false;
-  float invuln_ = 0.f;
-  float hurtTimer_ = 0.f;  // > 0: knocked back, no control
+    SDL_FPoint pos_{}, prev_{}, vel_{}; // body center, pixels
+    Animator animator_;
+    bool facingLeft_ = false;
+    bool grounded_ = false;
+    bool jumping_ = false; // true while a jump is rising (enables the early-release cut)
+    float coyote_ = 0.f;
+    float jumpBuffer_ = 0.f;
+    int airJumpsUsed_ = 0;
 
-  // Sword state. attackStep_ == -1 means not swinging.
-  int attackStep_ = -1;
-  float attackTime_ = 0.f;
-  bool attackQueued_ = false;  // a click arrived mid-swing; chain when the step ends
-  int nextComboStep_ = 0;      // step a click within comboTimer_ will start
-  float comboTimer_ = 0.f;
-  float swordCooldown_ = 0.f;
-  AttackDir attackDir_ = AttackDir::Forward;
-  int attackFacing_ = 1;
-  std::uint32_t attackId_ = 0;
+    // Health
+    int health_ = 0;
+    bool dead_ = false;
+    float invuln_ = 0.f;
+    float hurtTimer_ = 0.f; // > 0: knocked back, no control
+
+    // Sword state. attackStep_ == -1 means not swinging.
+    int attackStep_ = -1;
+    float attackTime_ = 0.f;
+    bool attackQueued_ = false; // a click arrived mid-swing; chain when the step ends
+    int nextComboStep_ = 0;     // step a click within comboTimer_ will start
+    float comboTimer_ = 0.f;
+    float swordCooldown_ = 0.f;
+    AttackDir attackDir_ = AttackDir::Forward;
+    int attackFacing_ = 1;
+    std::uint32_t attackId_ = 0;
 };
 
-}  // namespace pp
+} // namespace pp

@@ -8,119 +8,127 @@ namespace pp {
 
 namespace {
 [[noreturn]] void fail(const char* what) {
-  throw std::runtime_error(std::string(what) + ": " + SDL_GetError());
+    throw std::runtime_error(std::string(what) + ": " + SDL_GetError());
 }
-}  // namespace
+} // namespace
 
 Renderer::Renderer(SDL_Window* window, int logicalW, int logicalH) {
-  renderer_.reset(SDL_CreateRenderer(window, nullptr));
-  if (!renderer_) fail("SDL_CreateRenderer failed");
-  SDL_SetRenderVSync(renderer_.get(), 1);
-  SDL_SetRenderLogicalPresentation(renderer_.get(), logicalW, logicalH,
-                                   SDL_LOGICAL_PRESENTATION_LETTERBOX);
-  // Alpha is used by slash effects, particles and health bars.
-  SDL_SetRenderDrawBlendMode(renderer_.get(), SDL_BLENDMODE_BLEND);
+    renderer_.reset(SDL_CreateRenderer(window, nullptr));
+    if (!renderer_)
+        fail("SDL_CreateRenderer failed");
+    SDL_SetRenderVSync(renderer_.get(), 1);
+    SDL_SetRenderLogicalPresentation(renderer_.get(), logicalW, logicalH,
+                                     SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    // Alpha is used by slash effects, particles and health bars.
+    SDL_SetRenderDrawBlendMode(renderer_.get(), SDL_BLENDMODE_BLEND);
 }
 
 void Renderer::beginFrame(SDL_Color c) {
-  SDL_SetRenderDrawColor(renderer_.get(), c.r, c.g, c.b, c.a);
-  SDL_RenderClear(renderer_.get());
+    SDL_SetRenderDrawColor(renderer_.get(), c.r, c.g, c.b, c.a);
+    SDL_RenderClear(renderer_.get());
 }
 
-void Renderer::endFrame() { SDL_RenderPresent(renderer_.get()); }
+void Renderer::endFrame() {
+    SDL_RenderPresent(renderer_.get());
+}
 
 Texture Renderer::loadImage(const std::string& path) {
-  int w = 0, h = 0, comp = 0;
-  std::unique_ptr<unsigned char, void (*)(void*)> pixels(stbi_load(path.c_str(), &w, &h, &comp, 4),
-                                                         &stbi_image_free);
-  if (!pixels) {
-    throw std::runtime_error("Failed to load image '" + path + "': " + stbi_failure_reason());
-  }
-  // The surface only wraps the pixels; the texture copies them.
-  std::unique_ptr<SDL_Surface, SdlDeleter> surf(
-      SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGBA32, pixels.get(), w * 4));
-  if (!surf) fail("SDL_CreateSurfaceFrom failed");
-  SDL_Texture* tex = SDL_CreateTextureFromSurface(renderer_.get(), surf.get());
-  if (!tex) fail("SDL_CreateTextureFromSurface failed");
-  SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
-  return Texture(tex);
+    int w = 0, h = 0, comp = 0;
+    std::unique_ptr<unsigned char, void (*)(void*)> pixels(
+        stbi_load(path.c_str(), &w, &h, &comp, 4), &stbi_image_free);
+    if (!pixels) {
+        throw std::runtime_error("Failed to load image '" + path + "': " + stbi_failure_reason());
+    }
+    // The surface only wraps the pixels; the texture copies them.
+    std::unique_ptr<SDL_Surface, SdlDeleter> surf(
+        SDL_CreateSurfaceFrom(w, h, SDL_PIXELFORMAT_RGBA32, pixels.get(), w * 4));
+    if (!surf)
+        fail("SDL_CreateSurfaceFrom failed");
+    SDL_Texture* tex = SDL_CreateTextureFromSurface(renderer_.get(), surf.get());
+    if (!tex)
+        fail("SDL_CreateTextureFromSurface failed");
+    SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
+    return Texture(tex);
 }
 
 SpriteSheet Renderer::loadSpriteSheet(const std::string& path, int frameW, int frameH) {
-  return SpriteSheet{loadImage(path), frameW, frameH};
+    return SpriteSheet{loadImage(path), frameW, frameH};
 }
 
 SpriteSheet Renderer::createPlaceholderSheet(int frames, int frameW, int frameH, SDL_Color body) {
-  std::unique_ptr<SDL_Surface, SdlDeleter> surf(
-      SDL_CreateSurface(frameW * frames, frameH, SDL_PIXELFORMAT_RGBA32));
-  if (!surf) fail("SDL_CreateSurface failed");
-  SDL_FillSurfaceRect(surf.get(), nullptr, SDL_MapSurfaceRGBA(surf.get(), 0, 0, 0, 0));
+    std::unique_ptr<SDL_Surface, SdlDeleter> surf(
+        SDL_CreateSurface(frameW * frames, frameH, SDL_PIXELFORMAT_RGBA32));
+    if (!surf)
+        fail("SDL_CreateSurface failed");
+    SDL_FillSurfaceRect(surf.get(), nullptr, SDL_MapSurfaceRGBA(surf.get(), 0, 0, 0, 0));
 
-  const Uint32 bodyC = SDL_MapSurfaceRGBA(surf.get(), body.r, body.g, body.b, 255);
-  const Uint32 tailC = SDL_MapSurfaceRGBA(surf.get(), body.r / 2, body.g / 2, body.b / 2, 255);
-  const Uint32 footC = SDL_MapSurfaceRGBA(surf.get(), 60, 40, 30, 255);
-  const Uint32 bladeC = SDL_MapSurfaceRGBA(surf.get(), 235, 238, 245, 255);
+    const Uint32 bodyC = SDL_MapSurfaceRGBA(surf.get(), body.r, body.g, body.b, 255);
+    const Uint32 tailC = SDL_MapSurfaceRGBA(surf.get(), body.r / 2, body.g / 2, body.b / 2, 255);
+    const Uint32 footC = SDL_MapSurfaceRGBA(surf.get(), 60, 40, 30, 255);
+    const Uint32 bladeC = SDL_MapSurfaceRGBA(surf.get(), 235, 238, 245, 255);
 
-  for (int f = 0; f < frames; ++f) {
-    const int ox = f * frameW;
-    const int bodyH = frameH * 5 / 8;
-    // Body, plus a dark "tail" on the LEFT so horizontal flipping is visible.
-    SDL_Rect b{ox + frameW / 4, frameH / 8, frameW / 2, bodyH};
-    SDL_Rect t{ox + 2, frameH / 4, frameW / 5, frameH / 4};
-    SDL_FillSurfaceRect(surf.get(), &b, bodyC);
-    SDL_FillSurfaceRect(surf.get(), &t, tailC);
-    // Feet alternate height per frame to fake a walk cycle.
-    const int lift = (f % 2 == 0) ? 0 : 3;
-    SDL_Rect l{ox + frameW / 4, frameH / 8 + bodyH, frameW / 6, frameH / 4 - lift};
-    SDL_Rect r{ox + frameW / 2 + frameW / 12, frameH / 8 + bodyH, frameW / 6,
-               frameH / 4 - (3 - lift)};
-    SDL_FillSurfaceRect(surf.get(), &l, footC);
-    SDL_FillSurfaceRect(surf.get(), &r, footC);
-    // Frames 4+ are attack frames: a pale blade arm that reaches further
-    // on each frame of a 3-frame swing.
-    if (f >= 4) {
-      SDL_Rect arm{ox + frameW * 5 / 8, frameH * 3 / 8, 4 + (f % 3) * 3, 4};
-      SDL_FillSurfaceRect(surf.get(), &arm, bladeC);
+    for (int f = 0; f < frames; ++f) {
+        const int ox = f * frameW;
+        const int bodyH = frameH * 5 / 8;
+        // Body, plus a dark "tail" on the LEFT so horizontal flipping is visible.
+        SDL_Rect b{ox + frameW / 4, frameH / 8, frameW / 2, bodyH};
+        SDL_Rect t{ox + 2, frameH / 4, frameW / 5, frameH / 4};
+        SDL_FillSurfaceRect(surf.get(), &b, bodyC);
+        SDL_FillSurfaceRect(surf.get(), &t, tailC);
+        // Feet alternate height per frame to fake a walk cycle.
+        const int lift = (f % 2 == 0) ? 0 : 3;
+        SDL_Rect l{ox + frameW / 4, frameH / 8 + bodyH, frameW / 6, frameH / 4 - lift};
+        SDL_Rect r{ox + frameW / 2 + frameW / 12, frameH / 8 + bodyH, frameW / 6,
+                   frameH / 4 - (3 - lift)};
+        SDL_FillSurfaceRect(surf.get(), &l, footC);
+        SDL_FillSurfaceRect(surf.get(), &r, footC);
+        // Frames 4+ are attack frames: a pale blade arm that reaches further
+        // on each frame of a 3-frame swing.
+        if (f >= 4) {
+            SDL_Rect arm{ox + frameW * 5 / 8, frameH * 3 / 8, 4 + (f % 3) * 3, 4};
+            SDL_FillSurfaceRect(surf.get(), &arm, bladeC);
+        }
     }
-  }
 
-  SDL_Texture* tex = SDL_CreateTextureFromSurface(renderer_.get(), surf.get());
-  if (!tex) fail("SDL_CreateTextureFromSurface failed");
-  SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
-  return SpriteSheet{Texture(tex), frameW, frameH};
+    SDL_Texture* tex = SDL_CreateTextureFromSurface(renderer_.get(), surf.get());
+    if (!tex)
+        fail("SDL_CreateTextureFromSurface failed");
+    SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
+    return SpriteSheet{Texture(tex), frameW, frameH};
 }
 
 void Renderer::drawSprite(const SpriteSheet& sheet, int frame, float wx, float wy, bool flipX,
                           const Camera& cam) {
-  const int cols = sheet.columns();
-  if (cols <= 0) return;
-  const SDL_FRect src{static_cast<float>((frame % cols) * sheet.frameW),
-                      static_cast<float>((frame / cols) * sheet.frameH),
-                      static_cast<float>(sheet.frameW), static_cast<float>(sheet.frameH)};
-  const SDL_FPoint p = cam.toScreen(wx, wy);
-  const SDL_FRect dst{p.x, p.y, static_cast<float>(sheet.frameW),
-                      static_cast<float>(sheet.frameH)};
-  SDL_RenderTextureRotated(renderer_.get(), sheet.texture.get(), &src, &dst, 0.0, nullptr,
-                           flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+    const int cols = sheet.columns();
+    if (cols <= 0)
+        return;
+    const SDL_FRect src{static_cast<float>((frame % cols) * sheet.frameW),
+                        static_cast<float>((frame / cols) * sheet.frameH),
+                        static_cast<float>(sheet.frameW), static_cast<float>(sheet.frameH)};
+    const SDL_FPoint p = cam.toScreen(wx, wy);
+    const SDL_FRect dst{p.x, p.y, static_cast<float>(sheet.frameW),
+                        static_cast<float>(sheet.frameH)};
+    SDL_RenderTextureRotated(renderer_.get(), sheet.texture.get(), &src, &dst, 0.0, nullptr,
+                             flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
 }
 
 void Renderer::fillRect(const SDL_FRect& r, SDL_Color c, const Camera& cam) {
-  const SDL_FPoint p = cam.toScreen(r.x, r.y);
-  const SDL_FRect dst{p.x, p.y, r.w, r.h};
-  SDL_SetRenderDrawColor(renderer_.get(), c.r, c.g, c.b, c.a);
-  SDL_RenderFillRect(renderer_.get(), &dst);
+    const SDL_FPoint p = cam.toScreen(r.x, r.y);
+    const SDL_FRect dst{p.x, p.y, r.w, r.h};
+    SDL_SetRenderDrawColor(renderer_.get(), c.r, c.g, c.b, c.a);
+    SDL_RenderFillRect(renderer_.get(), &dst);
 }
 
 void Renderer::strokeRect(const SDL_FRect& r, SDL_Color c, const Camera& cam) {
-  const SDL_FPoint p = cam.toScreen(r.x, r.y);
-  const SDL_FRect dst{p.x, p.y, r.w, r.h};
-  SDL_SetRenderDrawColor(renderer_.get(), c.r, c.g, c.b, c.a);
-  SDL_RenderRect(renderer_.get(), &dst);
+    const SDL_FPoint p = cam.toScreen(r.x, r.y);
+    const SDL_FRect dst{p.x, p.y, r.w, r.h};
+    SDL_SetRenderDrawColor(renderer_.get(), c.r, c.g, c.b, c.a);
+    SDL_RenderRect(renderer_.get(), &dst);
 }
 
 void Renderer::drawDebugText(float x, float y, const std::string& text, SDL_Color color) {
-  SDL_SetRenderDrawColor(renderer_.get(), color.r, color.g, color.b, color.a);
-  SDL_RenderDebugText(renderer_.get(), x, y, text.c_str());
+    SDL_SetRenderDrawColor(renderer_.get(), color.r, color.g, color.b, color.a);
+    SDL_RenderDebugText(renderer_.get(), x, y, text.c_str());
 }
 
-}  // namespace pp
+} // namespace pp

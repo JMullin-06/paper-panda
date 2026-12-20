@@ -2,6 +2,7 @@
 #include "core/Camera.hpp"
 #include "core/SdlDeleters.hpp"
 #include "render/Texture.hpp"
+
 #include <memory>
 #include <string>
 
@@ -10,28 +11,29 @@ namespace pp {
 // Thin wrapper over SDL_Renderer. All draw calls take world coordinates and a
 // Camera, so gameplay code never does screen-space math.
 class Renderer {
-public:
-  Renderer(SDL_Window* window, int logicalW, int logicalH);
+  public:
+    Renderer(SDL_Window* window, int logicalW, int logicalH);
 
-  void beginFrame(SDL_Color clear);
-  void endFrame();
+    void beginFrame(SDL_Color clear);
+    void endFrame();
 
-  // PNG (and other stb-supported formats) via stb_image.
-  Texture loadImage(const std::string& path);
-  SpriteSheet loadSpriteSheet(const std::string& path, int frameW, int frameH);
-  // Procedural placeholder sheet so the game runs with no asset files.
-  SpriteSheet createPlaceholderSheet(int frames, int frameW, int frameH, SDL_Color body);
+    // PNG (and other stb-supported formats) via stb_image.
+    Texture loadImage(const std::string& path);
+    SpriteSheet loadSpriteSheet(const std::string& path, int frameW, int frameH);
+    // Procedural placeholder sheet so the game runs with no asset files.
+    SpriteSheet createPlaceholderSheet(int frames, int frameW, int frameH, SDL_Color body);
 
-  void drawSprite(const SpriteSheet& sheet, int frame, float worldX, float worldY,
-                  bool flipX, const Camera& cam);
-  void fillRect(const SDL_FRect& worldRect, SDL_Color color, const Camera& cam);
-  void strokeRect(const SDL_FRect& worldRect, SDL_Color color, const Camera& cam);
+    void drawSprite(const SpriteSheet& sheet, int frame, float worldX, float worldY, bool flipX,
+                    const Camera& cam);
+    void fillRect(const SDL_FRect& worldRect, SDL_Color color, const Camera& cam);
+    void strokeRect(const SDL_FRect& worldRect, SDL_Color color, const Camera& cam);
 
-  // SDL's built-in 8x8 debug font, in logical (screen) coordinates.
-  void drawDebugText(float x, float y, const std::string& text,
-                     SDL_Color color = SDL_Color{40, 30, 20, 255});
-private:
-  std::unique_ptr<SDL_Renderer, SdlDeleter> renderer_;
+    // SDL's built-in 8x8 debug font, in logical (screen) coordinates.
+    void drawDebugText(float x, float y, const std::string& text,
+                       SDL_Color color = SDL_Color{40, 30, 20, 255});
+
+  private:
+    std::unique_ptr<SDL_Renderer, SdlDeleter> renderer_;
 };
 
-}  // namespace pp
+} // namespace pp

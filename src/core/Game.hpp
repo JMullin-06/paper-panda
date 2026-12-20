@@ -1,6 +1,7 @@
 #pragma once
 #include "core/Camera.hpp"
 #include "core/SdlDeleters.hpp"
+#include "gameplay/Boss.hpp"
 #include "gameplay/EnemyDef.hpp"
 #include "gameplay/PlayerData.hpp"
 #include "input/InputManager.hpp"
@@ -9,84 +10,89 @@
 #include "ui/Menu.hpp"
 #include "world/LevelSession.hpp"
 #include "world/WorldDatabase.hpp"
+
 #include <cstddef>
 #include <memory>
 #include <string>
 #include <vector>
-#include "gameplay/Boss.hpp"
 
 namespace pp {
 
 class Game {
-public:
-  static constexpr int kLogicalW = 640;
-  static constexpr int kLogicalH = 360;
-  static constexpr double kDt = 1.0 / 60.0;  // fixed update step (seconds)
+  public:
+    static constexpr int kLogicalW = 640;
+    static constexpr int kLogicalH = 360;
+    static constexpr double kDt = 1.0 / 60.0; // fixed update step (seconds)
 
-  Game();
-  ~Game();
-  Game(const Game&) = delete;
-  Game& operator=(const Game&) = delete;
+    Game();
+    ~Game();
+    Game(const Game&) = delete;
+    Game& operator=(const Game&) = delete;
 
-  void run();
+    void run();
 
-private:
-  enum class State {
-    MainMenu, WorldSelect, LevelSelect,  // menu screens (no level loaded)
-    Playing, AbilityIntro, LevelComplete, Dead
-  };
-  static bool isMenu(State s) {
-    return s == State::MainMenu || s == State::WorldSelect || s == State::LevelSelect;
-  }
+  private:
+    enum class State {
+        MainMenu,
+        WorldSelect,
+        LevelSelect, // menu screens (no level loaded)
+        Playing,
+        AbilityIntro,
+        LevelComplete,
+        Dead
+    };
+    static bool isMenu(State s) {
+        return s == State::MainMenu || s == State::WorldSelect || s == State::LevelSelect;
+    }
 
-  void handleEvents();
-  void update(float dt);                          // fixed step
-  void updateMenu();
-  void updateCamera(float alpha, float frameDt);  // once per rendered frame
-  void render(float alpha);
-  void renderMenu(Renderer& r);
-  void drawPanel(Renderer& r, const std::vector<std::string>& lines);
-  void drawAbilityIntro(Renderer& r, float alpha);
-  void drawDeathScreen(Renderer& r);
+    void handleEvents();
+    void update(float dt); // fixed step
+    void updateMenu();
+    void updateCamera(float alpha, float frameDt); // once per rendered frame
+    void render(float alpha);
+    void renderMenu(Renderer& r);
+    void drawPanel(Renderer& r, const std::vector<std::string>& lines);
+    void drawAbilityIntro(Renderer& r, float alpha);
+    void drawDeathScreen(Renderer& r);
 
-  // Menus
-  void enterMenu(State menuState, int selected = 0);
-  int firstOpenLevel(std::size_t worldIndex) const;  // 0-based index for the level menu
+    // Menus
+    void enterMenu(State menuState, int selected = 0);
+    int firstOpenLevel(std::size_t worldIndex) const; // 0-based index for the level menu
 
-  // Levels
-  void loadLevel(std::size_t worldIndex, int levelNumber);  // throws on a bad map
-  bool startLevel(std::size_t worldIndex, int levelNumber);  // false + message on failure
-  void leaveLevel();                                         // back to level select
-  bool hasNextLevel() const;
+    // Levels
+    void loadLevel(std::size_t worldIndex, int levelNumber);  // throws on a bad map
+    bool startLevel(std::size_t worldIndex, int levelNumber); // false + message on failure
+    void leaveLevel();                                        // back to level select
+    bool hasNextLevel() const;
 
-  // Member order matters (destroyed in reverse): the session (bodies, level
-  // textures) goes first, then the data it references, then textures, then the
-  // renderer, then the window.
-  std::unique_ptr<SDL_Window, SdlDeleter> window_;
-  std::unique_ptr<Renderer> renderer_;
-  SpriteSheet pandaSheet_;
-  WorldDatabase worlds_;
-  PlayerData playerData_;
-  EnemyDatabase enemies_;
-  BossDatabase bosses_;
-  std::string toastMessage_;
-  ProgressState progress_;
-  std::unique_ptr<LevelSession> session_;  // null while in the menus
+    // Member order matters (destroyed in reverse): the session (bodies, level
+    // textures) goes first, then the data it references, then textures, then the
+    // renderer, then the window.
+    std::unique_ptr<SDL_Window, SdlDeleter> window_;
+    std::unique_ptr<Renderer> renderer_;
+    SpriteSheet pandaSheet_;
+    WorldDatabase worlds_;
+    PlayerData playerData_;
+    EnemyDatabase enemies_;
+    BossDatabase bosses_;
+    std::string toastMessage_;
+    ProgressState progress_;
+    std::unique_ptr<LevelSession> session_; // null while in the menus
 
-  InputManager input_;
-  Camera camera_{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
-  MenuList menu_;
-  std::string menuMessage_;
-  State state_ = State::MainMenu;
-  std::size_t worldIndex_ = 0;
-  int levelNumber_ = 1;
-  float introTime_ = 0.f;
-  float deadTime_ = 0.f;
-  float toastTime_ = 0.f;    // "checkpoint reached" message timer
-  float messageTime_ = 0.f;  // menu error message timer
-  bool running_ = true;
-  bool debugOverlay_ = true;
-  bool debugBoxes_ = false;
+    InputManager input_;
+    Camera camera_{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
+    MenuList menu_;
+    std::string menuMessage_;
+    State state_ = State::MainMenu;
+    std::size_t worldIndex_ = 0;
+    int levelNumber_ = 1;
+    float introTime_ = 0.f;
+    float deadTime_ = 0.f;
+    float toastTime_ = 0.f;   // "checkpoint reached" message timer
+    float messageTime_ = 0.f; // menu error message timer
+    bool running_ = true;
+    bool debugOverlay_ = true;
+    bool debugBoxes_ = false;
 };
 
-}  // namespace pp
+} // namespace pp

@@ -1,6 +1,7 @@
 #pragma once
 #include "gameplay/Player.hpp"
 #include "render/Renderer.hpp"
+
 #include <string>
 
 namespace pp {
@@ -12,4 +13,4 @@ void drawHud(Renderer& r, const Player& player, int coins, int logicalW, int log
 void drawBossBar(Renderer& r, int logicalW, const std::string& name, float fraction, float reveal,
                  int phase, int phaseCount);
 
-}  // namespace pp
+} // namespace pp
