@@ -10,6 +10,7 @@ constexpr int kMaxContacts = 8;
 constexpr float kMinGroundNormalY = 0.7f;   // steeper than ~45 deg is not "ground"
 constexpr float kGroundSeparation = 0.02f;  // meters; ignore far-off speculative contacts
 constexpr float kRisingEpsilon = 30.f;      // px/s; a rising body is never grounded
+constexpr float kMinWallNormalX = 0.9f;     // a surface this vertical counts as a wall
 
 float moveToward(float v, float target, float maxDelta) {
   if (v < target) return std::min(v + maxDelta, target);
@@ -22,11 +23,15 @@ SDL_FPoint toPixels(b2Vec2 v) { return {v.x * kPpm, v.y * kPpm}; }
 
 Player::Player(PhysicsWorld& world, const PlayerData& data, SDL_FPoint feet)
     : data_(data), cfg_(data.movement) {
+  radius_ = cfg_.bodyRadius;
+  halfSegment_ = cfg_.bodyHalfSegment;
+
   // Resolve every animation up front so a bad data file fails at startup.
   const AnimationSet& set = data.animations;
   anim_ = StateAnims{set.require("idle"), set.require("walk"), set.require("sprint"),
                      set.require("jump"), set.require("fall"), set.require("hurt"),
-                     set.require("death"), set.require("throw")};
+                     set.require("death"), set.require("throw"),
+                     set.require("crouch"), set.require("wall_slide")};
   // The throw animation spans exactly the throw pose time.
   anim_.throwing.loop = false;
   if (data.boomerang.throwAnimTime > 0.f) {
@@ -129,16 +134,43 @@ void Player::update(const InputManager& in, float dt) {
   invuln_ = std::max(0.f, invuln_ - dt);
   const bool stunned = dead_ || hurtTimer_ > 0.f;  // no control this tick
   hurtTimer_ = std::max(0.f, hurtTimer_ - dt);
+  wallLock_ = std::max(0.f, wallLock_ - dt);
 
   const bool wasGrounded = grounded_;
   grounded_ = (vy - groundVy_) > -kRisingEpsilon && touchingGround();
   if (!grounded_) {
     airFallSpeed_ = std::max(airFallSpeed_, vy);
   } else {
-    if (!wasGrounded && airFallSpeed_ > 160.f && !dead_) sfx_.push_back(Sfx::Land);
+    if (!wasGrounded && airFallSpeed_ > 160.f && !dead_) {
+      sfx_.push_back(Sfx::Land);
+      const float amount = std::clamp((airFallSpeed_ - 160.f) / 500.f, 0.15f, 1.f);
+      squashX_ = 1.f + 0.30f * amount;  // harder landings squash more
+      squashY_ = 1.f - 0.30f * amount;
+      fx_.push_back(FxCue{FxCue::Type::Land, {pos_.x, pos_.y + halfHeight()}, 0.f, amount});
+    }
     airFallSpeed_ = 0.f;
   }
 
+  // --- Crouch: S on the ground; standing back up needs headroom -------------
+  if (!stunned && grounded_ && in.down(Action::MoveDown)) {
+    setCrouching(true);
+  } else if (crouching_ && canStand()) {
+    setCrouching(false);
+  }
+
+  // --- Wall contact ----------------------------------------------------------
+  const int wallDir = (cfg_.wallMovement && !grounded_ && !stunned) ? touchingWall() : 0;
+  if (wallDir != 0) {
+    wallCoyote_ = cfg_.wallCoyoteTime;
+    lastWallDir_ = wallDir;
+  } else {
+    wallCoyote_ = std::max(0.f, wallCoyote_ - dt);
+  }
+  if (grounded_) wallCoyote_ = 0.f;
+  // Sliding needs you to be falling and pushing toward the wall.
+  wallSliding_ = wallDir != 0 && vy > 0.f && in.axisX() == static_cast<float>(wallDir);
+
+  // --- Jump timers ------------------------------------------------------------
   if (!stunned && in.pressed(Action::Jump)) {
     jumpBuffer_ = cfg_.jumpBufferTime;
   } else {
@@ -153,24 +185,46 @@ void Player::update(const InputManager& in, float dt) {
     coyote_ = std::max(0.f, coyote_ - dt);
   }
 
-  // --- Jumping -------------------------------------------------------------
-  if (!stunned && jumpBuffer_ > 0.f && coyote_ > 0.f) {
+  // --- Jumping ------------------------------------------------------------------
+  const bool canGroundJump = jumpBuffer_ > 0.f && coyote_ > 0.f && (!crouching_ || canStand());
+  if (!stunned && canGroundJump) {
     // Ground jump (or within coyote time after leaving a ledge). Consumes both
     // timers so one press can never produce two jumps.
+    if (crouching_) setCrouching(false);
     vy = -cfg_.jumpSpeed;
-    sfx_.push_back(Sfx::Jump);
     jumpBuffer_ = 0.f;
     coyote_ = 0.f;
     jumping_ = true;
+    sfx_.push_back(Sfx::Jump);
+    squashX_ = 0.80f;  // stretch
+    squashY_ = 1.25f;
+    fx_.push_back(FxCue{FxCue::Type::Jump, {pos_.x, pos_.y + halfHeight()}, 0.f, 1.f});
+  } else if (!stunned && in.pressed(Action::Jump) && !grounded_ && wallCoyote_ > 0.f) {
+    // Wall jump: kicks away from the wall and briefly takes over horizontal control.
+    vy = -cfg_.wallJumpSpeedY;
+    vx = -static_cast<float>(lastWallDir_) * cfg_.wallJumpSpeedX;
+    wallLock_ = cfg_.wallJumpLock;
+    wallCoyote_ = 0.f;
+    jumpBuffer_ = 0.f;
+    jumping_ = true;
+    facingLeft_ = lastWallDir_ > 0;  // face away from the wall
+    sfx_.push_back(Sfx::Jump);
+    squashX_ = 0.80f;
+    squashY_ = 1.25f;
+    fx_.push_back(FxCue{FxCue::Type::WallJump,
+                        {pos_.x + static_cast<float>(lastWallDir_) * radius_, pos_.y},
+                        static_cast<float>(-lastWallDir_), 1.f});
   } else if (!stunned && in.pressed(Action::Jump) && abilities_.doubleJump &&
              airJumpsUsed_ < cfg_.maxAirJumps) {
     // Air jump: needs a FRESH press (never a buffered one), so a landing
     // buffer can't be burned as a double jump.
     vy = -cfg_.doubleJumpSpeed;
-    sfx_.push_back(Sfx::DoubleJump);
     ++airJumpsUsed_;
     jumpBuffer_ = 0.f;
     jumping_ = true;
+    sfx_.push_back(Sfx::DoubleJump);
+    squashX_ = 0.82f;
+    squashY_ = 1.22f;
   }
 
   // Variable height: letting go while rising clamps upward speed.
@@ -182,14 +236,15 @@ void Player::update(const InputManager& in, float dt) {
     }
   }
 
-  // --- Sword (may start a swing and kick vx for a lunge) -------------------
+  // --- Sword and boomerang (may start a swing and kick vx for a lunge) ----------
   if (!stunned) updateSword(in, dt, vx);
+  updateBoomerang(in, dt, stunned);
   const bool swinging = attacking();
 
-    updateBoomerang(in, dt, stunned);
-  // --- Horizontal movement -------------------------------------------------
+  // --- Horizontal movement --------------------------------------------------------
   const float axis = stunned ? 0.f : in.axisX();
-  float maxSpeed = in.down(Action::Sprint) ? cfg_.sprintSpeed : cfg_.runSpeed;
+  float maxSpeed = crouching_ ? cfg_.runSpeed * cfg_.crouchSpeedScale
+                              : (in.down(Action::Sprint) ? cfg_.sprintSpeed : cfg_.runSpeed);
   float rate;
   if (stunned) {
     rate = cfg_.stunDecel;  // let the knockback bleed off
@@ -202,15 +257,18 @@ void Player::update(const InputManager& in, float dt) {
   } else {
     rate = grounded_ ? cfg_.groundAccel : cfg_.airAccel;
   }
-  vx = moveToward(vx, axis * maxSpeed, rate * dt);
+  if (stunned || wallLock_ <= 0.f) {  // a wall jump owns the horizontal speed for a moment
+    vx = moveToward(vx, axis * maxSpeed, rate * dt);
+  }
 
-  // --- Gravity shaping and write-back --------------------------------------
+  // --- Gravity shaping and write-back ----------------------------------------------
   vy = std::min(vy, cfg_.maxFallSpeed);
+  if (wallSliding_) vy = std::min(vy, cfg_.wallSlideSpeed);
   b2Body_SetGravityScale(body_, vy > 0.f ? cfg_.fallGravityScale : 1.f);
   b2Body_SetLinearVelocity(body_, {vx / kPpm, vy / kPpm});
   vel_ = {vx, vy};
 
-  // --- Facing and animation ------------------------------------------------
+  // --- Facing and animation -----------------------------------------------------------
   if (!swinging && axis != 0.f) facingLeft_ = axis < 0.f;
 
   if (dead_) {
@@ -220,9 +278,12 @@ void Player::update(const InputManager& in, float dt) {
   } else if (!swinging) {  // while swinging, the attack animation is already playing
     if (throwTimer_ > 0.f) {
       animator_.play(anim_.throwing);
-    }
-    else if (!grounded_) {
+    } else if (wallSliding_) {
+      animator_.play(anim_.wallSlide);
+    } else if (!grounded_) {
       animator_.play(vy < 0.f ? anim_.jump : anim_.fall);
+    } else if (crouching_) {
+      animator_.play(anim_.crouch);
     } else if (std::fabs(vx) > 5.f) {
       animator_.play(std::fabs(vx) > cfg_.runSpeed + 10.f ? anim_.sprint : anim_.walk);
     } else {
@@ -230,11 +291,34 @@ void Player::update(const InputManager& in, float dt) {
     }
   }
   animator_.update(dt);
-}
 
-// ---------------------------------------------------------------------------
-// Sword
-// ---------------------------------------------------------------------------
+  // --- Squash and stretch (visual only): a spring back to neutral or the crouch shape ----
+  const float targetX = crouching_ ? 1.10f : 1.f;
+  const float targetY = crouching_ ? 0.75f : 1.f;
+  const float k = 1.f - std::exp(-16.f * dt);
+  squashX_ += (targetX - squashX_) * k;
+  squashY_ += (targetY - squashY_) * k;
+
+  // --- Dust -------------------------------------------------------------------------------
+  const float feetY = pos_.y + halfHeight();
+  if (wallSliding_) {
+    wallDustTimer_ -= dt;
+    if (wallDustTimer_ <= 0.f) {
+      wallDustTimer_ = 0.09f;
+      fx_.push_back(FxCue{FxCue::Type::WallSlide,
+                          {pos_.x + static_cast<float>(lastWallDir_) * radius_, feetY - 8.f}, 0.f, 1.f});
+    }
+  }
+  if (grounded_ && !crouching_ && std::fabs(vx) > 110.f) {
+    dustTimer_ -= dt;
+    if (dustTimer_ <= 0.f) {
+      dustTimer_ = 0.16f;
+      fx_.push_back(FxCue{FxCue::Type::Run, {pos_.x, feetY}, vx > 0.f ? -1.f : 1.f, 1.f});
+    }
+  } else {
+    dustTimer_ = 0.05f;
+  }
+}
 
 void Player::updateSword(const InputManager& in, float dt, float& vx) {
   const SwordConfig& cfg = sword();
@@ -323,7 +407,7 @@ void Player::cancelAttack() {
 }
 
 SDL_FRect Player::swordRectAt(SDL_FPoint c, const SwordStep& s, AttackDir dir, int facing) const {
-  const float hw = cfg_.bodyRadius;
+  const float hw = radius_;
   const float hh = halfHeight();
   switch (dir) {
     case AttackDir::Up:
@@ -354,7 +438,7 @@ std::optional<SwordStrike> Player::activeStrike() const {
   const SwordStep& s = currentStep();
   if (attackTime_ < s.windup || attackTime_ >= s.windup + s.active) return std::nullopt;
   return SwordStrike{swordRectAt(pos_, s, attackDir_, attackFacing_),
-                     Hit{s.damage, knockbackFor(s), attackId_}};
+                     Hit{s.damage, knockbackFor(s), attackId_}, attackDir_};
 }
 
 std::optional<SlashVisual> Player::slashVisual(float alpha) const {
@@ -368,6 +452,72 @@ std::optional<SlashVisual> Player::slashVisual(float alpha) const {
 }
 
 // ---------------------------------------------------------------------------
+
+int Player::touchingWall() const {
+  b2ContactData contacts[kMaxContacts];
+  const int n = b2Body_GetContactData(body_, contacts, kMaxContacts);
+  for (int i = 0; i < n; ++i) {
+    const b2ContactData& c = contacts[i];
+    // The manifold normal points from shape A to shape B; flip it so it points from the
+    // player toward the other shape.
+    const bool playerIsA = B2_ID_EQUALS(c.shapeIdA, shape_);
+    const float nx = playerIsA ? c.manifold.normal.x : -c.manifold.normal.x;
+    if (std::fabs(nx) < kMinWallNormalX) continue;
+    for (int p = 0; p < c.manifold.pointCount; ++p) {
+      if (c.manifold.points[p].separation < kGroundSeparation) return nx > 0.f ? 1 : -1;
+    }
+  }
+  return 0;
+}
+
+bool Player::canStand() const {
+  if (!crouching_ || !solidAt_) return true;
+  const float standHeight = 2.f * (cfg_.bodyHalfSegment + cfg_.bodyRadius);
+  const float feetY = pos_.y + halfHeight();
+  // Slightly shrunk so brushing a wall or the floor doesn't count as blocked.
+  const SDL_FRect box{pos_.x - cfg_.bodyRadius + 1.f, feetY - standHeight,
+                      2.f * cfg_.bodyRadius - 2.f, standHeight - 1.5f};
+  return !solidAt_(box);
+}
+
+void Player::setCrouching(bool crouch) {
+  if (crouch == crouching_) return;
+  const float newRadius = crouch ? cfg_.crouchRadius : cfg_.bodyRadius;
+  const float newHalfSegment = crouch ? cfg_.crouchHalfSegment : cfg_.bodyHalfSegment;
+  const float feetY = pos_.y + halfHeight();  // the feet stay where they are
+  const float newCenterY = feetY - (newHalfSegment + newRadius);
+
+  b2DestroyShape(shape_, true);
+  b2ShapeDef sd = makeShapeDef(0.f);
+  sd.density = 1.f;
+  const b2Capsule capsule{{0.f, -newHalfSegment / kPpm}, {0.f, newHalfSegment / kPpm},
+                          newRadius / kPpm};
+  shape_ = b2CreateCapsuleShape(body_, &sd, &capsule);
+
+  // Move both the current and the previous position so rendering doesn't glide.
+  const float dy = newCenterY - pos_.y;
+  pos_.y += dy;
+  prev_.y += dy;
+  b2Body_SetTransform(body_, toMeters(pos_), b2MakeRot(0.f));
+
+  radius_ = newRadius;
+  halfSegment_ = newHalfSegment;
+  crouching_ = crouch;
+}
+
+bool Player::pogo(std::uint32_t attackId) {
+  if (dead_ || attackId == lastPogoAttack_) return false;  // one bounce per strike
+  lastPogoAttack_ = attackId;
+  const b2Vec2 v = b2Body_GetLinearVelocity(body_);
+  b2Body_SetLinearVelocity(body_, {v.x, -cfg_.pogoSpeed / kPpm});
+  jumping_ = false;       // no early-release cut on a bounce
+  airJumpsUsed_ = 0;      // a bounce refreshes the air jump
+  coyote_ = 0.f;
+  squashX_ = 0.85f;
+  squashY_ = 1.2f;
+  fx_.push_back(FxCue{FxCue::Type::Pogo, feet(), 0.f, 1.f});
+  return true;
+}
 
 void Player::postStep() {
   prev_ = pos_;
@@ -385,6 +535,8 @@ void Player::teleportToFeet(SDL_FPoint feet) {
   b2Body_SetTransform(body_, toMeters(center), b2MakeRot(0.f));
   b2Body_SetLinearVelocity(body_, {0.f, 0.f});
   airFallSpeed_ = 0.f;
+  wallSliding_ = false;
+  wallCoyote_ = wallLock_ = 0.f;
   pos_ = prev_ = center;
   vel_ = {0.f, 0.f};
   jumping_ = false;
@@ -395,8 +547,7 @@ void Player::teleportToFeet(SDL_FPoint feet) {
 }
 
 SDL_FRect Player::bounds() const {
-  return {pos_.x - cfg_.bodyRadius, pos_.y - halfHeight(), cfg_.bodyRadius * 2.f,
-          halfHeight() * 2.f};
+  return {pos_.x - radius_, pos_.y - halfHeight(), radius_ * 2.f, halfHeight() * 2.f};
 }
 
 SDL_FPoint Player::renderCenter(float alpha) const {

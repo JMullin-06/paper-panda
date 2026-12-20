@@ -80,6 +80,8 @@ add_executable(paperpanda
   src/gameplay/Breakable.cpp
   src/save/SaveFile.cpp
   src/audio/AudioManager.cpp
+  src/render/Theme.cpp
+  src/render/Backdrop.cpp
   third_party/stb/stb_image.cpp)
 
 # Third-party code: don't hold it to a strict warning level

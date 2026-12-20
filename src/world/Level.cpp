@@ -10,9 +10,13 @@ namespace pp {
 Level::Level(PhysicsWorld& world, Renderer& renderer, const std::filesystem::path& mapFile)
     : map_(TiledMap::load(mapFile)) {
     for (const TiledTilesetRef& ref : map_.tilesets) {
-        tilesets_.push_back(
-            Tileset{ref.firstGid, ref.tileCount,
-                    renderer.loadSpriteSheet(ref.imagePath, ref.tileWidth, ref.tileHeight)});
+        Tileset ts;
+        ts.firstGid = ref.firstGid;
+        ts.tileCount = ref.tileCount;
+        ts.sheet = renderer.loadSpriteSheet(ref.imagePath, ref.tileWidth, ref.tileHeight);
+        for (const TiledTileAnimation& a : ref.animations)
+            ts.anims[a.tileId] = a;
+        tilesets_.push_back(std::move(ts));
     }
     readObjects(mapFile);
     buildSolidGrid();
@@ -181,6 +185,26 @@ auto Level::tilesetFor(std::uint32_t gid) const -> const Tileset* {
     return nullptr;
 }
 
+int Level::animatedTile(const Tileset& ts, int localId) const {
+    const auto it = ts.anims.find(localId);
+    if (it == ts.anims.end())
+        return localId;
+    const TiledTileAnimation& a = it->second;
+    const float total = a.endsMs.back();
+    const float t = static_cast<float>(std::fmod(animTimeMs_, static_cast<double>(total)));
+    for (std::size_t i = 0; i < a.endsMs.size(); ++i) {
+        if (t < a.endsMs[i])
+            return a.frames[i];
+    }
+    return a.frames.back();
+}
+
+void Level::setTint(Renderer& r, SDL_Color tint) {
+    tint_ = tint;
+    for (Tileset& ts : tilesets_)
+        r.setSpriteTint(ts.sheet, tint);
+}
+
 void Level::render(Renderer& r, const Camera& cam) const {
     const float tw = static_cast<float>(map_.tileWidth);
     const float th = static_cast<float>(map_.tileHeight);
@@ -207,7 +231,8 @@ void Level::render(Renderer& r, const Camera& cam) const {
                 const float x = static_cast<float>(col) * tw;
                 const float y =
                     static_cast<float>(row + 1) * th - static_cast<float>(ts->sheet.frameH);
-                r.drawSprite(ts->sheet, static_cast<int>(gid) - ts->firstGid, x, y, false, cam);
+                const int local = static_cast<int>(gid) - ts->firstGid;
+                r.drawSprite(ts->sheet, animatedTile(*ts, local), x, y, false, cam);
             }
         }
     }

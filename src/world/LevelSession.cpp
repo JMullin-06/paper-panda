@@ -325,6 +325,9 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
     }
     secrets_.push_back(s);
   }
+
+  // The player asks the level whether there is room to stand up.
+  player_.setSolidQuery([this](const SDL_FRect& r) { return level_.overlapsSolid(r); });
 }
 
 void LevelSession::respawnPlayer() {
@@ -356,6 +359,7 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
   player_.update(input, dt);
   physics_.step(dt);
   player_.postStep();
+  for (const FxCue& f : player_.takeFx()) applyFx(f);
 
   for (Platform& p : platforms_) p.endTick();
   // Upward motion is already handled by contact; carrying only the horizontal and
@@ -556,9 +560,34 @@ std::optional<LevelSession::BossStatus> LevelSession::bossStatus() const {
                     static_cast<int>(b.def().phases.size())};
 }
 
+void LevelSession::applyFx(const FxCue& f) {
+  const SDL_Color dust{214, 200, 165, 200};
+  switch (f.type) {
+    case FxCue::Type::Jump:
+      particles_.burst(f.pos, 5, dust, 70.f, 0.28f, {0.f, -20.f});
+      break;
+    case FxCue::Type::Land:
+      particles_.burst(f.pos, 4 + static_cast<int>(8.f * f.strength), dust, 90.f, 0.32f, {0.f, -25.f});
+      break;
+    case FxCue::Type::Run:
+      particles_.burst({f.pos.x, f.pos.y - 2.f}, 2, dust, 40.f, 0.22f, {f.dir * 25.f, -15.f});
+      break;
+    case FxCue::Type::WallSlide:
+      particles_.burst(f.pos, 2, dust, 30.f, 0.25f, {0.f, -5.f});
+      break;
+    case FxCue::Type::WallJump:
+      particles_.burst(f.pos, 7, dust, 90.f, 0.3f, {f.dir * 60.f, -10.f});
+      break;
+    case FxCue::Type::Pogo:
+      particles_.burst(f.pos, 8, {255, 240, 200, 255}, 140.f, 0.3f, {0.f, 40.f});
+      break;
+  }
+}
+
 void LevelSession::resolveSwordHits() {
   const auto strike = player_.activeStrike();
   if (!strike) return;
+  const std::size_t sfxBefore = sfx_.size();
   hitTargets(dummies_, strike->rect, strike->hit, particles_, shake_, sfx_);
   hitTargets(enemies_, strike->rect, strike->hit, particles_, shake_, sfx_);
   hitTargets(bosses_, strike->rect, strike->hit, particles_, shake_, sfx_);
@@ -569,6 +598,18 @@ void LevelSession::resolveSwordHits() {
     p.kill();
     sfx_.push_back(Sfx::ProjectileBreak);
     particles_.burst(p.pos(), 6, {250, 220, 120, 255}, 140.f, 0.25f);
+  }
+
+  // Down-strike pogo: hitting anything below (a target, a breakable, a shot or spikes) bounces you.
+  if (strike->dir == AttackDir::Down) {
+    const bool hitSomething = sfx_.size() > sfxBefore;
+    bool hitSpikes = false;
+    for (const Hazard& h : hazards_) {
+      if (SDL_HasRectIntersectionFloat(&strike->rect, &h.rect)) hitSpikes = true;
+    }
+    if ((hitSomething || hitSpikes) && player_.pogo(strike->hit.attackId) && !hitSomething) {
+      sfx_.push_back(Sfx::Clink);  // spikes are silent otherwise
+    }
   }
 }
 
@@ -684,7 +725,8 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
 
   if (!player_.blinkHidden()) {
     const SDL_FPoint sp = player_.spritePosition(alpha);
-    r.drawSprite(playerSheet, player_.frame(), sp.x, sp.y, player_.facingLeft(), cam);
+    const SDL_FPoint sq = player_.squash();
+    r.drawSprite(playerSheet, player_.frame(), sp.x, sp.y, player_.facingLeft(), cam, sq.x, sq.y);
   }
   if (const auto slash = player_.slashVisual(alpha)) drawSlash(r, cam, *slash);
   boomerang_.render(r, cam, alpha);

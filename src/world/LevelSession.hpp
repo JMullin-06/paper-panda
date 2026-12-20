@@ -153,6 +153,7 @@ private:
   void resolveBoomerangHits();
   void processBreakables();
   void resolvePlayerDamage();
+  void applyFx(const FxCue& fx);
   void damagePlayer(int amount, float knockDir);
   void activateSwitch(Switch& s);
 

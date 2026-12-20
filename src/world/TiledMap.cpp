@@ -79,6 +79,22 @@ TiledTilesetRef readTileset(const fs::path& mapFile, const json& ref) {
     }
     ts.imagePath =
         (baseDir / (*def)["image"].get<std::string>()).lexically_normal().generic_string();
+    if (def->contains("tiles")) {
+        for (const json& t : (*def)["tiles"]) {
+            if (!t.contains("animation"))
+                continue;
+            TiledTileAnimation a;
+            a.tileId = t.value("id", -1);
+            float total = 0.f;
+            for (const json& f : t["animation"]) {
+                total += std::max(1.f, f.value("duration", 100.f));
+                a.frames.push_back(f.value("tileid", 0));
+                a.endsMs.push_back(total);
+            }
+            if (a.tileId >= 0 && !a.frames.empty())
+                ts.animations.push_back(std::move(a));
+        }
+    }
     return ts;
 }
 

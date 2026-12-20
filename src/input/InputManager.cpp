@@ -92,6 +92,8 @@ void InputManager::processEvent(const SDL_Event& e) {
 }
 
 void InputManager::endTick() {
+    if (holdEdges_)
+        return;
     pressed_.fill(false);
     released_.fill(false);
     keyEdges_.fill(false);

@@ -12,6 +12,9 @@
     "attack_3": { "first": 10, "count": 3, "fps": 12, "loop": false },
     "hurt":  { "first": 3, "count": 1, "fps": 1, "loop": true },
     "death": { "first": 2, "count": 1, "fps": 1, "loop": true },
-    "throw": { "first": 13, "count": 2, "fps": 10, "loop": false }
+    "throw": { "first": 13, "count": 2, "fps": 10, "loop": false },
+    "crouch":     { "first": 0, "count": 1, "fps": 1, "loop": true },
+    "wall_slide": { "first": 2, "count": 1, "fps": 1, "loop": true }
+
   }
 }

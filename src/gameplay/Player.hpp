@@ -2,6 +2,7 @@
 #include "audio/Sfx.hpp"
 #include "combat/Hit.hpp"
 #include "gameplay/Abilities.hpp"
+#include "gameplay/FxCue.hpp"
 #include "gameplay/PlayerConfig.hpp"
 #include "gameplay/PlayerData.hpp"
 #include "input/InputManager.hpp"
@@ -10,6 +11,7 @@
 #include <SDL3/SDL.h>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -20,6 +22,7 @@ namespace pp {
 struct SwordStrike {
   SDL_FRect rect;
   Hit hit;
+  AttackDir dir = AttackDir::Forward;
 };
 
 // What to draw for the slash effect.
@@ -73,6 +76,16 @@ public:
 
   // Sound cues raised since the last call (consumed by LevelSession).
   std::vector<Sfx> takeSfx() { return std::exchange(sfx_, {}); }
+
+  // Headroom checks need the level: LevelSession supplies "does this rect hit something solid?".
+  void setSolidQuery(std::function<bool(const SDL_FRect&)> query) { solidAt_ = std::move(query); }
+  std::vector<FxCue> takeFx() { return std::exchange(fx_, {}); }
+  // Visual squash-and-stretch scale (1,1 = neutral), anchored at the feet.
+  SDL_FPoint squash() const { return {squashX_, squashY_}; }
+  bool crouching() const { return crouching_; }
+  bool wallSliding() const { return wallSliding_; }
+  // Down-strike bounce. Returns false if this strike already bounced.
+  bool pogo(std::uint32_t attackId);
   Abilities& abilities() { return abilities_; }
   const Abilities& abilities() const { return abilities_; }
 
@@ -105,15 +118,18 @@ public:
 
 private:
   struct StateAnims {
-    Animation idle, walk, sprint, jump, fall, hurt, death, throwing;
+    Animation idle, walk, sprint, jump, fall, hurt, death, throwing, crouch, wallSlide;
   };
 
-  float halfHeight() const { return cfg_.bodyHalfSegment + cfg_.bodyRadius; }
+  float halfHeight() const { return halfSegment_ + radius_; }  // current shape (changes when crouching)
   const SwordConfig& sword() const { return data_.sword; }
   const SwordStep& currentStep() const {
     return data_.sword.steps[static_cast<std::size_t>(attackStep_)];
   }
   bool touchingGround() const;
+  int touchingWall() const;  // -1 wall on the left, +1 on the right, 0 none
+  bool canStand() const;
+  void setCrouching(bool crouch);
   
   void updateBoomerang(const InputManager& input, float dt, bool stunned);
 
@@ -165,6 +181,19 @@ private:
   AttackDir attackDir_ = AttackDir::Forward;
   int attackFacing_ = 1;
   std::uint32_t attackId_ = 0;
+
+  std::function<bool(const SDL_FRect&)> solidAt_;
+  float radius_ = 0.f;  // current collision shape (standing or crouching)
+  float halfSegment_ = 0.f;
+  bool crouching_ = false;
+  bool wallSliding_ = false;
+  int lastWallDir_ = 1;
+  float wallCoyote_ = 0.f;
+  float wallLock_ = 0.f;
+  float squashX_ = 1.f, squashY_ = 1.f;
+  float dustTimer_ = 0.f, wallDustTimer_ = 0.f;
+  std::uint32_t lastPogoAttack_ = 0;
+  std::vector<FxCue> fx_;
 };
 
 }  // namespace pp

@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <optional>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace pp {
@@ -60,6 +61,15 @@ class Level {
     // solid on the left, right and top, and as open air below (so things can fall out).
     bool overlapsSolid(const SDL_FRect& rect) const;
 
+    void update(float dt) {
+        animTimeMs_ += static_cast<double>(dt) * 1000.0; // animated tiles
+    }
+    // Palette: multiplies the tile colors (and anything the level draws to match them).
+    void setTint(Renderer& r, SDL_Color tint);
+    SDL_Color tint() const {
+        return tint_;
+    }
+
     void render(Renderer& r, const Camera& cam) const;
 
   private:
@@ -67,6 +77,7 @@ class Level {
         int firstGid = 1;
         int tileCount = 0;
         SpriteSheet sheet;
+        std::unordered_map<int, TiledTileAnimation> anims; // local id -> animation
     };
     struct Blocker {
         SDL_FRect rect;
@@ -80,6 +91,9 @@ class Level {
     void buildSolidGrid();
     void buildColliders(PhysicsWorld& world) const;
     bool exitActive_ = true;
+    int animatedTile(const Tileset& ts, int localId) const;
+    double animTimeMs_ = 0.0;
+    SDL_Color tint_{255, 255, 255, 255};
     TiledMap map_;
     std::vector<Tileset> tilesets_;
     std::vector<char> solid_; // width*height, merged from all `solid` layers

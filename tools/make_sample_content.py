@@ -195,6 +195,7 @@ def level_02():
         point_obj(11, "coin_a", "Coin", 7 * TILE + 16, 12 * TILE - 24),
         point_obj(12, "coin_b", "Coin", 15 * TILE + 16, 12 * TILE),       # above the pit
         point_obj(13, "coin_c", "Coin", 25 * TILE + 16, 14 * TILE - 56),  # above the spikes
+        point_obj(14, "doublejump", "AbilityPickup", 8 * TILE + 16, 12 * TILE, {"ability": "doubleJump"}),
         # Spikes sit between you and the lever, so you throw across them.
         rect_obj(8, "spikes", "Hazard", 24 * TILE, 14 * TILE - 16, 3 * TILE, 16, {"damage": 1}),
         rect_obj(9, "lever", "Switch", 28 * TILE + 6, 14 * TILE - 44, 20, 44, {"target": "gate_a"}),
@@ -249,6 +250,39 @@ def level_03():
               extra_objects=extra)
 
 
+def level_04():
+    """Movement lab: a crouch tunnel, a wall-jump shaft and a pogo pit."""
+    g = Grid(60, 28)
+    for r in range(24, 28):                 # floor
+        g.fill(r, 0, 59)
+    for r in range(24, 27):                 # pit (cols 38-46); only the bottom row stays
+        for c in range(38, 47):
+            g.cells[r][c] = 0
+    for r in range(10, 23):                 # a mass of rock (cols 8-13) with a 1-tile tunnel at its foot
+        g.fill(r, 8, 13)
+    for r in range(10, 24):                 # wall-jump shaft between two walls (cols 24 and 28)
+        g.fill(r, 24, 24)
+        g.fill(r, 28, 28)
+    g.fill(10, 29, 33)                      # ledge at the top of the shaft
+    extra = [
+        point_obj(3, "checkpoint_a", "Checkpoint", 19 * TILE + 16, 24 * TILE),
+        point_obj(4, "checkpoint_b", "Checkpoint", 35 * TILE + 16, 24 * TILE),
+        # Spikes hang 8px from the tunnel ceiling: only a crouching panda fits under them.
+        rect_obj(5, "ceiling_spikes", "Hazard", 8 * TILE, 23 * TILE, 6 * TILE, 8, {"damage": 1}),
+        rect_obj(6, "pit_spikes", "Hazard", 38 * TILE, 27 * TILE - 16, 9 * TILE, 16, {"damage": 1}),
+        # Floating "posts": down-strike them to bounce across the pit.
+        point_obj(7, "post_a", "TrainingDummy", 40 * TILE + 16, 22 * TILE),
+        point_obj(8, "post_b", "TrainingDummy", 44 * TILE + 16, 21 * TILE + 16),
+        point_obj(9, "coin_a", "Coin", 10 * TILE + 16, 24 * TILE - 16),
+        point_obj(10, "coin_b", "Coin", 31 * TILE + 16, 10 * TILE - 24),
+        point_obj(11, "coin_c", "Coin", 42 * TILE, 22 * TILE),
+    ]
+    write_map(f"{LEVEL_DIR}/level_04.tmj", g,
+              spawn_feet=(3 * TILE + 16, 24 * TILE),
+              exit_rect=(56 * TILE, 21 * TILE, 2 * TILE, 3 * TILE),
+              extra_objects=extra)
+
+
 def level_12():
     g = Grid(30, 16)
     for r in range(12, 16):          # floor
@@ -274,5 +308,6 @@ if __name__ == "__main__":
     level_01()
     level_02()
     level_03()
+    level_04()
     level_12()
     print("Wrote tileset and 3 levels under assets/")

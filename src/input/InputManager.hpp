@@ -54,6 +54,12 @@ class InputManager {
     bool pressed(Action a) const;  // went down since the last endTick()
     bool released(Action a) const; // went up since the last endTick()
 
+    // While true, endTick() keeps the press/release edges instead of clearing them.
+    // Hit-stop uses this so inputs made during a freeze are delivered afterwards.
+    void setHoldEdges(bool hold) {
+        holdEdges_ = hold;
+    }
+
     // Raw key press edge (for menu fallbacks that must work whatever the bindings are).
     bool keyPressed(SDL_Scancode sc) const;
 
@@ -76,6 +82,7 @@ class InputManager {
     std::array<std::vector<Binding>, kActionCount> bindings_;
     std::array<bool, SDL_SCANCODE_COUNT> keys_{};
     std::array<bool, SDL_SCANCODE_COUNT> keyEdges_{};
+    bool holdEdges_ = false;
     std::array<bool, 8> mouse_{};
     std::array<bool, kActionCount> pressed_{};
     std::array<bool, kActionCount> released_{};

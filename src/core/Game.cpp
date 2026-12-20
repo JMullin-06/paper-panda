@@ -74,6 +74,19 @@ std::string bindingList(const std::vector<Binding>& list) {
 std::string percent(float v) {
   return "< " + std::to_string(static_cast<int>(std::lround(v * 100.f))) + "% >";
 }
+
+// How long the world freezes when a cue plays: a hit "lands" more when it has a pause.
+float hitStopFor(Sfx s) {
+  switch (s) {
+    case Sfx::Hit: return 0.05f;
+    case Sfx::Clink: return 0.04f;
+    case Sfx::EnemyDie:
+    case Sfx::WallBreak: return 0.09f;
+    case Sfx::Hurt: return 0.08f;
+    case Sfx::Death: return 0.15f;
+    default: return 0.f;
+  }
+}
 }  // namespace
 
 Game::Game() {
@@ -362,6 +375,11 @@ void Game::rebind(Action action, const Binding& nb) {
   saveDirty_ = true;
 }
 
+void Game::clearHitStop() {
+  hitStop_ = 0.f;
+  input_.setHoldEdges(false);
+}
+
 void Game::restartFromCheckpoint() {
   session_->respawnPlayer();
   camera_.setBoundsRect(session_->cameraBounds());
@@ -585,6 +603,7 @@ void Game::loadLevel(std::size_t worldIndex, int levelNumber) {
   worldIndex_ = worldIndex;
   levelNumber_ = levelNumber;
   state_ = State::Playing;
+  clearHitStop();
   progress_.setLastPlayed(world.id, levelNumber);
   saveDirty_ = true;
   toastTime_ = 0.f;
@@ -650,7 +669,7 @@ void Game::run() {
 
     // When gameplay is frozen (or in a menu), stop interpolating.
     float alpha = static_cast<float>(accumulator / kDt);
-    if (state_ != State::Playing) alpha = 1.f;
+    if (state_ != State::Playing || hitStop_ > 0.f) alpha = 1.f;
     updateCamera(alpha, static_cast<float>(frame));
     render(alpha);
   }
@@ -714,6 +733,7 @@ void Game::update(float dt) {
   toastTime_ = std::max(0.f, toastTime_ - dt);
   messageTime_ = std::max(0.f, messageTime_ - dt);
   updateAudio();
+  if (state_ != State::Playing) clearHitStop();
 
   if (isMenu(state_) || state_ == State::Paused) {
     updateMenu();
@@ -722,6 +742,7 @@ void Game::update(float dt) {
 
   if (input_.pressed(Action::Pause) || input_.keyPressed(SDL_SCANCODE_ESCAPE)) {
     if (state_ == State::Playing) {
+      clearHitStop();
       enterMenu(State::Paused);
       return;
     }
@@ -763,8 +784,22 @@ void Game::update(float dt) {
   }
 
   const WorldDef& world = worlds_.worlds()[worldIndex_];
+  if (hitStop_ > 0.f) {  // impact freeze: the world holds still; presses are kept for afterwards
+    hitStop_ = std::max(0.f, hitStop_ - dt);
+    return;
+  }
+  input_.setHoldEdges(false);
   const LevelSession::Event event = session_->update(input_, dt);
-  for (const Sfx s : session_->takeSfx()) audio_.play(s);
+  float stop = 0.f;
+  for (const Sfx s : session_->takeSfx()) {
+    audio_.play(s);
+    stop = std::max(stop, hitStopFor(s));
+  }
+  if (stop > 0.f) {
+    hitStop_ = stop;
+    input_.endTick();           // this tick's presses are already used up: don't replay them
+    input_.setHoldEdges(true);  // but keep any new ones until the freeze ends
+  }
 
   // Everything the player finds is permanent the moment it happens.
   for (const auto& coin : session_->takeNewCoins()) {

@@ -38,6 +38,22 @@ struct PlayerConfig {
     float stunDecel = 450.f;        // horizontal slowdown during the stun
     float hurtKnockbackX = 240.f;   // px/s away from the source
     float hurtKnockbackY = -300.f;  // px/s (negative = up)
+
+    // Crouch (total height = 2 * (halfSegment + radius) = 20 px; standing is 28 px)
+    float crouchRadius = 8.f;
+    float crouchHalfSegment = 2.f;
+    float crouchSpeedScale = 0.4f; // of run speed
+
+    // Wall movement (set wallMovement = false to turn both off)
+    bool wallMovement = true;
+    float wallSlideSpeed = 90.f;  // max fall speed while sliding
+    float wallJumpSpeedX = 230.f; // kick away from the wall
+    float wallJumpSpeedY = 520.f;
+    float wallJumpLock = 0.16f;   // horizontal control is taken for this long
+    float wallCoyoteTime = 0.10f; // can still wall-jump this long after leaving the wall
+
+    // Down-strike bounce
+    float pogoSpeed = 500.f;
 };
 
 } // namespace pp

@@ -2,6 +2,7 @@
 // The stb_image implementation is compiled in third_party/stb/stb_image.cpp.
 // Do NOT define STB_IMAGE_IMPLEMENTATION here (duplicate symbols).
 #include <stb_image.h>
+#include <cmath>
 #include <stdexcept>
 
 namespace pp {
@@ -110,16 +111,19 @@ SpriteSheet Renderer::createPlaceholderSheet(int frames, int frameW, int frameH,
 }
 
 void Renderer::drawSprite(const SpriteSheet& sheet, int frame, float wx, float wy, bool flipX,
-                          const Camera& cam) {
+                          const Camera& cam, float scaleX, float scaleY) {
     const int cols = sheet.columns();
     if (cols <= 0)
         return;
     const SDL_FRect src{static_cast<float>((frame % cols) * sheet.frameW),
                         static_cast<float>((frame / cols) * sheet.frameH),
                         static_cast<float>(sheet.frameW), static_cast<float>(sheet.frameH)};
-    const SDL_FPoint p = cam.toScreen(wx, wy);
-    const SDL_FRect dst{p.x, p.y, static_cast<float>(sheet.frameW),
-                        static_cast<float>(sheet.frameH)};
+    const float fw = static_cast<float>(sheet.frameW);
+    const float fh = static_cast<float>(sheet.frameH);
+    const float dw = std::round(fw * scaleX);
+    const float dh = std::round(fh * scaleY);
+    const SDL_FPoint p = cam.toScreen(wx + (fw - dw) * 0.5f, wy + (fh - dh));
+    const SDL_FRect dst{p.x, p.y, dw, dh};
     SDL_RenderTextureRotated(renderer_.get(), sheet.texture.get(), &src, &dst, 0.0, nullptr,
                              flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
 }

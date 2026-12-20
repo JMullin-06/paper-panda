@@ -11,7 +11,7 @@
  "version": "1.10",
  "tiledversion": "1.10.2",
  "nextlayerid": 3,
- "nextobjectid": 14,
+ "nextobjectid": 15,
  "tilesets": [
   {
    "firstgid": 1,
@@ -764,6 +764,25 @@
      "height": 0,
      "rotation": 0,
      "visible": true
+    },
+    {
+     "id": 14,
+     "name": "doublejump",
+     "class": "AbilityPickup",
+     "point": true,
+     "x": 272,
+     "y": 384,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "ability",
+       "type": "string",
+       "value": "doubleJump"
+      }
+     ]
     },
     {
      "id": 8,

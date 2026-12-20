@@ -78,6 +78,7 @@ class Game {
     void finishCapture(const Binding* binding); // nullptr = cancelled
     void rebind(Action action, const Binding& binding);
     void restartFromCheckpoint();
+    void clearHitStop();
     int firstOpenLevel(std::size_t worldIndex) const; // 0-based index for the level menu
 
     // Levels
@@ -103,6 +104,7 @@ class Game {
     bool saveDirty_ = false; // something changed since the last write
     AudioManager audio_;
     bool musicDucked_ = false;
+    float hitStop_ = 0.f; // remaining impact freeze (seconds)
     std::unique_ptr<LevelSession> session_; // null while in the menus
 
     InputManager input_;

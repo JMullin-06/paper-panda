@@ -44,6 +44,13 @@ class Properties {
     std::unordered_map<std::string, PropertyValue> map_;
 };
 
+// A Tiled tile animation: which tile shows when. endsMs are cumulative end times.
+struct TiledTileAnimation {
+    int tileId = -1;           // local tile id this animation replaces
+    std::vector<int> frames;   // local tile ids, in order
+    std::vector<float> endsMs; // cumulative end time of each frame
+};
+
 struct TiledTilesetRef {
     int firstGid = 1;
     int tileWidth = 0;
@@ -51,6 +58,7 @@ struct TiledTilesetRef {
     int columns = 0;
     int tileCount = 0;
     std::string imagePath; // normalized; usable directly with the renderer
+    std::vector<TiledTileAnimation> animations;
 };
 
 struct TiledTileLayer {
