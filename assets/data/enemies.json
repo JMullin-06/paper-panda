@@ -18,6 +18,33 @@
       "attackRange": 90, "attackWindup": 0.5, "attackActive": 0.35,
       "attackRecovery": 0.6, "attackCooldown": 1.2, "lungeSpeed": 300,
       "hurtStun": 0.18, "knockbackResist": 0.6, "deathTime": 0.6
+    },
+
+    "thorn_archer": {
+      "maxHealth": 25, "width": 22, "height": 30, "color": [170, 140, 70],
+      "contactDamage": 1,
+      "patrolSpeed": 0, "idleTime": 1.0, "avoidLedges": true,
+      "detectRange": 200, "detectHeight": 70, "loseRange": 320,
+      "reactionTime": 0.4, "chaseSpeed": 0,
+      "shootRange": 220, "attackWindup": 0.6, "attackRecovery": 0.5, "attackCooldown": 1.6,
+      "projectileSpeed": 190, "projectileDamage": 1, "projectileSize": 8, "projectileLife": 2.5,
+      "hurtStun": 0.2, "knockbackResist": 0.3, "deathTime": 0.5
+    },
+    "paper_bat": {
+      "maxHealth": 15, "width": 20, "height": 14, "color": [120, 100, 150],
+      "contactDamage": 1, "flying": true, "hoverAmplitude": 6, "hoverSpeed": 3,
+      "patrolSpeed": 45, "idleTime": 0.6, "avoidLedges": false,
+      "detectRange": 150, "detectHeight": 130, "loseRange": 240,
+      "reactionTime": 0.35, "chaseSpeed": 95,
+      "hurtStun": 0.25, "knockbackResist": 0.0, "deathTime": 0.4
+    },
+    "iron_beetle": {
+      "maxHealth": 40, "width": 30, "height": 22, "color": [110, 120, 140],
+      "contactDamage": 1, "armor": 4, "shielded": true,
+      "patrolSpeed": 24, "idleTime": 1.2, "avoidLedges": true,
+      "detectRange": 100, "detectHeight": 40, "loseRange": 160,
+      "reactionTime": 0.5, "chaseSpeed": 40,
+      "hurtStun": 0.1, "knockbackResist": 0.85, "deathTime": 0.6
     }
   }
 }

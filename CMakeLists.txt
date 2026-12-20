@@ -75,6 +75,9 @@ add_executable(paperpanda
   src/ui/Menu.cpp
   src/gameplay/BossDef.cpp
   src/gameplay/Boss.cpp
+  src/gameplay/Projectile.cpp
+  src/gameplay/Platform.cpp
+  src/gameplay/Breakable.cpp
   third_party/stb/stb_image.cpp)
 
 # Third-party code: don't hold it to a strict warning level

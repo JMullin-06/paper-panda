@@ -89,11 +89,23 @@ class Grid:
         return out
 
 
+def prop_list(props):
+    def kind(v):
+        if isinstance(v, bool):
+            return "bool"
+        if isinstance(v, int):
+            return "int"
+        if isinstance(v, float):
+            return "float"
+        return "string"
+    return [{"name": k, "type": kind(v), "value": v} for k, v in props.items()]
+
+
 def point_obj(oid, name, cls, x, y, props=None):
     obj = {"id": oid, "name": name, "class": cls, "point": True, "x": x, "y": y,
            "width": 0, "height": 0, "rotation": 0, "visible": True}
     if props:
-        obj["properties"] = [{"name": k, "type": "string", "value": v} for k, v in props.items()]
+        obj["properties"] = prop_list(props)
     return obj
 
 
@@ -131,9 +143,7 @@ def rect_obj(oid, name, cls, x, y, w, h, props=None):
     obj = {"id": oid, "name": name, "class": cls, "x": x, "y": y,
            "width": w, "height": h, "rotation": 0, "visible": True}
     if props:
-        obj["properties"] = [
-            {"name": k, "type": "int" if isinstance(v, int) else "string", "value": v}
-            for k, v in props.items()]
+        obj["properties"] = prop_list(props)
     return obj
 
 
@@ -196,6 +206,49 @@ def level_02():
               exit_rect=(33 * TILE, 11 * TILE, 2 * TILE, 3 * TILE),
               extra_objects=extra)
     
+def level_03():
+    g = Grid(64, 22)
+    for r in (20, 21):                  # floor with two pits (cols 11-17 and cols 41-49)
+        g.fill(r, 0, 10)
+        g.fill(r, 18, 40)
+        g.fill(r, 50, 63)
+    for r in range(1, 16):              # barrier above the breakable wall at col 30
+        g.fill(r, 30, 30)
+    for r in range(12, 20):             # the tall block on the right (cols 58-62)
+        g.fill(r, 58, 62)
+    for r in range(15, 18):             # carve the hidden tunnel inside it (cols 58-61, rows 15-17)
+        for c in range(58, 62):
+            g.cells[r][c] = 0
+    extra = [
+        point_obj(3, "archer_a", "Enemy", 10 * TILE + 16, 20 * TILE, {"enemy": "thorn_archer"}),
+        rect_obj(4, "bridge", "MovingPlatform", 11 * TILE, 20 * TILE, 3 * TILE, 16,
+                 {"dx": 128.0, "dy": 0.0, "speed": 55.0, "wait": 0.6}),
+        point_obj(5, "iron_a", "Enemy", 24 * TILE + 16, 20 * TILE, {"enemy": "iron_beetle"}),
+        rect_obj(6, "wall", "Breakable", 30 * TILE, 16 * TILE, TILE, 4 * TILE, {"hits": 3}),
+        point_obj(7, "checkpoint_a", "Checkpoint", 36 * TILE + 16, 20 * TILE),
+        rect_obj(8, "crumble_a", "CollapsingPlatform", 42 * TILE, 20 * TILE, 2 * TILE, 16,
+                 {"delay": 0.5, "respawn": 3.0}),
+        rect_obj(9, "crumble_b", "CollapsingPlatform", 45 * TILE, 20 * TILE, 2 * TILE, 16,
+                 {"delay": 0.5, "respawn": 3.0}),
+        rect_obj(10, "crumble_c", "CollapsingPlatform", 48 * TILE, 20 * TILE, 2 * TILE, 16,
+                 {"delay": 0.5, "respawn": 3.0}),
+        point_obj(11, "bat_a", "Enemy", 53 * TILE, 16 * TILE, {"enemy": "paper_bat"}),
+        # Rises from the floor to the top of the block, where the exit is.
+        rect_obj(12, "lift", "MovingPlatform", 54 * TILE, 20 * TILE, 3 * TILE, 16,
+                 {"dx": 0.0, "dy": -256.0, "speed": 50.0, "wait": 1.0}),
+        rect_obj(13, "secret", "SecretArea", 58 * TILE, 15 * TILE, 4 * TILE, 3 * TILE),
+        point_obj(14, "coin_a", "Coin", 14 * TILE + 16, 18 * TILE),
+        point_obj(15, "coin_b", "Coin", 43 * TILE, 20 * TILE - 56),
+        point_obj(16, "coin_s1", "Coin", 59 * TILE + 16, 18 * TILE - 20),
+        point_obj(17, "coin_s2", "Coin", 60 * TILE + 16, 18 * TILE - 20),
+        point_obj(18, "coin_s3", "Coin", 61 * TILE + 16, 18 * TILE - 20),
+    ]
+    write_map(f"{LEVEL_DIR}/level_03.tmj", g,
+              spawn_feet=(2 * TILE + 16, 20 * TILE),
+              exit_rect=(60 * TILE, 9 * TILE, 2 * TILE, 3 * TILE),
+              extra_objects=extra)
+
+
 def level_12():
     g = Grid(30, 16)
     for r in range(12, 16):          # floor
@@ -220,5 +273,6 @@ if __name__ == "__main__":
     write_tileset()
     level_01()
     level_02()
+    level_03()
     level_12()
     print("Wrote tileset and 3 levels under assets/")
