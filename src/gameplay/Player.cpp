@@ -104,6 +104,7 @@ bool Player::takeDamage(int amount, float knockDir, bool ignoreInvuln) {
     invuln_ = cfg_.invulnTime;
     hurtTimer_ = cfg_.hurtStunTime;
   }
+  sfx_.push_back(dead_ ? Sfx::Death : Sfx::Hurt);
   return true;
 }
 
@@ -129,7 +130,14 @@ void Player::update(const InputManager& in, float dt) {
   const bool stunned = dead_ || hurtTimer_ > 0.f;  // no control this tick
   hurtTimer_ = std::max(0.f, hurtTimer_ - dt);
 
+  const bool wasGrounded = grounded_;
   grounded_ = (vy - groundVy_) > -kRisingEpsilon && touchingGround();
+  if (!grounded_) {
+    airFallSpeed_ = std::max(airFallSpeed_, vy);
+  } else {
+    if (!wasGrounded && airFallSpeed_ > 160.f && !dead_) sfx_.push_back(Sfx::Land);
+    airFallSpeed_ = 0.f;
+  }
 
   if (!stunned && in.pressed(Action::Jump)) {
     jumpBuffer_ = cfg_.jumpBufferTime;
@@ -150,6 +158,7 @@ void Player::update(const InputManager& in, float dt) {
     // Ground jump (or within coyote time after leaving a ledge). Consumes both
     // timers so one press can never produce two jumps.
     vy = -cfg_.jumpSpeed;
+    sfx_.push_back(Sfx::Jump);
     jumpBuffer_ = 0.f;
     coyote_ = 0.f;
     jumping_ = true;
@@ -158,6 +167,7 @@ void Player::update(const InputManager& in, float dt) {
     // Air jump: needs a FRESH press (never a buffered one), so a landing
     // buffer can't be burned as a double jump.
     vy = -cfg_.doubleJumpSpeed;
+    sfx_.push_back(Sfx::DoubleJump);
     ++airJumpsUsed_;
     jumpBuffer_ = 0.f;
     jumping_ = true;
@@ -276,6 +286,7 @@ void Player::updateSword(const InputManager& in, float dt, float& vx) {
 
 void Player::startAttack(int step, const InputManager& in, float& vx) {
   const SwordStep& s = sword().steps[static_cast<std::size_t>(step)];
+  sfx_.push_back(Sfx::SwordSwing);  // plays on every combo step
   attackStep_ = step;
   attackTime_ = 0.f;
   attackQueued_ = false;
@@ -373,6 +384,7 @@ void Player::teleportToFeet(SDL_FPoint feet) {
   const SDL_FPoint center{feet.x, feet.y - halfHeight()};
   b2Body_SetTransform(body_, toMeters(center), b2MakeRot(0.f));
   b2Body_SetLinearVelocity(body_, {0.f, 0.f});
+  airFallSpeed_ = 0.f;
   pos_ = prev_ = center;
   vel_ = {0.f, 0.f};
   jumping_ = false;
@@ -421,6 +433,7 @@ void Player::updateBoomerang(const InputManager& in, float dt, bool stunned) {
   pendingThrow_ = BoomerangThrow{{static_cast<float>(facing) / len, dy / len}, facing};
 
   boomerangBusy_ = true;
+  sfx_.push_back(Sfx::Throw);
   throwTimer_ = data_.boomerang.throwAnimTime;
   if (throwTimer_ > 0.f) animator_.playFromStart(anim_.throwing);
 }

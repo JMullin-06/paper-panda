@@ -1,4 +1,5 @@
 #pragma once
+#include "audio/AudioManager.hpp"
 #include "core/Camera.hpp"
 #include "core/SdlDeleters.hpp"
 #include "gameplay/Boss.hpp"
@@ -68,6 +69,8 @@ class Game {
     void continueGame();
     bool saveGame(); // false (and a toast) on failure
     void applySettings();
+    void applyAudioSettings();
+    void updateAudio();
     void captureWindowSettings();
     void adjustSetting(int row, int dir, bool confirm);
     void leaveSettings();
@@ -98,6 +101,8 @@ class Game {
     SaveFile save_;
     Settings settings_;
     bool saveDirty_ = false; // something changed since the last write
+    AudioManager audio_;
+    bool musicDucked_ = false;
     std::unique_ptr<LevelSession> session_; // null while in the menus
 
     InputManager input_;

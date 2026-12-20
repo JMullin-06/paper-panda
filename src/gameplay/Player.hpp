@@ -1,4 +1,5 @@
 #pragma once
+#include "audio/Sfx.hpp"
 #include "combat/Hit.hpp"
 #include "gameplay/Abilities.hpp"
 #include "gameplay/PlayerConfig.hpp"
@@ -10,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace pp {
@@ -68,6 +70,9 @@ public:
   // Moving platforms: vertical speed of whatever the player stands on, and a nudge to ride it.
   void setGroundVelocityY(float vy) { groundVy_ = vy; }
   void carry(SDL_FPoint delta);
+
+  // Sound cues raised since the last call (consumed by LevelSession).
+  std::vector<Sfx> takeSfx() { return std::exchange(sfx_, {}); }
   Abilities& abilities() { return abilities_; }
   const Abilities& abilities() const { return abilities_; }
 
@@ -137,6 +142,8 @@ private:
   bool facingLeft_ = false;
   bool grounded_ = false;
   float groundVy_ = 0.f;
+  std::vector<Sfx> sfx_;
+  float airFallSpeed_ = 0.f;  // fastest downward speed this airtime; decides if a landing is audible
   bool jumping_ = false;  // true while a jump is rising (enables the early-release cut)
   float coyote_ = 0.f;
   float jumpBuffer_ = 0.f;

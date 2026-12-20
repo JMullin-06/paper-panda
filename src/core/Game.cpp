@@ -21,6 +21,7 @@ constexpr const char* kAnimationsPath = "assets/data/panda_animations.json";
 constexpr const char* kWeaponsPath = "assets/data/weapons.json";
 constexpr const char* kEnemiesPath = "assets/data/enemies.json";
 constexpr const char* kBossesPath = "assets/data/bosses.json";
+constexpr const char* kSoundsPath = "assets/data/sounds.json";
 
 constexpr float kIntroRiseTime = 0.6f;    // icon floats up over the panda
 constexpr float kIntroPanelDelay = 0.6f;  // the tutorial panel appears after the icon rises
@@ -84,6 +85,7 @@ Game::Game() {
     throw std::runtime_error(std::string("SDL_CreateWindow failed: ") + SDL_GetError());
   }
   renderer_ = std::make_unique<Renderer>(window_.get(), kLogicalW, kLogicalH);
+  audio_.init(kSoundsPath);  // optional: failure just means no sound
 
   playerData_.animations = AnimationSet::load(kAnimationsPath);
   playerData_.sword = SwordConfig::load(kWeaponsPath);
@@ -131,6 +133,7 @@ Game::Game() {
 }
 
 Game::~Game() {
+  audio_.shutdown();  // the audio stream must close before SDL_Quit
   session_.reset();             // level textures + physics bodies first
   pandaSheet_ = SpriteSheet{};  // then our textures, while the renderer is alive
   renderer_.reset();
@@ -146,6 +149,29 @@ void Game::applySettings() {
   }
   renderer_->setVSync(settings_.vsync);
   renderer_->setIntegerScaling(settings_.integerScaling);
+  applyAudioSettings();
+}
+
+void Game::applyAudioSettings() {
+  audio_.setVolumes(settings_.masterVolume, settings_.musicVolume, settings_.sfxVolume);
+}
+
+void Game::updateAudio() {
+  // Music follows the context: menu, then the world's track, then the boss track.
+  std::string track = "menu";
+  if (session_) {
+    track = worlds_.worlds()[worldIndex_].id;
+    if (session_->bossStatus()) track = "boss";  // empty once the boss is defeated
+  }
+  audio_.playMusic(track, track == "boss" ? 0.4f : 1.2f);
+
+  // Quieter music whenever something overlays the game.
+  const bool ducked = state_ == State::Paused || state_ == State::Dead ||
+                      state_ == State::AbilityIntro || (session_ && isMenu(state_));
+  if (ducked != musicDucked_) {
+    musicDucked_ = ducked;
+    audio_.setDucked(ducked);
+  }
 }
 
 void Game::captureWindowSettings() {
@@ -280,6 +306,8 @@ void Game::adjustSetting(int row, int dir, bool confirm) {
 
   if (changed) {
     saveDirty_ = true;
+    if (row <= kRowSfx) applyAudioSettings();  // sliders take effect immediately
+    audio_.play(Sfx::MenuMove);                // doubles as a volume preview
     enterMenu(State::Settings, row);  // rebuild the rows so the values refresh
   }
 }
@@ -297,6 +325,7 @@ void Game::leaveControls() {
 }
 
 void Game::finishCapture(const Binding* binding) {
+  audio_.play(Sfx::MenuSelect);
   capturing_ = false;
   if (binding) rebind(captureAction_, *binding);
   enterMenu(State::Controls, static_cast<int>(captureAction_));
@@ -438,13 +467,17 @@ void Game::updateMenu() {
 
   // Arrow keys, Enter and Esc always work, so rebinding can never lock you out of the menus.
   auto edge = [&](Action a, SDL_Scancode alt) { return input_.pressed(a) || input_.keyPressed(alt); };
+  const int before = menu_.selected();
   if (edge(Action::MoveUp, SDL_SCANCODE_UP)) menu_.move(-1);
   if (edge(Action::MoveDown, SDL_SCANCODE_DOWN)) menu_.move(1);
+  if (menu_.selected() != before) audio_.play(Sfx::MenuMove);
   const int dir = (edge(Action::MoveRight, SDL_SCANCODE_RIGHT) ? 1 : 0) -
                   (edge(Action::MoveLeft, SDL_SCANCODE_LEFT) ? 1 : 0);
   const bool confirm = input_.pressed(Action::Interact) || input_.pressed(Action::Jump) ||
                        input_.keyPressed(SDL_SCANCODE_RETURN) || input_.keyPressed(SDL_SCANCODE_KP_ENTER);
   const bool back = input_.pressed(Action::Pause) || input_.keyPressed(SDL_SCANCODE_ESCAPE);
+  if (back) audio_.play(Sfx::MenuBack);
+  else if (confirm && state_ != State::Settings) audio_.play(Sfx::MenuSelect);
 
   switch (state_) {
     case State::MainMenu:
@@ -680,6 +713,7 @@ void Game::handleEvents() {
 void Game::update(float dt) {
   toastTime_ = std::max(0.f, toastTime_ - dt);
   messageTime_ = std::max(0.f, messageTime_ - dt);
+  updateAudio();
 
   if (isMenu(state_) || state_ == State::Paused) {
     updateMenu();
@@ -730,6 +764,7 @@ void Game::update(float dt) {
 
   const WorldDef& world = worlds_.worlds()[worldIndex_];
   const LevelSession::Event event = session_->update(input_, dt);
+  for (const Sfx s : session_->takeSfx()) audio_.play(s);
 
   // Everything the player finds is permanent the moment it happens.
   for (const auto& coin : session_->takeNewCoins()) {
@@ -753,6 +788,7 @@ void Game::update(float dt) {
       break;
     }
     case LevelSession::Event::ReachedExit:
+      audio_.play(Sfx::LevelComplete);
       progress_.markLevelComplete(world.id, levelNumber_);
       state_ = State::LevelComplete;
       saveGame();
@@ -775,6 +811,7 @@ void Game::update(float dt) {
       saveGame();
       break;
     case LevelSession::Event::BossDefeated:
+      audio_.play(Sfx::BossDefeated);
       toastMessage_ = "BOSS DEFEATED!";
       toastTime_ = 3.5f;
       progress_.markBossDefeated(world.id, levelNumber_);

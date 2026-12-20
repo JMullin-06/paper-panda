@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <numbers>
 #include <string_view>
+#include <type_traits>
 
 namespace pp {
 
@@ -94,13 +95,20 @@ void drawSwitch(Renderer& r, const Camera& cam, const SDL_FRect& rc, bool on, fl
 // it overlaps (once per attack id, enforced by each target) and spawns feedback.
 template <class T>
 void hitTargets(std::vector<T>& targets, const SDL_FRect& area, const Hit& hit,
-                ParticleSystem& particles, float& shake) {
+                ParticleSystem& particles, float& shake, std::vector<Sfx>& sfx) {
   for (T& t : targets) {
     if (t.dead()) continue;
     const SDL_FRect box = t.hurtbox();
     SDL_FRect overlap;
     if (!SDL_GetRectIntersectionFloat(&area, &box, &overlap)) continue;
     if (!t.takeHit(hit)) continue;
+    if constexpr (std::is_same_v<T, Breakable>) {
+      sfx.push_back(t.dead() ? Sfx::WallBreak : Sfx::Hit);
+    } else if constexpr (std::is_same_v<T, Boss>) {
+      sfx.push_back(Sfx::Hit);  // its death has its own cues
+    } else {
+      sfx.push_back(t.dead() ? Sfx::EnemyDie : Sfx::Hit);
+    }
 
     const float dir = hit.knockback.x >= 0.f ? 1.f : -1.f;
     particles.burst({overlap.x + overlap.w * 0.5f, overlap.y + overlap.h * 0.5f}, 8,
@@ -363,6 +371,7 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
   if (const auto t = player_.takeThrow()) boomerang_.throwFrom(playerCenter, t->dir, t->facing);
   if (boomerang_.update(dt, level_, playerCenter)) {
     player_.onBoomerangCaught();
+    sfx_.push_back(Sfx::Catch);
     particles_.burst(playerCenter, 6, {255, 190, 90, 255}, 120.f, 0.25f);
   }
   if (const auto p = boomerang_.consumeBounce()) {
@@ -371,7 +380,10 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
 
   for (Enemy& e : enemies_) {
     e.update(dt, level_, playerBox);
-    if (const auto shot = e.takeShot()) projectiles_.emplace_back(*shot);
+    if (const auto shot = e.takeShot()) {
+      projectiles_.emplace_back(*shot);
+      sfx_.push_back(Sfx::EnemyShoot);
+    }
   }
   for (Projectile& p : projectiles_) p.update(dt, level_);
   std::erase_if(projectiles_, [](const Projectile& p) { return p.dead(); });
@@ -393,6 +405,7 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
     if (const auto at = e.takeBlock()) {  // a shield stopped a hit
       particles_.burst(*at, 6, {230, 235, 245, 255}, 160.f, 0.2f);
       shake_ = std::max(shake_, 1.f);
+      sfx_.push_back(Sfx::Clink);
     }
   }
   resolvePlayerDamage();
@@ -405,6 +418,7 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
   if (!SDL_HasRectIntersectionFloat(&playerBox, &cb)) continue;
   c.collect();
   ++coinsFound_;
+  sfx_.push_back(Sfx::Coin);
   newCoins_.push_back(CoinPickup{c.objectId(), c.value()});
   particles_.burst({cb.x + cb.w * 0.5f, cb.y + cb.h * 0.5f}, 8, {255, 220, 90, 255}, 120.f, 0.35f,
                     {0.f, -40.f});
@@ -426,6 +440,7 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
     p.collect();
     if (player_.abilities().unlock(p.abilityId())) {
       lastUnlocked_ = findAbilityInfo(p.abilityId());
+      sfx_.push_back(Sfx::AbilityUnlock);
       particles_.burst({pb.x + pb.w * 0.5f, pb.y + pb.h * 0.5f}, 40, {255, 220, 100, 255}, 220.f,
                        0.8f, {0.f, -80.f});
       shake_ = std::max(shake_, 2.f);
@@ -440,6 +455,7 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
     for (Checkpoint& other : checkpoints_) other.setActive(false);  // only one at a time
     c.setActive(true);
     newCheckpoint_ = c.id();
+    sfx_.push_back(Sfx::Checkpoint);
     respawnFeet_ = c.feet();
     particles_.burst({c.feet().x, c.feet().y - 40.f}, 24, {255, 220, 110, 255}, 180.f, 0.7f,
                      {0.f, -60.f});
@@ -456,6 +472,7 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
       s.found = true;
       secretFoundNow = true;
       newSecrets_.push_back(s.id);
+      sfx_.push_back(Sfx::SecretFound);
       particles_.burst(pc, 20, {255, 230, 140, 255}, 180.f, 0.7f, {0.f, -50.f});
     }
   }
@@ -500,21 +517,26 @@ bool LevelSession::updateBoss(float dt, const SDL_FRect& playerBox) {
 void LevelSession::applyCue(const Boss::Cue& cue) {
   switch (cue.type) {
     case Boss::Cue::Type::Roar:
+      sfx_.push_back(Sfx::BossRoar);
       shake_ = std::max(shake_, 5.f);
       particles_.burst(cue.pos, 24, {255, 210, 120, 255}, 240.f, 0.7f);
       break;
     case Boss::Cue::Type::Land:
+      sfx_.push_back(Sfx::BossLand);
       shake_ = std::max(shake_, 7.f);
       particles_.burst(cue.pos, 20, {210, 190, 150, 255}, 200.f, 0.5f, {0.f, -60.f});
       break;
     case Boss::Cue::Type::WallHit:
+      sfx_.push_back(Sfx::BossWallHit);
       shake_ = std::max(shake_, 6.f);
       particles_.burst(cue.pos, 16, {240, 235, 225, 255}, 220.f, 0.5f);
       break;
     case Boss::Cue::Type::SpikeLand:
+      sfx_.push_back(Sfx::BossSpike);
       particles_.burst(cue.pos, 5, {170, 210, 120, 255}, 100.f, 0.3f);
       break;
     case Boss::Cue::Type::Death:
+      sfx_.push_back(Sfx::BossDeath);
       shake_ = std::max(shake_, 4.f);
       particles_.burst(cue.pos, 16, {255, 230, 150, 255}, 200.f, 0.6f);
       break;
@@ -537,14 +559,15 @@ std::optional<LevelSession::BossStatus> LevelSession::bossStatus() const {
 void LevelSession::resolveSwordHits() {
   const auto strike = player_.activeStrike();
   if (!strike) return;
-  hitTargets(dummies_, strike->rect, strike->hit, particles_, shake_);
-  hitTargets(enemies_, strike->rect, strike->hit, particles_, shake_);
-  hitTargets(bosses_, strike->rect, strike->hit, particles_, shake_);
-  hitTargets(breakables_, strike->rect, strike->hit, particles_, shake_);
+  hitTargets(dummies_, strike->rect, strike->hit, particles_, shake_, sfx_);
+  hitTargets(enemies_, strike->rect, strike->hit, particles_, shake_, sfx_);
+  hitTargets(bosses_, strike->rect, strike->hit, particles_, shake_, sfx_);
+  hitTargets(breakables_, strike->rect, strike->hit, particles_, shake_, sfx_);
   for (Projectile& p : projectiles_) {  // slash enemy shots out of the air
     const SDL_FRect pr = p.rect();
     if (!SDL_HasRectIntersectionFloat(&strike->rect, &pr)) continue;
     p.kill();
+    sfx_.push_back(Sfx::ProjectileBreak);
     particles_.burst(p.pos(), 6, {250, 220, 120, 255}, 140.f, 0.25f);
   }
 }
@@ -553,14 +576,15 @@ void LevelSession::resolveBoomerangHits() {
   if (!boomerang_.active()) return;
   const SDL_FRect box = boomerang_.hitbox();
   const Hit hit = boomerang_.currentHit();
-  hitTargets(dummies_, box, hit, particles_, shake_);
-  hitTargets(enemies_, box, hit, particles_, shake_);
-  hitTargets(bosses_, box, hit, particles_, shake_);
-  hitTargets(breakables_, box, hit, particles_, shake_);
+  hitTargets(dummies_, box, hit, particles_, shake_, sfx_);
+  hitTargets(enemies_, box, hit, particles_, shake_, sfx_);
+  hitTargets(bosses_, box, hit, particles_, shake_, sfx_);
+  hitTargets(breakables_, box, hit, particles_, shake_, sfx_);
   for (Projectile& p : projectiles_) {
     const SDL_FRect pr = p.rect();
     if (!SDL_HasRectIntersectionFloat(&box, &pr)) continue;
     p.kill();
+    sfx_.push_back(Sfx::ProjectileBreak);
     particles_.burst(p.pos(), 6, {250, 220, 120, 255}, 140.f, 0.25f);
   }
 
@@ -582,6 +606,7 @@ void LevelSession::processBreakables() {
 }
 
 void LevelSession::activateSwitch(Switch& s) {
+  sfx_.push_back(Sfx::SwitchOn);
   s.on = true;
   s.flash = 0.2f;
   particles_.burst({s.rect.x + s.rect.w * 0.5f, s.rect.y + 8.f}, 14, {110, 230, 120, 255}, 150.f,
@@ -589,6 +614,7 @@ void LevelSession::activateSwitch(Switch& s) {
   for (Gate& g : gates_) {
     if (g.id != s.target || g.open) continue;
     g.open = true;
+    sfx_.push_back(Sfx::GateOpen);
     level_.setBlockerOpen(g.blocker, true);
     particles_.burst({g.rect.x + g.rect.w * 0.5f, g.rect.y + g.rect.h * 0.5f}, 24,
                      {170, 130, 90, 255}, 160.f, 0.6f);

@@ -1,0 +1,39 @@
+{
+  "sounds": {
+    "jump":            { "file": "assets/audio/sfx/jump.wav",            "volume": 0.55, "pitchVariance": 0.04 },
+    "doubleJump":      { "file": "assets/audio/sfx/doubleJump.wav",      "volume": 0.55, "pitchVariance": 0.04 },
+    "land":            { "file": "assets/audio/sfx/land.wav",            "volume": 0.5,  "pitchVariance": 0.05, "cooldown": 0.08 },
+    "swordSwing":      { "file": "assets/audio/sfx/swordSwing.wav",      "volume": 0.5,  "pitchVariance": 0.08 },
+    "hit":             { "file": "assets/audio/sfx/hit.wav",             "volume": 0.7,  "pitchVariance": 0.06, "cooldown": 0.04 },
+    "clink":           { "file": "assets/audio/sfx/clink.wav",           "volume": 0.6,  "pitchVariance": 0.05 },
+    "enemyDie":        { "file": "assets/audio/sfx/enemyDie.wav",        "volume": 0.7,  "pitchVariance": 0.05 },
+    "enemyShoot":      { "file": "assets/audio/sfx/enemyShoot.wav",      "volume": 0.5,  "pitchVariance": 0.05 },
+    "projectileBreak": { "file": "assets/audio/sfx/projectileBreak.wav", "volume": 0.5,  "pitchVariance": 0.05 },
+    "throw":           { "file": "assets/audio/sfx/throw.wav",           "volume": 0.5,  "pitchVariance": 0.04 },
+    "catch":           { "file": "assets/audio/sfx/catch.wav",           "volume": 0.5,  "pitchVariance": 0.03 },
+    "hurt":            { "file": "assets/audio/sfx/hurt.wav",            "volume": 0.8,  "pitchVariance": 0.03 },
+    "death":           { "file": "assets/audio/sfx/death.wav",           "volume": 0.8 },
+    "coin":            { "file": "assets/audio/sfx/coin.wav",            "volume": 0.5,  "pitchVariance": 0.03, "cooldown": 0.04 },
+    "abilityUnlock":   { "file": "assets/audio/sfx/abilityUnlock.wav",   "volume": 0.7 },
+    "checkpoint":      { "file": "assets/audio/sfx/checkpoint.wav",      "volume": 0.6 },
+    "switchOn":        { "file": "assets/audio/sfx/switchOn.wav",        "volume": 0.6 },
+    "gateOpen":        { "file": "assets/audio/sfx/gateOpen.wav",        "volume": 0.7 },
+    "wallBreak":       { "file": "assets/audio/sfx/wallBreak.wav",       "volume": 0.8,  "pitchVariance": 0.04 },
+    "secretFound":     { "file": "assets/audio/sfx/secretFound.wav",     "volume": 0.6 },
+    "bossRoar":        { "file": "assets/audio/sfx/bossRoar.wav",        "volume": 0.9 },
+    "bossLand":        { "file": "assets/audio/sfx/bossLand.wav",        "volume": 0.9 },
+    "bossWallHit":     { "file": "assets/audio/sfx/bossWallHit.wav",     "volume": 0.8 },
+    "bossSpike":       { "file": "assets/audio/sfx/bossSpike.wav",       "volume": 0.4,  "pitchVariance": 0.1, "cooldown": 0.05 },
+    "bossDeath":       { "file": "assets/audio/sfx/bossDeath.wav",       "volume": 0.9,  "cooldown": 0.6 },
+    "bossDefeated":    { "file": "assets/audio/sfx/bossDefeated.wav",    "volume": 0.8 },
+    "levelComplete":   { "file": "assets/audio/sfx/levelComplete.wav",   "volume": 0.7 },
+    "menuMove":        { "file": "assets/audio/sfx/menuMove.wav",        "volume": 0.4 },
+    "menuSelect":      { "file": "assets/audio/sfx/menuSelect.wav",      "volume": 0.5 },
+    "menuBack":        { "file": "assets/audio/sfx/menuBack.wav",        "volume": 0.4 }
+  },
+  "music": {
+    "menu":          "assets/audio/music/menu.wav",
+    "bamboo_forest": "assets/audio/music/bamboo_forest.wav",
+    "boss":          "assets/audio/music/boss.wav"
+  }
+}

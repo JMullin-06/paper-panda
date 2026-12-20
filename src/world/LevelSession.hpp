@@ -1,4 +1,5 @@
 #pragma once
+#include "audio/Sfx.hpp"
 #include "gameplay/AbilityInfo.hpp"
 #include "gameplay/AbilityPickup.hpp"
 #include "gameplay/Abilities.hpp"
@@ -82,6 +83,12 @@ public:
   int coinsFound() const { return coinsFound_; }  // includes coins from earlier visits
   int coinsTotal() const { return coinsTotal_; }
   // Discoveries since the last call (Game records them in ProgressState).
+  // Sound cues raised since the last call: the session's own plus the player's.
+  std::vector<Sfx> takeSfx() {
+    std::vector<Sfx> out = std::exchange(sfx_, {});
+    for (const Sfx s : player_.takeSfx()) out.push_back(s);
+    return out;
+  }
   std::vector<int> takeNewSecrets() { return std::exchange(newSecrets_, {}); }
   std::vector<int> takeNewBrokenWalls() { return std::exchange(newWalls_, {}); }
   std::optional<int> takeNewCheckpoint() { return std::exchange(newCheckpoint_, std::nullopt); }
@@ -101,6 +108,7 @@ private:
 
   std::vector<Coin> coins_;
   std::vector<CoinPickup> newCoins_;
+  std::vector<Sfx> sfx_;
   std::vector<int> newSecrets_;
   std::vector<int> newWalls_;
   std::optional<int> newCheckpoint_;
