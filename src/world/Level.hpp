@@ -29,6 +29,10 @@ public:
   SDL_FPoint spawnFeet() const { return spawnFeet_; }
   const std::optional<SDL_FRect>& exitRect() const { return exit_; }
 
+    // A locked exit is drawn dim and cannot be used (boss levels lock it until the boss falls).
+  void setExitActive(bool active) { exitActive_ = active; }
+  bool exitActive() const { return exitActive_; }
+
     // All map objects whose Tiled class equals `type` (valid for this Level's lifetime).
     std::vector<const TiledObject*> objectsOfType(std::string_view type) const;
 
@@ -58,7 +62,7 @@ private:
   void readObjects(const std::filesystem::path& mapFile);
   void buildSolidGrid();
   void buildColliders(PhysicsWorld& world) const;
-
+  bool exitActive_ = true;
   TiledMap map_;
   std::vector<Tileset> tilesets_;
   std::vector<char> solid_;  // width*height, merged from all `solid` layers

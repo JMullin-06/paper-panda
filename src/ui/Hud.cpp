@@ -1,8 +1,33 @@
 #include "ui/Hud.hpp"
 #include <string_view>
 #include <string>
+#include <algorithm>
 
 namespace pp {
+
+  void drawBossBar(Renderer& r, int logicalW, const std::string& name, float fraction, float reveal,
+                 int phase, int phaseCount) {
+  const Camera screen{static_cast<float>(logicalW), 360.f};
+  constexpr float kBarW = 320.f, kBarH = 10.f, kY = 26.f;
+  const float w = static_cast<float>(logicalW);
+  const float x = (w - kBarW) * 0.5f;
+
+  r.drawDebugText((w - static_cast<float>(name.size() * 8)) * 0.5f, 12.f, name);
+  r.fillRect({x - 2.f, kY - 2.f, kBarW + 4.f, kBarH + 4.f}, {30, 20, 15, 255}, screen);
+  r.fillRect({x, kY, kBarW, kBarH}, {70, 40, 40, 255}, screen);
+  const float fill = std::clamp(std::min(fraction, reveal), 0.f, 1.f);
+  r.fillRect({x, kY, kBarW * fill, kBarH}, {200, 60, 50, 255}, screen);
+
+  // Phase pips under the bar: one per phase, filled up to the current one.
+  constexpr float kPip = 6.f, kGap = 4.f;
+  const float pipsW = static_cast<float>(phaseCount) * (kPip + kGap) - kGap;
+  float px = (w - pipsW) * 0.5f;
+  for (int i = 0; i < phaseCount; ++i) {
+    const SDL_Color c = i <= phase ? SDL_Color{230, 190, 70, 255} : SDL_Color{90, 80, 75, 255};
+    r.fillRect({px, kY + kBarH + 5.f, kPip, kPip}, c, screen);
+    px += kPip + kGap;
+  }
+}
 
 void drawHud(Renderer& r, const Player& player, int coins, int logicalW, int logicalH) {
   // A camera at (0,0) makes world-space draw calls behave as screen space.

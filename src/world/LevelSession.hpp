@@ -20,6 +20,10 @@
 #include "gameplay/Coin.hpp"
 #include <set>
 #include <utility>
+#include "gameplay/Boss.hpp"
+#include "gameplay/BossDef.hpp"
+#include <optional>
+
 
 namespace pp {
 
@@ -28,19 +32,30 @@ namespace pp {
 // Replaced wholesale when changing levels.
 class LevelSession {
 public:
-  enum class Event { None, Respawned, ReachedExit, AbilityUnlocked, PlayerDied, CheckpointReached };
-
+  enum class Event { None, Respawned, ReachedExit, AbilityUnlocked, PlayerDied, CheckpointReached,
+                     BossDefeated };
   // `data` and `enemyDefs` must outlive the session.
-    LevelSession(Renderer& renderer, const std::filesystem::path& mapFile, const PlayerData& data,
-               const EnemyDatabase& enemyDefs, const Abilities& abilities,
-               const std::set<int>& collectedCoins);
-
+  LevelSession(Renderer& renderer, const std::filesystem::path& mapFile, const PlayerData& data,
+               const EnemyDatabase& enemyDefs, const BossDatabase& bossDefs,
+               const Abilities& abilities, const std::set<int>& collectedCoins);
   // One fixed step: player -> physics -> objects -> combat -> rule checks.
   Event update(const InputManager& input, float dt);
   // Cosmetic-only step, used while gameplay is frozen (intro panel, death, level complete).
   void updateEffects(float dt) { particles_.update(dt); }
   // After a death: revive the player at the respawn point and reset every enemy.
   void respawnPlayer();
+
+    struct BossStatus {
+    std::string name;
+    float fraction;
+    float reveal;
+    int phase;
+    int phaseCount;
+  };
+  // Present while a boss fight is under way (hidden once the boss is defeated).
+  std::optional<BossStatus> bossStatus() const;
+  // The area the camera must stay inside: the arena during a boss fight, else the whole level.
+  SDL_FRect cameraBounds() const;
 
   void render(Renderer& r, const Camera& cam, const SpriteSheet& playerSheet, float alpha,
               bool debugBoxes) const;
@@ -75,6 +90,16 @@ private:
   int coinsFound_ = 0;
   int coinsTotal_ = 0;
 
+    bool updateBoss(float dt, const SDL_FRect& playerBox);  // true on the tick the boss dies
+  void applyCue(const Boss::Cue& cue);
+
+  std::vector<Boss> bosses_;  // zero or one
+  SDL_FRect arena_{};
+  std::vector<int> sealBlockers_;
+  std::vector<SDL_FRect> sealRects_;
+  bool fightStarted_ = false;
+  bool bossHandled_ = false;  // victory processed (seal opened, exit unlocked)
+  
   struct Hazard {
     SDL_FRect rect;
     int damage;

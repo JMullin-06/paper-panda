@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string>
 
+
 namespace pp {
 
 namespace {
@@ -15,6 +16,7 @@ constexpr const char* kWorldsPath = "assets/data/worlds.json";
 constexpr const char* kAnimationsPath = "assets/data/panda_animations.json";
 constexpr const char* kWeaponsPath = "assets/data/weapons.json";
 constexpr const char* kEnemiesPath = "assets/data/enemies.json";
+constexpr const char* kBossesPath = "assets/data/bosses.json";
 
 constexpr float kIntroRiseTime = 0.6f;    // icon floats up over the panda
 constexpr float kIntroPanelDelay = 0.6f;  // the tutorial panel appears after the icon rises
@@ -43,6 +45,7 @@ Game::Game() {
   playerData_.sword = SwordConfig::load(kWeaponsPath);
   playerData_.boomerang = BoomerangConfig::load(kWeaponsPath);
   enemies_ = EnemyDatabase::load(kEnemiesPath);
+  bosses_ = BossDatabase::load(kBossesPath);
 
   // Use real art if present, otherwise a procedural placeholder. Either way the
   // sheet must contain every frame the animation data refers to.
@@ -171,7 +174,7 @@ void Game::loadLevel(std::size_t worldIndex, int levelNumber) {
 
   // Build the new session first so a bad map leaves the current state intact.
   auto next = std::make_unique<LevelSession>(*renderer_, world.levelPath(levelNumber), playerData_,
-                                             enemies_, progress_.abilities(),
+                                             enemies_, bosses_, progress_.abilities(),
                                              progress_.collectedCoins(world.id, levelNumber));
   session_ = std::move(next);
   worldIndex_ = worldIndex;
@@ -304,6 +307,7 @@ void Game::update(float dt) {
       session_->updateEffects(dt);
       if (deadTime_ >= kRespawnDelay && input_.pressed(Action::Interact)) {
         session_->respawnPlayer();
+        camera_.setBoundsRect(session_->cameraBounds());
         const SDL_FPoint c = session_->player().renderCenter(0.f);
         camera_.snapTo(c.x, c.y);
         state_ = State::Playing;
@@ -345,7 +349,12 @@ void Game::update(float dt) {
       deadTime_ = 0.f;
       break;
     case LevelSession::Event::CheckpointReached:
+      toastMessage_ = "CHECKPOINT REACHED";
       toastTime_ = 2.0f;
+      break;
+    case LevelSession::Event::BossDefeated:
+      toastMessage_ = "BOSS DEFEATED!";
+      toastTime_ = 3.5f;
       break;
     case LevelSession::Event::None:
       break;
@@ -353,6 +362,7 @@ void Game::update(float dt) {
 
   const float shake = session_->consumeShake();
   if (shake > 0.f) camera_.shake(shake, kShakeDuration);
+  camera_.setBoundsRect(session_->cameraBounds());  // eases into / out of boss arenas
 }
 
 void Game::updateCamera(float alpha, float frameDt) {
@@ -455,9 +465,11 @@ void Game::render(float alpha) {
   const Player& player = session_->player();
   drawHud(r, player, progress_.coins(), kLogicalW, kLogicalH);
   if (toastTime_ > 0.f) {
-    const std::string msg = "CHECKPOINT REACHED";
-    r.drawDebugText((static_cast<float>(kLogicalW) - static_cast<float>(msg.size() * 8)) * 0.5f, 14.f,
-                    msg);
+    r.drawDebugText((static_cast<float>(kLogicalW) - static_cast<float>(toastMessage_.size() * 8)) * 0.5f,
+                    14.f, toastMessage_);
+  }
+  if (const auto bs = session_->bossStatus()) {
+    drawBossBar(r, kLogicalW, bs->name, bs->fraction, bs->reveal, bs->phase, bs->phaseCount);
   }
 
   if (debugOverlay_) {

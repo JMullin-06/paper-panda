@@ -111,11 +111,20 @@ void hitTargets(std::vector<T>& targets, const SDL_FRect& area, const Hit& hit,
     }
   }
 }
+
+SDL_FRect snapToTiles(const SDL_FRect& r, float tw, float th) {
+  const float x0 = std::floor(r.x / tw) * tw;
+  const float y0 = std::floor(r.y / th) * th;
+  const float x1 = std::ceil((r.x + r.w) / tw) * tw;
+  const float y1 = std::ceil((r.y + r.h) / th) * th;
+  return {x0, y0, x1 - x0, y1 - y0};
+}
 }  // namespace
 
 LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapFile,
                            const PlayerData& data, const EnemyDatabase& enemyDefs,
-                           const Abilities& abilities, const std::set<int>& collectedCoins)
+                           const BossDatabase& bossDefs, const Abilities& abilities,
+                           const std::set<int>& collectedCoins)
     : physics_(PhysicsWorld::kDefaultGravity),
       level_(physics_, renderer, mapFile),
       player_(physics_, data, level_.spawnFeet()),
@@ -179,10 +188,20 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
   for (const TiledObject* o : level_.objectsOfType("Switch")) {
     const std::string target = o->properties.getString("target");
     if (target.empty()) {
-      std::fprintf(stderr, "%s: Switch '%s' needs a string property 'target'; ignoring\n",
+      std::fprintf(stderr, "%s: Switch '%s' needs a string property 'target'; ignoring\\n",
                    where.c_str(), o->name.c_str());
       continue;
     }
+    const SDL_FRect rect =
+        o->isPoint ? SDL_FRect{o->bounds.x - 10.f, o->bounds.y - 44.f, 20.f, 44.f} : o->bounds;
+    const bool hasGate = std::any_of(gates_.begin(), gates_.end(),
+                                     [&](const Gate& g) { return g.id == target; });
+    if (!hasGate) {
+      std::fprintf(stderr, "%s: Switch '%s' targets '%s' but no Gate has that id\\n",
+                   where.c_str(), o->name.c_str(), target.c_str());
+    }
+    switches_.push_back(Switch{rect, target});
+  }
 
   for (const TiledObject* o : level_.objectsOfType("Coin")) {
     ++coinsTotal_;
@@ -190,21 +209,40 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
       ++coinsFound_;  // collected in an earlier visit: counted, but not spawned
       continue;
     }
-    const SDL_FPoint center = o->isPoint
-        ? SDL_FPoint{o->bounds.x, o->bounds.y}
-        : SDL_FPoint{o->bounds.x + o->bounds.w * 0.5f, o->bounds.y + o->bounds.h * 0.5f};
+    const SDL_FPoint center =
+        o->isPoint ? SDL_FPoint{o->bounds.x, o->bounds.y}
+                   : SDL_FPoint{o->bounds.x + o->bounds.w * 0.5f,
+                                o->bounds.y + o->bounds.h * 0.5f};
     const int value = std::max(1, static_cast<int>(o->properties.getNumber("value", 1.0)));
     coins_.emplace_back(o->id, value, center);
   }
-    const SDL_FRect rect = o->isPoint ? SDL_FRect{o->bounds.x - 10.f, o->bounds.y - 44.f, 20.f, 44.f}
-                                      : o->bounds;
-    const bool hasGate = std::any_of(gates_.begin(), gates_.end(),
-                                     [&](const Gate& g) { return g.id == target; });
-    if (!hasGate) {
-      std::fprintf(stderr, "%s: Switch '%s' targets '%s' but no Gate has that id\n", where.c_str(),
-                   o->name.c_str(), target.c_str());
+
+  // --- Boss encounter: one Boss + one BossArena (+ optional ArenaSeal) ---
+  const auto bossObjs = level_.objectsOfType("Boss");
+  const auto arenaObjs = level_.objectsOfType("BossArena");
+  if (!bossObjs.empty()) {
+    const std::string bossId = bossObjs.front()->properties.getString("boss");
+    const BossDef* def = bossDefs.find(bossId);
+    if (!def) {
+      std::fprintf(stderr, "%s: Boss has unknown type '%s'; ignoring\\n", where.c_str(),
+                   bossId.c_str());
+    } else if (arenaObjs.empty() || arenaObjs.front()->isPoint) {
+      std::fprintf(stderr, "%s: a Boss needs a rectangle object of class 'BossArena'; ignoring\\n",
+                   where.c_str());
+    } else {
+      arena_ = arenaObjs.front()->bounds;
+      bosses_.emplace_back(*def, arena_, feetOf(*bossObjs.front()));
+      level_.setExitActive(false);  // unlocked when the boss falls
+
+      for (const TiledObject* o : level_.objectsOfType("ArenaSeal")) {
+        if (o->isPoint || o->bounds.w <= 0.f || o->bounds.h <= 0.f) continue;
+        const SDL_FRect rect = snapToTiles(o->bounds, level_.tileW(), level_.tileH());
+        const int id = level_.addBlocker(physics_, rect);
+        level_.setBlockerOpen(id, true);  // open until the fight starts
+        sealBlockers_.push_back(id);
+        sealRects_.push_back(rect);
+      }
     }
-    switches_.push_back(Switch{rect, target});
   }
 }
 
@@ -213,6 +251,11 @@ void LevelSession::respawnPlayer() {
   player_.resetBoomerang();
   boomerang_.reset();
   for (Enemy& e : enemies_) e.reset();
+  if (!bosses_.empty() && !bossHandled_) {  // dying mid-fight resets the whole encounter
+    bosses_.front().reset();
+    fightStarted_ = false;
+    for (const int id : sealBlockers_) level_.setBlockerOpen(id, true);
+  }
   particles_.clear();
 }
 
@@ -235,6 +278,7 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
   }
 
   for (Enemy& e : enemies_) e.update(dt, level_, playerBox);
+  const bool bossDefeatedNow = updateBoss(dt, playerBox);
   for (TrainingDummy& d : dummies_) d.update(dt);
   for (AbilityPickup& p : pickups_) p.update(dt);
   for (Checkpoint& c : checkpoints_) c.update(dt);
@@ -268,6 +312,8 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
     return Event::Respawned;
   }
 
+  if (bossDefeatedNow) return Event::BossDefeated;
+
   for (AbilityPickup& p : pickups_) {
     if (p.collected()) continue;
     const SDL_FRect pb = p.bounds();
@@ -294,10 +340,77 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
     return Event::CheckpointReached;
   }
 
-  if (const auto& exit = level_.exitRect()) {
+  if (const auto& exit = level_.exitRect(); exit && level_.exitActive()) {
     if (SDL_HasRectIntersectionFloat(&playerBox, &*exit)) return Event::ReachedExit;
   }
   return Event::None;
+}
+
+bool LevelSession::updateBoss(float dt, const SDL_FRect& playerBox) {
+  if (bosses_.empty()) return false;
+  Boss& boss = bosses_.front();
+
+  // The fight starts once the player is well inside the arena, so closing the
+  // seal behind them can never trap or push them.
+  if (!fightStarted_ && !player_.dead()) {
+    constexpr float kInset = 64.f;
+    const float cx = playerBox.x + playerBox.w * 0.5f;
+    const float cy = playerBox.y + playerBox.h * 0.5f;
+    if (cx > arena_.x + kInset && cx < arena_.x + arena_.w - kInset &&
+        cy > arena_.y + kInset && cy < arena_.y + arena_.h) {
+      fightStarted_ = true;
+      boss.start();
+      for (const int id : sealBlockers_) level_.setBlockerOpen(id, false);
+    }
+  }
+
+  boss.update(dt, level_, playerBox);
+  for (const Boss::Cue& c : boss.takeCues()) applyCue(c);
+
+  if (boss.defeated() && !bossHandled_) {
+    bossHandled_ = true;
+    for (const int id : sealBlockers_) level_.setBlockerOpen(id, true);
+    level_.setExitActive(true);
+    return true;
+  }
+  return false;
+}
+
+void LevelSession::applyCue(const Boss::Cue& cue) {
+  switch (cue.type) {
+    case Boss::Cue::Type::Roar:
+      shake_ = std::max(shake_, 5.f);
+      particles_.burst(cue.pos, 24, {255, 210, 120, 255}, 240.f, 0.7f);
+      break;
+    case Boss::Cue::Type::Land:
+      shake_ = std::max(shake_, 7.f);
+      particles_.burst(cue.pos, 20, {210, 190, 150, 255}, 200.f, 0.5f, {0.f, -60.f});
+      break;
+    case Boss::Cue::Type::WallHit:
+      shake_ = std::max(shake_, 6.f);
+      particles_.burst(cue.pos, 16, {240, 235, 225, 255}, 220.f, 0.5f);
+      break;
+    case Boss::Cue::Type::SpikeLand:
+      particles_.burst(cue.pos, 5, {170, 210, 120, 255}, 100.f, 0.3f);
+      break;
+    case Boss::Cue::Type::Death:
+      shake_ = std::max(shake_, 4.f);
+      particles_.burst(cue.pos, 16, {255, 230, 150, 255}, 200.f, 0.6f);
+      break;
+  }
+}
+
+SDL_FRect LevelSession::cameraBounds() const {
+  if (!bosses_.empty() && fightStarted_ && !bossHandled_) return arena_;
+  return {0.f, 0.f, level_.widthPx(), level_.heightPx()};
+}
+
+std::optional<LevelSession::BossStatus> LevelSession::bossStatus() const {
+  if (bosses_.empty() || !fightStarted_) return std::nullopt;
+  const Boss& b = bosses_.front();
+  if (b.defeated()) return std::nullopt;
+  return BossStatus{b.def().name, b.healthFraction(), b.barReveal(), b.phase(),
+                    static_cast<int>(b.def().phases.size())};
 }
 
 void LevelSession::resolveSwordHits() {
@@ -305,6 +418,7 @@ void LevelSession::resolveSwordHits() {
   if (!strike) return;
   hitTargets(dummies_, strike->rect, strike->hit, particles_, shake_);
   hitTargets(enemies_, strike->rect, strike->hit, particles_, shake_);
+  hitTargets(bosses_, strike->rect, strike->hit, particles_, shake_);
 }
 
 void LevelSession::resolveBoomerangHits() {
@@ -313,6 +427,7 @@ void LevelSession::resolveBoomerangHits() {
   const Hit hit = boomerang_.currentHit();
   hitTargets(dummies_, box, hit, particles_, shake_);
   hitTargets(enemies_, box, hit, particles_, shake_);
+  hitTargets(bosses_, box, hit, particles_, shake_);
 
   for (Switch& s : switches_) {
     if (s.on) continue;
@@ -354,6 +469,13 @@ void LevelSession::resolvePlayerDamage() {
     damagePlayer(e.contactDamage(), pcx >= eb.x + eb.w * 0.5f ? 1.f : -1.f);
     return;  // one hit per tick; invulnerability covers the rest
   }
+  for (const Boss& b : bosses_) {
+    for (const DamageZone& z : b.damageZones()) {
+      if (!SDL_HasRectIntersectionFloat(&pb, &z.rect)) continue;
+      damagePlayer(z.damage, pcx >= z.rect.x + z.rect.w * 0.5f ? 1.f : -1.f);
+      return;
+    }
+  }
   for (const Hazard& h : hazards_) {
     if (!SDL_HasRectIntersectionFloat(&pb, &h.rect)) continue;
     damagePlayer(h.damage, pcx >= h.rect.x + h.rect.w * 0.5f ? 1.f : -1.f);
@@ -372,6 +494,10 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
   for (const Coin& c : coins_) c.render(r, cam);
   for (const TrainingDummy& d : dummies_) d.render(r, cam);
   for (const Enemy& e : enemies_) e.render(r, cam);
+  if (fightStarted_ && !bossHandled_) {
+    for (const SDL_FRect& s : sealRects_) drawGate(r, cam, s, 0.f);  // sealed behind you
+  }
+  for (const Boss& b : bosses_) b.render(r, cam);
 
   if (!player_.blinkHidden()) {
     const SDL_FPoint sp = player_.spritePosition(alpha);
@@ -389,6 +515,11 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
     for (const Enemy& e : enemies_) {
       if (!e.dead()) r.strokeRect(e.hurtbox(), {240, 140, 40, 255}, cam);
     }
+    for (const Boss& b : bosses_) {
+      if (!b.dead()) r.strokeRect(b.hurtbox(), {240, 140, 40, 255}, cam);
+      for (const DamageZone& z : b.damageZones()) r.strokeRect(z.rect, {200, 60, 200, 255}, cam);
+    }
+    if (!bosses_.empty()) r.strokeRect(arena_, {80, 140, 240, 255}, cam);
     for (const Hazard& h : hazards_) r.strokeRect(h.rect, {200, 60, 200, 255}, cam);
     for (const Switch& s : switches_) r.strokeRect(s.rect, {200, 60, 200, 255}, cam);
     for (const Gate& g : gates_) r.strokeRect(g.rect, {200, 60, 200, 255}, cam);

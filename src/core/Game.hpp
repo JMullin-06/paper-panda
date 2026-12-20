@@ -13,6 +13,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "gameplay/Boss.hpp"
 
 namespace pp {
 
@@ -67,6 +68,8 @@ private:
   WorldDatabase worlds_;
   PlayerData playerData_;
   EnemyDatabase enemies_;
+  BossDatabase bosses_;
+  std::string toastMessage_;
   ProgressState progress_;
   std::unique_ptr<LevelSession> session_;  // null while in the menus
 

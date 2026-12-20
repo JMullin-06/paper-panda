@@ -6,20 +6,24 @@
 
 namespace pp {
 
-// Smooth-follow camera clamped to the level bounds so it never shows
-// anything outside the world. Also provides pixel-snapped screen shake.
+// Smooth-follow camera clamped to a bounds rectangle so it never shows
+// anything outside it. The bounds can change (boss arenas): the camera eases
+// into the new limits instead of jumping. Also provides pixel-snapped shake.
 class Camera {
 public:
   Camera(float viewW, float viewH) : viewW_(viewW), viewH_(viewH) {}
 
+  // Whole-level bounds, applied at once (level load).
   void setBounds(float worldW, float worldH) {
-    worldW_ = worldW;
-    worldH_ = worldH;
+    target_ = bounds_ = {0.f, 0.f, worldW, worldH};
     clamp();
   }
+  // New limits; the camera eases into them while following.
+  void setBoundsRect(const SDL_FRect& r) { target_ = r; }
 
-  // Jump instantly (level start, respawn).
+  // Jump instantly (level start, respawn), including to the target bounds.
   void snapTo(float cx, float cy) {
+    bounds_ = target_;
     x_ = cx - viewW_ * 0.5f;
     y_ = cy - viewH_ * 0.5f;
     clamp();
@@ -28,6 +32,10 @@ public:
   // Frame-rate independent exponential smoothing toward the target center.
   void follow(float cx, float cy, float dt) {
     const float t = 1.0f - std::exp(-kFollowSpeed * dt);
+    bounds_.x += (target_.x - bounds_.x) * t;
+    bounds_.y += (target_.y - bounds_.y) * t;
+    bounds_.w += (target_.w - bounds_.w) * t;
+    bounds_.h += (target_.h - bounds_.h) * t;
     x_ += (cx - viewW_ * 0.5f - x_) * t;
     y_ += (cy - viewH_ * 0.5f - y_) * t;
     clamp();
@@ -69,8 +77,8 @@ private:
   static constexpr float kFollowSpeed = 8.0f;
 
   void clamp() {
-    x_ = std::clamp(x_, 0.0f, std::max(0.0f, worldW_ - viewW_));
-    y_ = std::clamp(y_, 0.0f, std::max(0.0f, worldH_ - viewH_));
+    x_ = std::clamp(x_, bounds_.x, std::max(bounds_.x, bounds_.x + bounds_.w - viewW_));
+    y_ = std::clamp(y_, bounds_.y, std::max(bounds_.y, bounds_.y + bounds_.h - viewH_));
   }
 
   float currentAmplitude() const {
@@ -86,11 +94,11 @@ private:
   }
 
   float viewW_, viewH_;
-  float worldW_ = 0.f, worldH_ = 0.f;
+  SDL_FRect bounds_{0.f, 0.f, 0.f, 0.f};  // limits in force right now
+  SDL_FRect target_{0.f, 0.f, 0.f, 0.f};  // limits being eased toward
   float x_ = 0.f, y_ = 0.f;
   float shakeAmp_ = 0.f, shakeDuration_ = 0.f, shakeTime_ = 0.f;
   float offX_ = 0.f, offY_ = 0.f;
-  float toastTime_ = 0.f;  // "checkpoint reached" message timer
   std::uint32_t rng_ = 2463534242u;
 };
 

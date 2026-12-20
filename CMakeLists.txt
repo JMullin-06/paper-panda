@@ -73,6 +73,8 @@ add_executable(paperpanda
   src/progress/ProgressState.cpp
   src/gameplay/Coin.cpp
   src/ui/Menu.cpp
+  src/gameplay/BossDef.cpp
+  src/gameplay/Boss.cpp
   third_party/stb/stb_image.cpp)
 
 # Third-party code: don't hold it to a strict warning level

@@ -196,9 +196,29 @@ def level_02():
               exit_rect=(33 * TILE, 11 * TILE, 2 * TILE, 3 * TILE),
               extra_objects=extra)
     
+def level_12():
+    g = Grid(30, 16)
+    for r in range(12, 16):          # floor
+        g.fill(r, 0, 29)
+    for r in range(1, 12):           # right wall of the arena
+        g.fill(r, 28, 28)
+    extra = [
+        point_obj(3, "boss", "Boss", 22 * TILE + 16, 12 * TILE, {"boss": "bamboo_warden"}),
+        # 20x11 tiles = 640x352: exactly one screen, so the camera holds still.
+        rect_obj(4, "arena", "BossArena", 8 * TILE, 1 * TILE, 20 * TILE, 11 * TILE),
+        rect_obj(5, "seal", "ArenaSeal", 7 * TILE, 1 * TILE, TILE, 11 * TILE),
+        point_obj(6, "checkpoint_a", "Checkpoint", 4 * TILE + 16, 12 * TILE),
+    ]
+    write_map(f"{LEVEL_DIR}/level_12.tmj", g,
+              spawn_feet=(2 * TILE + 16, 12 * TILE),
+              exit_rect=(25 * TILE, 9 * TILE, 2 * TILE, 3 * TILE),
+              extra_objects=extra)
+
+
 if __name__ == "__main__":
     os.makedirs(LEVEL_DIR, exist_ok=True)
     write_tileset()
     level_01()
     level_02()
-    print("Wrote tileset and 2 levels under assets/")
+    level_12()
+    print("Wrote tileset and 3 levels under assets/")
