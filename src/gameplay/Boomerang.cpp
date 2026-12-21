@@ -18,6 +18,7 @@ void Boomerang::reset() {
     phase_ = Phase::Idle;
     trailCount_ = 0;
     bounce_.reset();
+    wallStrike_.reset();
 }
 
 void Boomerang::throwFrom(SDL_FPoint origin, SDL_FPoint dir, int facing) {
@@ -33,6 +34,7 @@ void Boomerang::throwFrom(SDL_FPoint origin, SDL_FPoint dir, int facing) {
     trailCount_ = 0;
     trailTimer_ = 0.f;
     bounce_.reset();
+    wallStrike_.reset();
     ++leg_;
 }
 
@@ -58,6 +60,12 @@ std::optional<SDL_FPoint> Boomerang::consumeBounce() {
     const auto b = bounce_;
     bounce_.reset();
     return b;
+}
+
+std::optional<Boomerang::WallStrike> Boomerang::consumeWallStrike() {
+    const auto s = wallStrike_;
+    wallStrike_.reset();
+    return s;
 }
 
 void Boomerang::pushTrail(SDL_FPoint p) {
@@ -90,6 +98,7 @@ bool Boomerang::update(float dt, const Level& level, SDL_FPoint target) {
         pos_.y += vel_.y * dt;
 
         if (level.overlapsSolid(hitbox())) {
+            wallStrike_ = WallStrike{hitbox(), currentHit()};
             pos_ = prev_; // back out of the wall (or closed gate)
             bounce_ = pos_;
             vel_ = {-vel_.x * 0.4f, -vel_.y * 0.4f};

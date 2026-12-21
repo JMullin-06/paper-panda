@@ -41,6 +41,14 @@ class Boomerang {
     // Set when the outbound leg hit a wall since the last call (for sparks/sound).
     std::optional<SDL_FPoint> consumeBounce();
 
+    // Set when the outbound leg struck something solid: the box where it made
+    // contact (before backing out) and that leg's hit. Consumed once.
+    struct WallStrike {
+        SDL_FRect box;
+        Hit hit;
+    };
+    std::optional<WallStrike> consumeWallStrike();
+
     void render(Renderer& r, const Camera& cam, float alpha) const;
 
   private:
@@ -60,6 +68,7 @@ class Boomerang {
     float angle_ = 0.f;
     std::uint32_t leg_ = 0;
     std::optional<SDL_FPoint> bounce_;
+    std::optional<WallStrike> wallStrike_;
 
     std::array<SDL_FPoint, kTrail> trail_{};
     int trailCount_ = 0;

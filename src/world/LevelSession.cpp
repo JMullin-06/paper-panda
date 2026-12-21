@@ -663,11 +663,21 @@ void LevelSession::resolveSwordHits() {
 
 void LevelSession::resolveBoomerangHits() {
   if (!boomerang_.active()) return;
+  // A wall stops the boomerang just short of the wall's hurtbox, so breakables
+  // are also tested where it actually struck.
+  const auto wallStrike = boomerang_.consumeWallStrike();
+  if (wallStrike) hitTargets(breakables_, wallStrike->box, wallStrike->hit, particles_, shake_, sfx_);
   const SDL_FRect box = boomerang_.hitbox();
   const Hit hit = boomerang_.currentHit();
   hitTargets(dummies_, box, hit, particles_, shake_, sfx_);
   hitTargets(enemies_, box, hit, particles_, shake_, sfx_);
   hitTargets(bosses_, box, hit, particles_, shake_, sfx_);
+  if (wallStrike) {  // one bounce is one hit: the return leg must not count it again
+    for (Breakable& b : breakables_) {
+      const SDL_FRect wall = b.hurtbox();
+      if (SDL_HasRectIntersectionFloat(&wallStrike->box, &wall)) b.ignoreAttack(hit.attackId);
+    }
+  }
   hitTargets(breakables_, box, hit, particles_, shake_, sfx_);
   for (Projectile& p : projectiles_) {
     const SDL_FRect pr = p.rect();

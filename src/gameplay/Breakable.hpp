@@ -21,6 +21,8 @@ public:
   SDL_FRect hurtbox() const override;
   bool takeHit(const Hit& hit) override;
   bool dead() const { return broken_; }
+  // Treat this attack as already applied, so it can't damage the wall.
+  void ignoreAttack(std::uint32_t attackId) { lastAttackId_ = attackId; }
 
   // True exactly once, on the first call after it breaks.
   bool consumeBroken() {
