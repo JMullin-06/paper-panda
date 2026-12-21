@@ -39,6 +39,7 @@ enum class MenuStyle {
 // Draws a menu (screen space).
 void drawMenu(Renderer& r, int logicalW, int logicalH, const std::string& title,
               const MenuList& menu, const std::string& footer,
-              MenuStyle style = MenuStyle::Page);
+              MenuStyle style = MenuStyle::Page,
+              const std::vector<std::string>& detail = {});
 
 } // namespace pp

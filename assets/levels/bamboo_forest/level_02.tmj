@@ -11,7 +11,7 @@
  "version": "1.10",
  "tiledversion": "1.10.2",
  "nextlayerid": 3,
- "nextobjectid": 15,
+ "nextobjectid": 16,
  "tilesets": [
   {
    "firstgid": 1,
@@ -337,9 +337,9 @@
     0,
     0,
     0,
-    0,
-    0,
-    0,
+    2,
+    2,
+    2,
     0,
     0,
     0,
@@ -783,6 +783,18 @@
        "value": "doubleJump"
       }
      ]
+    },
+    {
+     "id": 15,
+     "name": "heart_a",
+     "class": "HeartContainer",
+     "point": true,
+     "x": 432,
+     "y": 236,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true
     },
     {
      "id": 8,

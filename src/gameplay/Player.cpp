@@ -44,7 +44,8 @@ Player::Player(PhysicsWorld& world, const PlayerData& data, SDL_FPoint feet)
     a.fps = static_cast<float>(a.frameCount) / step.duration();  // animation spans the whole swing
     swordAnims_.push_back(a);
   }
-  health_ = cfg_.maxHealth;
+  maxHealth_ = cfg_.maxHealth;
+  health_ = maxHealth_;
 
   const SDL_FPoint center{feet.x, feet.y - halfHeight()};
 
@@ -115,7 +116,7 @@ bool Player::takeDamage(int amount, float knockDir, bool ignoreInvuln) {
 
 void Player::revive(SDL_FPoint feet) {
   teleportToFeet(feet);
-  health_ = cfg_.maxHealth;
+  health_ = maxHealth_;
   dead_ = false;
   hurtTimer_ = 0.f;
   invuln_ = cfg_.respawnInvulnTime;
@@ -438,7 +439,7 @@ std::optional<SwordStrike> Player::activeStrike() const {
   const SwordStep& s = currentStep();
   if (attackTime_ < s.windup || attackTime_ >= s.windup + s.active) return std::nullopt;
   return SwordStrike{swordRectAt(pos_, s, attackDir_, attackFacing_),
-                     Hit{s.damage, knockbackFor(s), attackId_}, attackDir_};
+                     Hit{s.damage + swordBonus_, knockbackFor(s), attackId_}, attackDir_};
 }
 
 std::optional<SlashVisual> Player::slashVisual(float alpha) const {

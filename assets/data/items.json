@@ -1,0 +1,24 @@
+{
+  "relics": [
+    { "id": "bamboo_scroll", "name": "Bamboo Scroll",
+      "description": "An old scroll that tells of the Warden's lonely vigil over the forest." },
+    { "id": "jade_charm", "name": "Jade Charm",
+      "description": "A carved charm, warm to the touch. Travelers left it as an offering." },
+    { "id": "master_seal", "name": "Master's Seal",
+      "description": "The seal of a long-gone martial arts master." }
+  ],
+  "upgrades": [
+    { "id": "sword_edge", "name": "Sharpened Edge",
+      "description": "Sword hits deal 3 more damage per level.",
+      "effect": "swordDamage", "perLevel": 3, "prices": [10, 20, 35] },
+    { "id": "boomerang_edge", "name": "Weighted Boomerang",
+      "description": "Boomerang hits deal 2 more damage per level.",
+      "effect": "boomerangDamage", "perLevel": 2, "prices": [8, 16, 30] }
+  ],
+  "cosmetics": [
+    { "id": "moonlit", "name": "Moonlit Fur", "price": 12, "tint": [150, 170, 255] },
+    { "id": "jade",    "name": "Jade Fur",    "price": 12, "tint": [140, 255, 170] },
+    { "id": "golden",  "name": "Golden Fur",  "price": 20, "tint": [255, 230, 120] },
+    { "id": "shadow",  "name": "Shadow Fur",  "price": 25, "tint": [120, 110, 140] }
+  ]
+}

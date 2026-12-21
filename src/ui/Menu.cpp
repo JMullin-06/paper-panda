@@ -36,7 +36,8 @@ void MenuList::move(int delta) {
 }
 
 void drawMenu(Renderer& r, int logicalW, int logicalH, const std::string& title,
-              const MenuList& menu, const std::string& footer, MenuStyle style) {
+              const MenuList& menu, const std::string& footer, MenuStyle style,
+              const std::vector<std::string>& detail) {
     // A camera at (0,0) makes world-space draw calls behave as screen space.
     const float w = static_cast<float>(logicalW);
     const float h = static_cast<float>(logicalH);
@@ -78,6 +79,17 @@ void drawMenu(Renderer& r, int logicalW, int logicalH, const std::string& title,
             r.drawDebugText(x0 + kColW - static_cast<float>(it.status.size() * 8), y, it.status, c);
         }
         y += kRow;
+    }
+
+    if (!detail.empty() && style == MenuStyle::Page) { // a text box describing the highlighted row
+        constexpr float kLineH = 12.f;
+        const float boxH = static_cast<float>(detail.size()) * kLineH + 14.f;
+        const float by = y + 4.f;
+        r.fillRect({x0 - 8.f, by - 2.f, kColW + 16.f, boxH + 4.f}, {60, 45, 35, 255}, screen);
+        r.fillRect({x0 - 6.f, by, kColW + 12.f, boxH}, {245, 235, 210, 255}, screen);
+        for (std::size_t i = 0; i < detail.size(); ++i) {
+            r.drawDebugText(x0, by + 7.f + static_cast<float>(i) * kLineH, detail[i]);
+        }
     }
 
     r.drawDebugText((w - static_cast<float>(footer.size() * 8)) * 0.5f, footerY, footer);

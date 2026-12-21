@@ -11,7 +11,7 @@
  "version": "1.10",
  "tiledversion": "1.10.2",
  "nextlayerid": 3,
- "nextobjectid": 19,
+ "nextobjectid": 20,
  "tilesets": [
   {
    "firstgid": 1,
@@ -1772,6 +1772,25 @@
      "height": 0,
      "rotation": 0,
      "visible": true
+    },
+    {
+     "id": 19,
+     "name": "relic_scroll",
+     "class": "Relic",
+     "point": true,
+     "x": 1872,
+     "y": 552,
+     "width": 0,
+     "height": 0,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "id",
+       "type": "string",
+       "value": "bamboo_scroll"
+      }
+     ]
     }
    ]
   }

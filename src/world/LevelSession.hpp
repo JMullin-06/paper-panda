@@ -5,6 +5,8 @@
 #include "gameplay/Abilities.hpp"
 #include "gameplay/Boomerang.hpp"
 #include "gameplay/Breakable.hpp"
+#include "gameplay/Collectible.hpp"
+#include "gameplay/Loadout.hpp"
 #include "gameplay/Checkpoint.hpp"
 #include "gameplay/Enemy.hpp"
 #include "gameplay/EnemyDef.hpp"
@@ -38,15 +40,15 @@ namespace pp {
 class LevelSession {
 public:
   enum class Event { None, Respawned, ReachedExit, AbilityUnlocked, PlayerDied, CheckpointReached,
-                     BossDefeated, SecretFound };
+                     BossDefeated, SecretFound, ItemFound };
   // `data` and `enemyDefs` must outlive the session.
   LevelSession(Renderer& renderer, const std::filesystem::path& mapFile, const PlayerData& data,
                const EnemyDatabase& enemyDefs, const BossDatabase& bossDefs,
-               const Abilities& abilities, const LevelRecord& record);
+               const Loadout& loadout, const LevelRecord& record);
   // One fixed step: player -> physics -> objects -> combat -> rule checks.
   Event update(const InputManager& input, float dt);
   // Cosmetic-only step, used while gameplay is frozen (intro panel, death, level complete).
-  void updateEffects(float dt) { particles_.update(dt); }
+  void updateEffects(float dt) { particles_.update(dt); level_.update(dt); }
   // After a death: revive the player at the respawn point and reset every enemy.
   void respawnPlayer();
 
@@ -89,6 +91,14 @@ public:
     for (const Sfx s : player_.takeSfx()) out.push_back(s);
     return out;
   }
+  // Re-applies upgrade bonuses mid-level (after buying in the shop from the pause menu).
+  void applyLoadout(const Loadout& loadout) {
+    player_.setDamageBonus(loadout.swordDamageBonus);
+    boomerang_.setDamageBonus(loadout.boomerangDamageBonus);
+  }
+  std::vector<int> takeNewHearts() { return std::exchange(newHearts_, {}); }
+  std::vector<std::string> takeNewRelics() { return std::exchange(newRelics_, {}); }
+  const std::string& itemMessage() const { return itemMessage_; }  // set by Event::ItemFound
   std::vector<int> takeNewSecrets() { return std::exchange(newSecrets_, {}); }
   std::vector<int> takeNewBrokenWalls() { return std::exchange(newWalls_, {}); }
   std::optional<int> takeNewCheckpoint() { return std::exchange(newCheckpoint_, std::nullopt); }
@@ -109,6 +119,10 @@ private:
   std::vector<Coin> coins_;
   std::vector<CoinPickup> newCoins_;
   std::vector<Sfx> sfx_;
+  std::vector<Collectible> collectibles_;
+  std::vector<int> newHearts_;
+  std::vector<std::string> newRelics_;
+  std::string itemMessage_;
   std::vector<int> newSecrets_;
   std::vector<int> newWalls_;
   std::optional<int> newCheckpoint_;

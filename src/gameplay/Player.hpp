@@ -91,7 +91,7 @@ public:
 
   // --- Health ---
   int health() const { return health_; }
-  int maxHealth() const { return cfg_.maxHealth; }
+  int maxHealth() const { return maxHealth_; }
   bool dead() const { return dead_; }
   bool invulnerable() const { return invuln_ > 0.f; }
   // True on the "off" frames of the post-hit blink (skip drawing the sprite).
@@ -105,8 +105,11 @@ public:
   // Full health, brief invulnerability, back at `feet`.
   void revive(SDL_FPoint feet);
   void restoreHealth() {
-    if (!dead_) health_ = cfg_.maxHealth;
+    if (!dead_) health_ = maxHealth_;
   }
+  void setMaxHealth(int max) { maxHealth_ = max; health_ = max; }
+  void addMaxHealth(int amount) { maxHealth_ += amount; health_ = maxHealth_; }  // also heals fully
+  void setDamageBonus(int sword) { swordBonus_ = sword; }
 
   // --- Sword ---
   bool attacking() const { return attackStep_ >= 0; }
@@ -167,6 +170,8 @@ private:
 
   // Health
   int health_ = 0;
+  int maxHealth_ = 5;
+  int swordBonus_ = 0;
   bool dead_ = false;
   float invuln_ = 0.f;
   float hurtTimer_ = 0.f;  // > 0: knocked back, no control

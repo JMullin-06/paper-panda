@@ -82,6 +82,8 @@ add_executable(paperpanda
   src/audio/AudioManager.cpp
   src/render/Theme.cpp
   src/render/Backdrop.cpp
+  src/progress/Items.cpp
+  src/gameplay/Collectible.cpp
   third_party/stb/stb_image.cpp)
 
 # Third-party code: don't hold it to a strict warning level

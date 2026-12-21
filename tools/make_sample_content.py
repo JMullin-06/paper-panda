@@ -173,6 +173,7 @@ def level_01():
         point_obj(12, "coin_c", "Coin", 20 * TILE + 16, 14 * TILE - 24),
         point_obj(13, "coin_d", "Coin", 26 * TILE + 16, 12 * TILE - 24),
         point_obj(14, "coin_e", "Coin", 33 * TILE + 16, 8 * TILE - 24),  # needs the double jump
+        point_obj(15, "relic_seal", "Relic", 34 * TILE + 16, 8 * TILE - 24, {"id": "master_seal"}),
     ]
     write_map(f"{LEVEL_DIR}/level_01.tmj", g,
               spawn_feet=(3 * TILE + 16, 20 * TILE),
@@ -183,6 +184,7 @@ def level_01():
 def level_02():
     g = Grid(36, 16)
     g.fill(12, 5, 9)
+    g.fill(8, 12, 14)    # a high ledge, reachable only with the double jump
     for r in (14, 15):   # floor with a 3-tile pit (cols 14-16)
         g.fill(r, 0, 13)
         g.fill(r, 17, 35)
@@ -196,6 +198,7 @@ def level_02():
         point_obj(12, "coin_b", "Coin", 15 * TILE + 16, 12 * TILE),       # above the pit
         point_obj(13, "coin_c", "Coin", 25 * TILE + 16, 14 * TILE - 56),  # above the spikes
         point_obj(14, "doublejump", "AbilityPickup", 8 * TILE + 16, 12 * TILE, {"ability": "doubleJump"}),
+        point_obj(15, "heart_a", "HeartContainer", 13 * TILE + 16, 8 * TILE - 20),
         # Spikes sit between you and the lever, so you throw across them.
         rect_obj(8, "spikes", "Hazard", 24 * TILE, 14 * TILE - 16, 3 * TILE, 16, {"damage": 1}),
         rect_obj(9, "lever", "Switch", 28 * TILE + 6, 14 * TILE - 44, 20, 44, {"target": "gate_a"}),
@@ -243,6 +246,7 @@ def level_03():
         point_obj(16, "coin_s1", "Coin", 59 * TILE + 16, 18 * TILE - 20),
         point_obj(17, "coin_s2", "Coin", 60 * TILE + 16, 18 * TILE - 20),
         point_obj(18, "coin_s3", "Coin", 61 * TILE + 16, 18 * TILE - 20),
+        point_obj(19, "relic_scroll", "Relic", 58 * TILE + 16, 18 * TILE - 24, {"id": "bamboo_scroll"}),
     ]
     write_map(f"{LEVEL_DIR}/level_03.tmj", g,
               spawn_feet=(2 * TILE + 16, 20 * TILE),
@@ -263,6 +267,8 @@ def level_04():
     for r in range(10, 24):                 # wall-jump shaft between two walls (cols 24 and 28)
         g.fill(r, 24, 24)
         g.fill(r, 28, 28)
+    for r in (22, 23):                      # doorway at the foot of the left wall, so you can walk in
+        g.cells[r][24] = 0
     g.fill(10, 29, 33)                      # ledge at the top of the shaft
     extra = [
         point_obj(3, "checkpoint_a", "Checkpoint", 19 * TILE + 16, 24 * TILE),
@@ -276,6 +282,7 @@ def level_04():
         point_obj(9, "coin_a", "Coin", 10 * TILE + 16, 24 * TILE - 16),
         point_obj(10, "coin_b", "Coin", 31 * TILE + 16, 10 * TILE - 24),
         point_obj(11, "coin_c", "Coin", 42 * TILE, 22 * TILE),
+        point_obj(12, "relic_charm", "Relic", 32 * TILE + 16, 10 * TILE - 24, {"id": "jade_charm"}),
     ]
     write_map(f"{LEVEL_DIR}/level_04.tmj", g,
               spawn_feet=(3 * TILE + 16, 24 * TILE),

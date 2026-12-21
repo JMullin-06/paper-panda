@@ -30,6 +30,7 @@ json toJson(const SaveData& d) {
     r["coins"] = rec.coins;
     r["secrets"] = rec.secrets;
     r["brokenWalls"] = rec.brokenWalls;
+    r["hearts"] = rec.hearts;
     r["bossDefeated"] = rec.bossDefeated;
     r["checkpoint"] = rec.checkpoint;
     levels[key] = r;
@@ -40,6 +41,16 @@ json toJson(const SaveData& d) {
   progress["lastPlayed"] = d.progress.lastPlayedKey();
   progress["abilities"] = abilities;
   progress["levels"] = levels;
+  json relics = json::array();
+  for (const std::string& id : d.progress.relics()) relics.push_back(id);
+  progress["relics"] = relics;
+  json upgrades = json::object();
+  for (const auto& [id, level] : d.progress.upgrades()) upgrades[id] = level;
+  progress["upgrades"] = upgrades;
+  json cosmetics = json::array();
+  for (const std::string& id : d.progress.cosmetics()) cosmetics.push_back(id);
+  progress["cosmetics"] = cosmetics;
+  progress["equipped"] = d.progress.equippedCosmetic();
   root["progress"] = progress;
 
   const Settings& s = d.settings;
@@ -107,11 +118,24 @@ SaveData fromJson(const json& root) {
         rec.coins = readInts(r, "coins");
         rec.secrets = readInts(r, "secrets");
         rec.brokenWalls = readInts(r, "brokenWalls");
+        rec.hearts = readInts(r, "hearts");
         rec.bossDefeated = r.value("bossDefeated", false);
         rec.checkpoint = r.value("checkpoint", -1);
         d.progress.restoreRecord(key, std::move(rec));
       }
     }
+    if (p.contains("relics")) {
+      for (const json& v : p["relics"]) d.progress.addRelic(v.get<std::string>());
+    }
+    if (p.contains("upgrades")) {
+      for (const auto& [id, level] : p["upgrades"].items()) {
+        d.progress.setUpgradeLevel(id, std::max(0, level.get<int>()));
+      }
+    }
+    if (p.contains("cosmetics")) {
+      for (const json& v : p["cosmetics"]) d.progress.addCosmetic(v.get<std::string>());
+    }
+    d.progress.equipCosmetic(p.value("equipped", std::string{}));
   }
 
   if (root.contains("settings")) {

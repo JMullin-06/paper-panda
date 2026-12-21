@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
@@ -22,6 +23,8 @@ constexpr const char* kWeaponsPath = "assets/data/weapons.json";
 constexpr const char* kEnemiesPath = "assets/data/enemies.json";
 constexpr const char* kBossesPath = "assets/data/bosses.json";
 constexpr const char* kSoundsPath = "assets/data/sounds.json";
+constexpr const char* kThemesPath = "assets/data/themes.json";
+constexpr const char* kItemsPath = "assets/data/items.json";
 
 constexpr float kIntroRiseTime = 0.6f;    // icon floats up over the panda
 constexpr float kIntroPanelDelay = 0.6f;  // the tutorial panel appears after the icon rises
@@ -75,6 +78,22 @@ std::string percent(float v) {
   return "< " + std::to_string(static_cast<int>(std::lround(v * 100.f))) + "% >";
 }
 
+std::vector<std::string> wrapText(const std::string& text, std::size_t width) {
+  std::vector<std::string> out;
+  std::string line, word;
+  std::istringstream in(text);
+  while (in >> word) {
+    if (!line.empty() && line.size() + 1 + word.size() > width) {
+      out.push_back(line);
+      line.clear();
+    }
+    if (!line.empty()) line += ' ';
+    line += word;
+  }
+  if (!line.empty()) out.push_back(line);
+  return out;
+}
+
 // How long the world freezes when a cue plays: a hit "lands" more when it has a pause.
 float hitStopFor(Sfx s) {
   switch (s) {
@@ -105,6 +124,8 @@ Game::Game() {
   playerData_.boomerang = BoomerangConfig::load(kWeaponsPath);
   enemies_ = EnemyDatabase::load(kEnemiesPath);
   bosses_ = BossDatabase::load(kBossesPath);
+  themes_ = ThemeDatabase::load(kThemesPath);
+  items_ = ItemDatabase::load(kItemsPath);
 
   // Use real art if present, otherwise a procedural placeholder. Either way the
   // sheet must contain every frame the animation data refers to.
@@ -141,12 +162,14 @@ Game::Game() {
     menuMessage_ = loaded.message;
     messageTime_ = 8.f;
   }
+  applyCosmetic();
   applySettings();
   enterMenu(State::MainMenu);
 }
 
 Game::~Game() {
   audio_.shutdown();  // the audio stream must close before SDL_Quit
+  backdrop_.reset();
   session_.reset();             // level textures + physics bodies first
   pandaSheet_ = SpriteSheet{};  // then our textures, while the renderer is alive
   renderer_.reset();
@@ -325,10 +348,175 @@ void Game::adjustSetting(int row, int dir, bool confirm) {
   }
 }
 
-void Game::leaveSettings() {
+Loadout Game::currentLoadout() const {
+  return progress_.loadout(playerData_.movement.maxHealth, items_);
+}
+
+const CosmeticDef* Game::cosmeticAtRow(int row) const {
+  int index = 0;  // row 0 is "Default fur"
+  for (const CosmeticDef& c : items_.cosmetics()) {
+    if (!progress_.ownsCosmetic(c.id)) continue;
+    if (++index == row) return &c;
+  }
+  return nullptr;
+}
+
+void Game::applyCosmetic() {
+  SDL_Color tint{255, 255, 255, 255};
+  if (const CosmeticDef* c = items_.cosmetic(progress_.equippedCosmetic())) tint = c->tint;
+  renderer_->setSpriteTint(pandaSheet_, tint);
+}
+
+void Game::equipCosmetic(int row) {
+  if (row == 0) {
+    progress_.equipCosmetic("");
+  } else if (const CosmeticDef* c = cosmeticAtRow(row)) {
+    progress_.equipCosmetic(c->id);
+  } else {
+    return;  // the Back row
+  }
+  applyCosmetic();
+  saveDirty_ = true;
+  enterMenu(State::Cosmetics, row);
+}
+
+void Game::buyItem(int row) {
+  const auto& upgrades = items_.upgrades();
+  const auto& cosmetics = items_.cosmetics();
+  const int upgradeCount = static_cast<int>(upgrades.size());
+  const auto say = [&](const std::string& text) {
+    menuMessage_ = text;
+    messageTime_ = 2.5f;
+  };
+
+  if (row < upgradeCount) {
+    const UpgradeDef& u = upgrades[static_cast<std::size_t>(row)];
+    const int level = progress_.upgradeLevel(u.id);
+    if (level >= static_cast<int>(u.prices.size())) {
+      say("Already fully upgraded");
+      return;
+    }
+    if (!progress_.spendCoins(u.prices[static_cast<std::size_t>(level)])) {
+      say("Not enough coins");
+      return;
+    }
+    progress_.setUpgradeLevel(u.id, level + 1);
+    if (session_) session_->applyLoadout(currentLoadout());  // takes effect at once, even mid-level
+    say(u.name + " upgraded!");
+  } else if (row - upgradeCount < static_cast<int>(cosmetics.size())) {
+    const CosmeticDef& c = cosmetics[static_cast<std::size_t>(row - upgradeCount)];
+    if (progress_.ownsCosmetic(c.id)) {
+      say("You already own that");
+      return;
+    }
+    if (!progress_.spendCoins(c.price)) {
+      say("Not enough coins");
+      return;
+    }
+    progress_.addCosmetic(c.id);
+    say(c.name + " unlocked - equip it in Cosmetics");
+  } else {
+    return;  // the Back row
+  }
+  audio_.play(Sfx::Coin);
+  saveGame();
+  enterMenu(State::Shop, row);
+}
+
+void Game::leaveInventory() {
   if (saveDirty_) saveGame();
   if (settingsReturn_ == State::Paused && session_) enterMenu(State::Paused, 2);
   else enterMenu(State::MainMenu, 2);
+}
+
+// How-to text for an ability, built from the player's CURRENT key bindings.
+std::vector<std::string> Game::abilityDetail(const std::string& id) const {
+  const auto keys = [&](Action a) { return bindingList(input_.bindings(a)); };
+  if (id == "sword") {
+    return {"Attack: " + keys(Action::SwordAttack) + " (chain up to 3 hits).",
+            "Hold " + keys(Action::MoveUp) + " to strike up, " + keys(Action::MoveDown) +
+                " in midair to strike down.",
+            "A down-strike on an enemy or spikes bounces you up."};
+  }
+  if (id == "doubleJump") {
+    return {"Press " + keys(Action::Jump) + " again in midair to jump twice.",
+            "It comes back when you land or bounce off something.",
+            "On a wall, " + keys(Action::Jump) + " kicks you away from it."};
+  }
+  if (id == "boomerang") {
+    return {"Throw: " + keys(Action::BoomerangThrow) + ". It curves back to you.",
+            "It hits on the way out and on the way back.",
+            "Throw again once it returns. It also trips switches."};
+  }
+  return {};
+}
+
+std::vector<std::string> Game::detailLines() const {
+  std::vector<std::string> raw;
+  const int row = menu_.selected();
+
+  switch (state_) {
+    case State::Inventory: {
+      static const char* const kAbilityIds[] = {"sword", "doubleJump", "boomerang"};
+      if (row >= 0 && row < 3) {
+        if (progress_.abilities().has(kAbilityIds[row])) raw = abilityDetail(kAbilityIds[row]);
+        else raw = {"Not found yet. Explore the levels to find it."};
+      } else if (row == 3) {
+        raw = {"Heart containers found: " + std::to_string(progress_.heartCount()) + ".",
+               "Each one permanently adds 1 max health.",
+               "Max health: " + std::to_string(playerData_.movement.maxHealth + progress_.heartCount())};
+      } else if (row == 4) {
+        if (progress_.relics().empty()) raw = {"No relics yet. They hide in secret places."};
+        for (const RelicDef& r : items_.relics()) {
+          if (progress_.ownsRelic(r.id)) raw.push_back(r.name + ": " + r.description);
+        }
+      } else if (row == 5) {
+        raw = {"Change the color of your fur."};
+      } else if (row == 6) {
+        raw = {"Spend coins on upgrades and cosmetics."};
+      }
+      break;
+    }
+    case State::Shop: {
+      const auto& upgrades = items_.upgrades();
+      const auto& cosmetics = items_.cosmetics();
+      if (row >= 0 && row < static_cast<int>(upgrades.size())) {
+        const UpgradeDef& u = upgrades[static_cast<std::size_t>(row)];
+        const int level = progress_.upgradeLevel(u.id);
+        raw.push_back(u.description);
+        if (level < static_cast<int>(u.prices.size())) {
+          raw.push_back("Next level costs " + std::to_string(u.prices[static_cast<std::size_t>(level)]) +
+                        " coins.");
+        } else {
+          raw.push_back("Fully upgraded.");
+        }
+      } else if (row >= 0 && row - static_cast<int>(upgrades.size()) < static_cast<int>(cosmetics.size())) {
+        const CosmeticDef& c = cosmetics[static_cast<std::size_t>(row - static_cast<int>(upgrades.size()))];
+        raw.push_back(progress_.ownsCosmetic(c.id) ? c.name + " is yours."
+                                                    : c.name + " costs " + std::to_string(c.price) + " coins.");
+      }
+      raw.push_back("You have " + std::to_string(progress_.coins()) + " coins.");
+      break;
+    }
+    case State::Cosmetics:
+      raw = {"Pick a fur. Buy more in the coin shop."};
+      break;
+    default:
+      break;
+  }
+
+  std::vector<std::string> out;  // wrap to the 40 characters the box can show
+  for (const std::string& s : raw) {
+    for (const std::string& line : wrapText(s, 40)) out.push_back(line);
+  }
+  if (out.size() > 7) out.resize(7);
+  return out;
+}
+
+void Game::leaveSettings() {
+  if (saveDirty_) saveGame();
+  if (settingsReturn_ == State::Paused && session_) enterMenu(State::Paused, 3);
+  else enterMenu(State::MainMenu, 3);
 }
 
 void Game::leaveControls() {
@@ -410,6 +598,7 @@ void Game::enterMenu(State menuState, int selected) {
       const bool canContinue = progress_.hasProgress();
       items.push_back({"Continue", canContinue ? "" : "NO SAVE", canContinue});
       items.push_back({"New Game", "", true});
+      items.push_back({"Inventory", "", true});
       items.push_back({"Settings", "", true});
       items.push_back({"Quit", "", true});
       break;
@@ -417,8 +606,47 @@ void Game::enterMenu(State menuState, int selected) {
     case State::Paused:
       items.push_back({"Resume", "", true});
       items.push_back({"Restart from checkpoint", "", true});
+      items.push_back({"Inventory", "", true});
       items.push_back({"Settings", "", true});
       items.push_back({"Quit to level select", "", true});
+      break;
+    case State::Inventory: {
+      const Abilities& ab = progress_.abilities();
+      const auto owned = [](bool b) { return std::string(b ? "OWNED" : "LOCKED"); };
+      items.push_back({"Sword", owned(ab.sword), true});
+      items.push_back({"Double jump", owned(ab.doubleJump), true});
+      items.push_back({"Boomerang", owned(ab.boomerang), true});
+      items.push_back({"Heart containers", "+" + std::to_string(progress_.heartCount()), true});
+      items.push_back({"Relics", std::to_string(progress_.relics().size()) + "/" +
+                                     std::to_string(items_.relics().size()), true});
+      items.push_back({"Cosmetics", "", true});
+      items.push_back({"Coin shop", std::to_string(progress_.coins()) + "c", true});
+      items.push_back({"Back", "", true});
+      break;
+    }
+    case State::Shop: {
+      for (const UpgradeDef& u : items_.upgrades()) {
+        const int level = progress_.upgradeLevel(u.id);
+        const int max = static_cast<int>(u.prices.size());
+        items.push_back({u.name + "  " + std::to_string(level) + "/" + std::to_string(max),
+                         level >= max ? std::string("MAX")
+                                      : std::to_string(u.prices[static_cast<std::size_t>(level)]) + "c",
+                         true});
+      }
+      for (const CosmeticDef& c : items_.cosmetics()) {
+        items.push_back({c.name, progress_.ownsCosmetic(c.id) ? std::string("OWNED")
+                                                              : std::to_string(c.price) + "c", true});
+      }
+      items.push_back({"Back", "", true});
+      break;
+    }
+    case State::Cosmetics:
+      items.push_back({"Default fur", progress_.equippedCosmetic().empty() ? "EQUIPPED" : "", true});
+      for (const CosmeticDef& c : items_.cosmetics()) {
+        if (!progress_.ownsCosmetic(c.id)) continue;
+        items.push_back({c.name, progress_.equippedCosmetic() == c.id ? "EQUIPPED" : "", true});
+      }
+      items.push_back({"Back", "", true});
       break;
     case State::Settings: {
       const std::string size = std::to_string(settings_.windowWidth) + "x" + std::to_string(settings_.windowHeight);
@@ -510,6 +738,10 @@ void Game::updateMenu() {
             break;
           case 2:
             settingsReturn_ = State::MainMenu;
+            enterMenu(State::Inventory);
+            break;
+          case 3:
+            settingsReturn_ = State::MainMenu;
             enterMenu(State::Settings);
             break;
           default: running_ = false; break;
@@ -523,6 +755,7 @@ void Game::updateMenu() {
       } else if (confirm) {
         save_.archive("before-new-game");  // safety net: the old save is kept
         progress_ = ProgressState{};
+        applyCosmetic();
         worldIndex_ = 0;
         saveGame();
         enterMenu(State::WorldSelect, 0);
@@ -552,10 +785,47 @@ void Game::updateMenu() {
           case 1: restartFromCheckpoint(); break;
           case 2:
             settingsReturn_ = State::Paused;
+            enterMenu(State::Inventory);
+            break;
+          case 3:
+            settingsReturn_ = State::Paused;
             enterMenu(State::Settings);
             break;
           default: leaveLevel(); break;
         }
+      }
+      break;
+
+    case State::Inventory:
+      if (back) {
+        leaveInventory();
+      } else if (confirm) {
+        switch (menu_.selected()) {
+          case 5: enterMenu(State::Cosmetics); break;
+          case 6: enterMenu(State::Shop); break;
+          case 7: leaveInventory(); break;
+          default: break;  // abilities, hearts and relics are just viewed
+        }
+      }
+      break;
+
+    case State::Shop:
+      if (back) {
+        enterMenu(State::Inventory, 6);
+      } else if (confirm) {
+        const int row = menu_.selected();
+        if (row == static_cast<int>(menu_.items().size()) - 1) enterMenu(State::Inventory, 6);
+        else buyItem(row);
+      }
+      break;
+
+    case State::Cosmetics:
+      if (back) {
+        enterMenu(State::Inventory, 5);
+      } else if (confirm) {
+        const int row = menu_.selected();
+        if (row == static_cast<int>(menu_.items().size()) - 1) enterMenu(State::Inventory, 5);
+        else equipCosmetic(row);
       }
       break;
 
@@ -597,7 +867,7 @@ void Game::loadLevel(std::size_t worldIndex, int levelNumber) {
 
   // Build the new session first so a bad map leaves the current state intact.
   auto next = std::make_unique<LevelSession>(*renderer_, world.levelPath(levelNumber), playerData_,
-                                             enemies_, bosses_, progress_.abilities(),
+                                             enemies_, bosses_, currentLoadout(),
                                              progress_.levelProgress(world.id, levelNumber));
   session_ = std::move(next);
   worldIndex_ = worldIndex;
@@ -611,6 +881,13 @@ void Game::loadLevel(std::size_t worldIndex, int levelNumber) {
   camera_.setBounds(session_->level().widthPx(), session_->level().heightPx());
   const SDL_FPoint c = session_->player().renderCenter(0.f);
   camera_.snapTo(c.x, c.y);
+
+  // Look and feel: the level's theme (per-level override, else the world's).
+  backdrop_.reset();
+  if (const ThemeDef* theme = themes_.find(themes_.themeFor(world.id, levelNumber))) {
+    backdrop_ = std::make_unique<Backdrop>(*renderer_, *theme, kLogicalW, kLogicalH);
+    session_->level().setTint(*renderer_, theme->tileTint);
+  }
 
   const std::string title = "Paper Panda - " + world.name + " - Level " + std::to_string(levelNumber);
   SDL_SetWindowTitle(window_.get(), title.c_str());
@@ -634,6 +911,7 @@ void Game::leaveLevel() {
   // After a clear, point at the next level; otherwise at the one just left.
   int pre = progress_.levelComplete(w.id, levelNumber_) ? levelNumber_ : levelNumber_ - 1;
   pre = std::clamp(pre, 0, w.levelCount - 1);
+  backdrop_.reset();
   session_.reset();
   enterMenu(State::LevelSelect, pre);
 }
@@ -805,6 +1083,12 @@ void Game::update(float dt) {
   for (const auto& coin : session_->takeNewCoins()) {
     if (progress_.recordCoin(world.id, levelNumber_, coin.objectId, coin.value)) saveDirty_ = true;
   }
+  for (const int id : session_->takeNewHearts()) {
+    if (progress_.recordHeart(world.id, levelNumber_, id)) saveDirty_ = true;
+  }
+  for (const std::string& key : session_->takeNewRelics()) {
+    if (progress_.addRelic(key)) saveDirty_ = true;
+  }
   for (const int id : session_->takeNewSecrets()) {
     if (progress_.recordSecret(world.id, levelNumber_, id)) saveDirty_ = true;
   }
@@ -826,6 +1110,11 @@ void Game::update(float dt) {
       audio_.play(Sfx::LevelComplete);
       progress_.markLevelComplete(world.id, levelNumber_);
       state_ = State::LevelComplete;
+      saveGame();
+      break;
+    case LevelSession::Event::ItemFound:
+      toastMessage_ = session_->itemMessage();
+      toastTime_ = 3.f;
       saveGame();
       break;
     case LevelSession::Event::AbilityUnlocked:
@@ -869,6 +1158,7 @@ void Game::update(float dt) {
 
 void Game::updateCamera(float alpha, float frameDt) {
   if (!session_) return;
+  if (backdrop_ && state_ != State::Paused) backdrop_->update(frameDt);
   const SDL_FPoint c = session_->player().renderCenter(alpha);
   camera_.follow(c.x, c.y, frameDt);
   camera_.updateShake(frameDt);
@@ -913,7 +1203,7 @@ void Game::drawAbilityIntro(Renderer& r, float alpha) {
   std::vector<std::string> lines;
   lines.push_back(std::string(info->name) + " ACQUIRED!");
   lines.emplace_back();
-  for (const std::string_view line : info->tutorial) lines.emplace_back(line);
+  for (const std::string& line : abilityDetail(std::string(info->id))) lines.push_back(line);
   lines.emplace_back();
   lines.emplace_back("Press E to continue");
   drawPanel(r, lines);
@@ -956,12 +1246,31 @@ void Game::renderMenu(Renderer& r) {
       title = "CONTROLS";
       footer = capturing_ ? "Press a key or mouse button...   Esc: cancel" : "E: rebind   Esc: back";
       break;
+    case State::Inventory:
+      title = "INVENTORY";
+      footer = "Coins: " + std::to_string(progress_.coins()) + "    E: open   Esc: back";
+      break;
+    case State::Shop:
+      title = "COIN SHOP";
+      footer = "Coins: " + std::to_string(progress_.coins()) + "    E: buy   Esc: back";
+      break;
+    case State::Cosmetics:
+      title = "COSMETICS";
+      footer = "E: equip   Esc: back";
+      break;
     default:
       break;
   }
   if (progress_.debugUnlockAll) footer += "  [UNLOCK-ALL]";
   if (messageTime_ > 0.f) footer = menuMessage_;
-  drawMenu(r, kLogicalW, kLogicalH, title, menu_, footer);
+  drawMenu(r, kLogicalW, kLogicalH, title, menu_, footer, MenuStyle::Page, detailLines());
+  if (state_ == State::Cosmetics) {  // preview the highlighted fur next to the list
+    const Camera screen{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
+    const CosmeticDef* c = cosmeticAtRow(menu_.selected());
+    r.setSpriteTint(pandaSheet_, c ? c->tint : SDL_Color{255, 255, 255, 255});
+    r.drawSprite(pandaSheet_, 0, 500.f, 110.f, false, screen, 2.f, 2.f);
+    applyCosmetic();  // back to what is actually equipped
+  }
 }
 
 void Game::render(float alpha) {
@@ -974,7 +1283,10 @@ void Game::render(float alpha) {
     return;
   }
 
+  const float levelH = session_->level().heightPx();
+  if (backdrop_) backdrop_->renderBack(r, camera_, levelH);
   session_->render(r, camera_, pandaSheet_, alpha, debugBoxes_);
+  if (backdrop_) backdrop_->renderFront(r, camera_, levelH);
 
   const Player& player = session_->player();
   drawHud(r, player, progress_.coins(), kLogicalW, kLogicalH);

@@ -20,6 +20,9 @@ class Boomerang {
 
     // `cfg` must outlive the boomerang.
     explicit Boomerang(const BoomerangConfig& cfg) : cfg_(&cfg) {}
+    void setDamageBonus(int bonus) {
+        bonus_ = bonus;
+    }
 
     // `dir` must be normalized; `facing` is +1 / -1 and sets the curve side.
     void throwFrom(SDL_FPoint origin, SDL_FPoint dir, int facing);
@@ -47,6 +50,7 @@ class Boomerang {
     void pushTrail(SDL_FPoint p);
 
     const BoomerangConfig* cfg_;
+    int bonus_ = 0;
     Phase phase_ = Phase::Idle;
     SDL_FPoint pos_{}, prev_{}, vel_{};
     SDL_FPoint dir_{1.f, 0.f}, perp_{0.f, -1.f};

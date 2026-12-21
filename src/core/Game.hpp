@@ -4,10 +4,14 @@
 #include "core/SdlDeleters.hpp"
 #include "gameplay/Boss.hpp"
 #include "gameplay/EnemyDef.hpp"
+#include "gameplay/Loadout.hpp"
 #include "gameplay/PlayerData.hpp"
 #include "input/InputManager.hpp"
+#include "progress/Items.hpp"
 #include "progress/ProgressState.hpp"
+#include "render/Backdrop.hpp"
 #include "render/Renderer.hpp"
+#include "render/Theme.hpp"
 #include "save/SaveFile.hpp"
 #include "settings/Settings.hpp"
 #include "ui/Menu.hpp"
@@ -43,6 +47,9 @@ class Game {
         ConfirmNew,
         Settings,
         Controls,
+        Inventory,
+        Shop,
+        Cosmetics,
         // In a level
         Playing,
         Paused,
@@ -51,7 +58,7 @@ class Game {
         Dead
     };
     static bool isMenu(State s) {
-        return static_cast<int>(s) <= static_cast<int>(State::Controls);
+        return static_cast<int>(s) <= static_cast<int>(State::Cosmetics);
     }
 
     void handleEvents();
@@ -75,6 +82,14 @@ class Game {
     void adjustSetting(int row, int dir, bool confirm);
     void leaveSettings();
     void leaveControls();
+    void leaveInventory();
+    void buyItem(int row);
+    void equipCosmetic(int row);
+    void applyCosmetic();
+    const CosmeticDef* cosmeticAtRow(int row) const; // nullptr for "Default fur" or out of range
+    Loadout currentLoadout() const;
+    std::vector<std::string> abilityDetail(const std::string& id) const;
+    std::vector<std::string> detailLines() const; // text box under the highlighted menu row
     void finishCapture(const Binding* binding); // nullptr = cancelled
     void rebind(Action action, const Binding& binding);
     void restartFromCheckpoint();
@@ -97,6 +112,7 @@ class Game {
     PlayerData playerData_;
     EnemyDatabase enemies_;
     BossDatabase bosses_;
+    ItemDatabase items_;
     std::string toastMessage_;
     ProgressState progress_;
     SaveFile save_;
@@ -105,7 +121,9 @@ class Game {
     AudioManager audio_;
     bool musicDucked_ = false;
     float hitStop_ = 0.f; // remaining impact freeze (seconds)
+    ThemeDatabase themes_;
     std::unique_ptr<LevelSession> session_; // null while in the menus
+    std::unique_ptr<Backdrop> backdrop_;    // null in menus and when no theme applies
 
     InputManager input_;
     Camera camera_{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};

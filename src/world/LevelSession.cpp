@@ -130,14 +130,16 @@ SDL_FRect snapToTiles(const SDL_FRect& r, float tw, float th) {
 }
 
 // Wall-colored tiles painted over a secret room; they fade out once it is found.
-void drawSecretCover(Renderer& r, const Camera& cam, const SDL_FRect& rc, float tile, float amount) {
+void drawSecretCover(Renderer& r, const Camera& cam, const SDL_FRect& rc, float tile, float amount,
+                     SDL_Color tint) {
   if (amount <= 0.f) return;
+  const auto m = [&](Uint8 v, Uint8 t) { return static_cast<Uint8>(v * t / 255); };
   const Uint8 a = static_cast<Uint8>(amount * 255.f);
   for (float y = rc.y; y < rc.y + rc.h; y += tile) {
     for (float x = rc.x; x < rc.x + rc.w; x += tile) {
-      r.fillRect({x, y, tile, tile}, {120, 100, 80, a}, cam);
-      r.fillRect({x + tile - 1.f, y, 1.f, tile}, {100, 82, 64, a}, cam);  // same seams as the tileset
-      r.fillRect({x, y + tile - 1.f, tile, 1.f}, {100, 82, 64, a}, cam);
+      r.fillRect({x, y, tile, tile}, {m(120, tint.r), m(100, tint.g), m(80, tint.b), a}, cam);
+      r.fillRect({x + tile - 1.f, y, 1.f, tile}, {m(100, tint.r), m(82, tint.g), m(64, tint.b), a}, cam);  // same seams as the tileset
+      r.fillRect({x, y + tile - 1.f, tile, 1.f}, {m(100, tint.r), m(82, tint.g), m(64, tint.b), a}, cam);
     }
   }
 }
@@ -145,14 +147,16 @@ void drawSecretCover(Renderer& r, const Camera& cam, const SDL_FRect& rc, float 
 
 LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapFile,
                            const PlayerData& data, const EnemyDatabase& enemyDefs,
-                           const BossDatabase& bossDefs, const Abilities& abilities,
+                           const BossDatabase& bossDefs, const Loadout& loadout,
                            const LevelRecord& record)
     : physics_(PhysicsWorld::kDefaultGravity),
       level_(physics_, renderer, mapFile),
       player_(physics_, data, level_.spawnFeet()),
       boomerang_(data.boomerang),
       respawnFeet_(level_.spawnFeet()) {
-  player_.abilities() = abilities;
+  player_.abilities() = loadout.abilities;
+  player_.setMaxHealth(loadout.maxHealth);
+  applyLoadout(loadout);
   const std::string where = mapFile.string();
 
   for (const TiledObject* o : level_.objectsOfType("AbilityPickup")) {
@@ -162,7 +166,7 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
                    where.c_str(), o->name.c_str(), id.c_str());
       continue;
     }
-    if (abilities.has(id)) continue;  // already owned: nothing to find here
+    if (loadout.abilities.has(id)) continue;  // already owned: nothing to find here
     pickups_.emplace_back(id, feetOf(*o));
   }
   for (const TiledObject* o : level_.objectsOfType("TrainingDummy")) {
@@ -326,6 +330,26 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
     secrets_.push_back(s);
   }
 
+  // --- Permanent collectibles ---
+  const auto centerOf = [](const TiledObject& o) {
+    return o.isPoint ? SDL_FPoint{o.bounds.x, o.bounds.y}
+                     : SDL_FPoint{o.bounds.x + o.bounds.w * 0.5f, o.bounds.y + o.bounds.h * 0.5f};
+  };
+  for (const TiledObject* o : level_.objectsOfType("HeartContainer")) {
+    if (record.hearts.count(o->id) != 0) continue;  // already collected
+    collectibles_.emplace_back(Collectible::Kind::Heart, o->id, std::string{}, centerOf(*o));
+  }
+  for (const TiledObject* o : level_.objectsOfType("Relic")) {
+    const std::string key = o->properties.getString("id");
+    if (key.empty()) {
+      std::fprintf(stderr, "%s: Relic '%s' needs a string property 'id'; ignoring\n", where.c_str(),
+                   o->name.c_str());
+      continue;
+    }
+    if (loadout.relics.count(key) != 0) continue;  // you already own it
+    collectibles_.emplace_back(Collectible::Kind::Relic, o->id, key, centerOf(*o));
+  }
+
   // The player asks the level whether there is room to stand up.
   player_.setSolidQuery([this](const SDL_FRect& r) { return level_.overlapsSolid(r); });
 }
@@ -345,6 +369,7 @@ void LevelSession::respawnPlayer() {
 }
 
 LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
+  level_.update(dt);
   // Platforms: find the one the player stands on (before anything moves), then step them.
   const SDL_FRect preBox = player_.bounds();
   const float preVy = player_.velocity().y;
@@ -436,6 +461,29 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
   }
 
   if (bossDefeatedNow) return Event::BossDefeated;
+
+  bool itemFoundNow = false;
+  for (Collectible& c : collectibles_) {
+    c.update(dt);
+    if (c.collected()) continue;
+    const SDL_FRect cb = c.bounds();
+    if (!SDL_HasRectIntersectionFloat(&playerBox, &cb)) continue;
+    c.collect();
+    itemFoundNow = true;
+    particles_.burst(c.center(), 24, {255, 235, 170, 255}, 200.f, 0.7f, {0.f, -60.f});
+    shake_ = std::max(shake_, 2.f);
+    if (c.kind() == Collectible::Kind::Heart) {
+      player_.addMaxHealth(1);
+      newHearts_.push_back(c.objectId());
+      itemMessage_ = "MAX HEALTH UP!";
+      sfx_.push_back(Sfx::AbilityUnlock);
+    } else {
+      newRelics_.push_back(c.key());
+      itemMessage_ = "RELIC FOUND!";
+      sfx_.push_back(Sfx::SecretFound);
+    }
+  }
+  if (itemFoundNow) return Event::ItemFound;
 
   for (AbilityPickup& p : pickups_) {
     if (p.collected()) continue;
@@ -714,6 +762,7 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
   for (const Switch& s : switches_) drawSwitch(r, cam, s.rect, s.on, s.flash);
   for (const AbilityPickup& p : pickups_) p.render(r, cam);
   for (const Coin& c : coins_) c.render(r, cam);
+  for (const Collectible& c : collectibles_) c.render(r, cam);
   for (const TrainingDummy& d : dummies_) d.render(r, cam);
   for (const Enemy& e : enemies_) e.render(r, cam);
   for (const Breakable& b : breakables_) b.render(r, cam);
@@ -731,7 +780,7 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
   if (const auto slash = player_.slashVisual(alpha)) drawSlash(r, cam, *slash);
   boomerang_.render(r, cam, alpha);
   particles_.render(r, cam);
-  for (const Secret& s : secrets_) drawSecretCover(r, cam, s.rect, level_.tileW(), s.cover);
+  for (const Secret& s : secrets_) drawSecretCover(r, cam, s.rect, level_.tileW(), s.cover, level_.tint());
 
   if (debugBoxes) {
     r.strokeRect(player_.bounds(), {80, 220, 80, 255}, cam);

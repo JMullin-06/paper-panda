@@ -10,6 +10,7 @@ struct LevelRecord {
   std::set<int> coins;
   std::set<int> secrets;
   std::set<int> brokenWalls;
+  std::set<int> hearts;  // heart containers collected here (Tiled object ids)
   bool bossDefeated = false;
   int checkpoint = -1;  // last checkpoint touched, -1 = none (cleared on completion)
 };

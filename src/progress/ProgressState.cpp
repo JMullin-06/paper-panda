@@ -83,4 +83,34 @@ bool ProgressState::hasProgress() const {
          abilities_.doubleJump || abilities_.boomerang;
 }
 
+bool ProgressState::recordHeart(const std::string& worldId, int levelNumber, int objectId) {
+  return levels_[levelKey(worldId, levelNumber)].hearts.insert(objectId).second;
+}
+
+int ProgressState::heartCount() const {
+  int n = 0;
+  for (const auto& [key, rec] : levels_) n += static_cast<int>(rec.hearts.size());
+  return n;
+}
+
+int ProgressState::upgradeLevel(const std::string& id) const {
+  const auto it = upgrades_.find(id);
+  return it == upgrades_.end() ? 0 : it->second;
+}
+
+Loadout ProgressState::loadout(int baseMaxHealth, const ItemDatabase& items) const {
+  Loadout l;
+  l.abilities = abilities_;
+  l.maxHealth = baseMaxHealth + heartCount();
+  l.relics = relics_;
+  for (const UpgradeDef& u : items.upgrades()) {
+    const int bonus = upgradeLevel(u.id) * u.perLevel;
+    switch (u.effect) {
+      case UpgradeDef::Effect::SwordDamage: l.swordDamageBonus += bonus; break;
+      case UpgradeDef::Effect::BoomerangDamage: l.boomerangDamageBonus += bonus; break;
+    }
+  }
+  return l;
+}
+
 }  // namespace pp

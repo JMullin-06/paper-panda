@@ -51,7 +51,7 @@ Hit Boomerang::currentHit() const {
     const float sx =
         std::fabs(vel_.x) > 20.f ? (vel_.x > 0.f ? 1.f : -1.f) : static_cast<float>(facing_);
     return Hit{
-        cfg_->damage, {cfg_->knockback.x * sx, cfg_->knockback.y}, kIdBit | (leg_ & 0x7FFFFFFFu)};
+        cfg_->damage + bonus_, {cfg_->knockback.x * sx, cfg_->knockback.y}, kIdBit | (leg_ & 0x7FFFFFFFu)};
 }
 
 std::optional<SDL_FPoint> Boomerang::consumeBounce() {
