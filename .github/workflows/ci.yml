@@ -1,4 +1,6 @@
+
 name: CI
+
 on:
   push:
     branches: [main]
@@ -12,25 +14,73 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: gcc-debug,        cc: gcc,   cxx: g++,     type: Debug,   extra: "" }
-          - { name: gcc-release,      cc: gcc,   cxx: g++,     type: Release, extra: "" }
-          - { name: clang-debug,      cc: clang, cxx: clang++, type: Debug,   extra: "" }
-          - { name: asan-ubsan,       cc: clang, cxx: clang++, type: Debug,   extra: "-DPP_SANITIZERS=address;undefined" }
+          - name: gcc-debug
+            cc: gcc
+            cxx: g++
+            type: Debug
+            sanitizers: ""
+          - name: gcc-release
+            cc: gcc
+            cxx: g++
+            type: Release
+            sanitizers: ""
+          - name: clang-debug
+            cc: clang
+            cxx: clang++
+            type: Debug
+            sanitizers: ""
+          - name: asan-ubsan
+            cc: clang
+            cxx: clang++
+            type: Debug
+            sanitizers: "address;undefined"
+
     steps:
       - uses: actions/checkout@v4
-      - name: Install tools
-        run: sudo apt-get update && sudo apt-get install -y ninja-build cmake
+
+      - name: Install tools and SDL dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            ninja-build \
+            cmake \
+            libasound2-dev \
+            libpulse-dev \
+            libx11-dev \
+            libxext-dev \
+            libxrandr-dev \
+            libxcursor-dev \
+            libxfixes-dev \
+            libxi-dev \
+            libxss-dev \
+            libwayland-dev \
+            libxkbcommon-dev \
+            libdecor-0-dev \
+            libdrm-dev \
+            libgbm-dev \
+            libegl1-mesa-dev \
+            libgl1-mesa-dev \
+            libgles2-mesa-dev \
+            libvulkan-dev
+
       - name: Configure
-        run: >
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.type }}
-          -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
-          -DBUILD_TESTING=ON "${{ matrix.extra }}"
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=${{ matrix.type }} \
+            -DCMAKE_C_COMPILER=${{ matrix.cc }} \
+            -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} \
+            -DBUILD_TESTING=ON \
+            -DPP_SANITIZERS="${{ matrix.sanitizers }}"
+
       - name: Build
         run: cmake --build build -j
+
       - name: Unit tests
         run: ctest --test-dir build -L unit --output-on-failure -j
+
       - name: Integration tests
         run: ctest --test-dir build -L integration --output-on-failure -j
+
       - name: System tests
         run: ctest --test-dir build -L system --output-on-failure -j --no-tests=ignore
 
@@ -38,24 +88,92 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ninja-build cmake gcovr
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DPP_COVERAGE=ON
-      - run: cmake --build build -j
-      - run: ctest --test-dir build --output-on-failure -j
+
+      - name: Install tools and SDL dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            ninja-build \
+            cmake \
+            gcovr \
+            libasound2-dev \
+            libpulse-dev \
+            libx11-dev \
+            libxext-dev \
+            libxrandr-dev \
+            libxcursor-dev \
+            libxfixes-dev \
+            libxi-dev \
+            libxss-dev \
+            libwayland-dev \
+            libxkbcommon-dev \
+            libdecor-0-dev \
+            libdrm-dev \
+            libgbm-dev \
+            libegl1-mesa-dev \
+            libgl1-mesa-dev \
+            libgles2-mesa-dev \
+            libvulkan-dev
+
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DBUILD_TESTING=ON \
+            -DPP_COVERAGE=ON
+
+      - name: Build
+        run: cmake --build build -j
+
+      - name: Run tests
+        run: ctest --test-dir build --output-on-failure -j
+
       - name: Coverage report
         run: |
           gcovr -r . --object-directory build --filter 'src/' --exclude-throw-branches \
             --print-summary --xml coverage.xml --html-details coverage.html
+
       - uses: actions/upload-artifact@v4
-        with: { name: coverage, path: "coverage.*" }
+        with:
+          name: coverage
+          path: "coverage.*"
 
   production-build:
     name: production build (no test dependencies)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ninja-build cmake
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-      - run: cmake --build build -j
+
+      - name: Install tools and SDL dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            ninja-build \
+            cmake \
+            libasound2-dev \
+            libpulse-dev \
+            libx11-dev \
+            libxext-dev \
+            libxrandr-dev \
+            libxcursor-dev \
+            libxfixes-dev \
+            libxi-dev \
+            libxss-dev \
+            libwayland-dev \
+            libxkbcommon-dev \
+            libdecor-0-dev \
+            libdrm-dev \
+            libgbm-dev \
+            libegl1-mesa-dev \
+            libgl1-mesa-dev \
+            libgles2-mesa-dev \
+            libvulkan-dev
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build -j
+
       - name: Confirm no test code was built
         run: test ! -e build/tests
