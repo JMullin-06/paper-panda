@@ -429,6 +429,12 @@ void Game::leaveInventory() {
   else enterMenu(State::MainMenu, 2);
 }
 
+// The first key or button currently bound to an action, for on-screen prompts.
+std::string Game::keyName(Action a) const {
+  const auto& list = input_.bindings(a);
+  return list.empty() ? "(none)" : bindingName(list.front());
+}
+
 // How-to text for an ability, built from the player's CURRENT key bindings.
 std::vector<std::string> Game::abilityDetail(const std::string& id) const {
   const auto keys = [&](Action a) { return bindingList(input_.bindings(a)); };
@@ -1210,7 +1216,7 @@ void Game::drawAbilityIntro(Renderer& r, float alpha) {
   lines.emplace_back();
   for (const std::string& line : abilityDetail(std::string(info->id))) lines.push_back(line);
   lines.emplace_back();
-  lines.emplace_back("Press E to continue");
+  lines.emplace_back("Press " + keyName(Action::Interact) + " to continue");
   drawPanel(r, lines);
 }
 
@@ -1220,7 +1226,7 @@ void Game::drawDeathScreen(Renderer& r) {
   r.fillRect({0.f, 0.f, static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)},
              {25, 10, 10, static_cast<Uint8>(fade * 150.f)}, screen);
   if (deadTime_ >= kRespawnDelay) {
-    drawPanel(r, {"YOU DIED", "", "Press E to respawn   Esc: level select"});
+    drawPanel(r, {"YOU DIED", "", "Press " + keyName(Action::Interact) + " to respawn   Esc: level select"});
   }
 }
 
@@ -1229,7 +1235,8 @@ void Game::renderMenu(Renderer& r) {
   switch (state_) {
     case State::MainMenu:
       title = "PAPER PANDA";
-      footer = "W/S: move   E or Space: select   Esc: quit";
+      footer = keyName(Action::MoveUp) + "/" + keyName(Action::MoveDown) + ": move   " +
+               keyName(Action::Interact) + " or " + keyName(Action::Jump) + ": select   Esc: quit";
       break;
     case State::WorldSelect:
       title = "SELECT WORLD";
@@ -1245,23 +1252,24 @@ void Game::renderMenu(Renderer& r) {
       break;
     case State::Settings:
       title = "SETTINGS";
-      footer = "A/D: change   E: select   Esc: back";
+      footer = keyName(Action::MoveLeft) + "/" + keyName(Action::MoveRight) + ": change   " +
+               keyName(Action::Interact) + ": select   Esc: back";
       break;
     case State::Controls:
       title = "CONTROLS";
-      footer = capturing_ ? "Press a key or mouse button...   Esc: cancel" : "E: rebind   Esc: back";
+      footer = capturing_ ? "Press a key or mouse button...   Esc: cancel" : keyName(Action::Interact) + ": rebind   Esc: back";
       break;
     case State::Inventory:
       title = "INVENTORY";
-      footer = "Coins: " + std::to_string(progress_.coins()) + "    E: open   Esc: back";
+      footer = "Coins: " + std::to_string(progress_.coins()) + "    " + keyName(Action::Interact) + ": open   Esc: back";
       break;
     case State::Shop:
       title = "COIN SHOP";
-      footer = "Coins: " + std::to_string(progress_.coins()) + "    E: buy   Esc: back";
+      footer = "Coins: " + std::to_string(progress_.coins()) + "    " + keyName(Action::Interact) + ": buy   Esc: back";
       break;
     case State::Cosmetics:
       title = "COSMETICS";
-      footer = "E: equip   Esc: back";
+      footer = keyName(Action::Interact) + ": equip   Esc: back";
       break;
     default:
       break;
@@ -1338,7 +1346,8 @@ void Game::render(float alpha) {
                                                                  : "World complete!");
     }
     lines.emplace_back();
-    lines.emplace_back(hasNextLevel() ? "E: next level   Esc: level select" : "E: level select");
+    const std::string key = keyName(Action::Interact);
+    lines.emplace_back(hasNextLevel() ? key + ": next level   Esc: level select" : key + ": level select");
     drawPanel(r, lines);
   }
   r.endFrame();
