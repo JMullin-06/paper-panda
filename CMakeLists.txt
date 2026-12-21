@@ -7,6 +7,18 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(FetchContent)
 
+# --- Quality tooling (all opt-in; none of this affects a normal build) ---
+# Sanitizers, e.g. -DPP_SANITIZERS="address;undefined". Applied globally (including
+# third-party code) so instrumented and uninstrumented objects are never mixed.
+set(PP_SANITIZERS "" CACHE STRING "Semicolon-separated sanitizers: address;undefined;thread")
+if(PP_SANITIZERS AND NOT MSVC)
+  string(REPLACE ";" "," _pp_san "${PP_SANITIZERS}")
+  add_compile_options(-fsanitize=${_pp_san} -fno-omit-frame-pointer -fno-sanitize-recover=all)
+  add_link_options(-fsanitize=${_pp_san})
+endif()
+# Coverage (GCC/Clang gcov instrumentation) for the game library only.
+option(PP_COVERAGE "Instrument paperpanda_core for gcov/gcovr coverage" OFF)
+
 # --- SDL3 ---
 find_package(SDL3 QUIET)
 if(NOT SDL3_FOUND)
@@ -25,6 +37,12 @@ FetchContent_Declare(box2d
   GIT_REPOSITORY https://github.com/erincatto/box2d.git
   GIT_TAG v3.1.0)
 FetchContent_MakeAvailable(box2d)
+# Box2D v3.1.0 hard-codes -Werror, and GCC 13 at -O3 reports a false-positive
+# -Wmaybe-uninitialized in distance.c, which breaks every Release build. Keep the warning,
+# but don't let it fail the build of this third-party target.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  target_compile_options(box2d PRIVATE -Wno-error=maybe-uninitialized)
+endif()
 
 # --- nlohmann/json (header-only) ---
 set(JSON_BuildTests OFF CACHE INTERNAL "")
@@ -48,8 +66,9 @@ if(NOT EXISTS ${STB_DIR}/stb_image.h)
   endif()
 endif()
 
-add_executable(paperpanda
-  src/main.cpp
+# All game code lives in a static library so the executable and the test
+# binaries link exactly the same objects. main.cpp is the only exe-only file.
+add_library(paperpanda_core STATIC
   src/core/Game.cpp
   src/input/InputManager.cpp
   src/render/Renderer.cpp
@@ -93,12 +112,28 @@ else()
   set_source_files_properties(third_party/stb/stb_image.cpp PROPERTIES COMPILE_OPTIONS "-w")
 endif()
 
-target_include_directories(paperpanda PRIVATE src)
-target_include_directories(paperpanda SYSTEM PRIVATE ${STB_DIR})
-target_link_libraries(paperpanda PRIVATE SDL3::SDL3 box2d nlohmann_json::nlohmann_json)
+target_include_directories(paperpanda_core PUBLIC src)
+target_include_directories(paperpanda_core SYSTEM PRIVATE ${STB_DIR})
+target_link_libraries(paperpanda_core PUBLIC SDL3::SDL3 box2d nlohmann_json::nlohmann_json)
+if(PP_COVERAGE AND NOT MSVC)
+  target_compile_options(paperpanda_core PUBLIC --coverage -O0 -g)
+  target_link_options(paperpanda_core PUBLIC --coverage)
+endif()
+
+add_executable(paperpanda src/main.cpp)
+target_link_libraries(paperpanda PRIVATE paperpanda_core)
 
 if(MSVC)
+  target_compile_options(paperpanda_core PRIVATE /W4)
   target_compile_options(paperpanda PRIVATE /W4)
 else()
+  target_compile_options(paperpanda_core PRIVATE -Wall -Wextra -Wpedantic)
   target_compile_options(paperpanda PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+
+# --- Tests (opt-in: -DBUILD_TESTING=ON). Normal builds fetch no test dependencies. ---
+option(BUILD_TESTING "Build the Paper Panda test suite" OFF)
+include(CTest)
+if(BUILD_TESTING)
+  add_subdirectory(tests)
 endif()
