@@ -43,6 +43,9 @@ class Renderer {
     void drawDebugText(float x, float y, const std::string& text,
                        SDL_Color color = SDL_Color{40, 30, 20, 255});
 
+    // Text on a small paper plate, readable over any background.
+    void drawLabel(float x, float y, const std::string& text);
+
   private:
     std::unique_ptr<SDL_Renderer, SdlDeleter> renderer_;
     int logicalW_ = 0;

@@ -13,7 +13,7 @@ void drawBossBar(Renderer& r, int logicalW, const std::string& name, float fract
     const float w = static_cast<float>(logicalW);
     const float x = (w - kBarW) * 0.5f;
 
-    r.drawDebugText((w - static_cast<float>(name.size() * 8)) * 0.5f, 12.f, name);
+    r.drawLabel((w - static_cast<float>(name.size() * 8)) * 0.5f, 12.f, name);
     r.fillRect({x - 2.f, kY - 2.f, kBarW + 4.f, kBarH + 4.f}, {30, 20, 15, 255}, screen);
     r.fillRect({x, kY, kBarW, kBarH}, {70, 40, 40, 255}, screen);
     const float fill = std::clamp(std::min(fraction, reveal), 0.f, 1.f);
@@ -45,15 +45,15 @@ void drawHud(Renderer& r, const Player& player, int coins, int logicalW, int log
                    full ? SDL_Color{210, 60, 50, 255} : SDL_Color{90, 80, 75, 255}, screen);
         if (full)
             r.fillRect({x + 2.f, kPad + 2.f, 4.f, 3.f}, {255, 170, 150, 255}, screen);
-
-        // Coin counter, top right.
-        const std::string text = std::to_string(coins);
-        const float textW = static_cast<float>(text.size() * 8);
-        const float cx = static_cast<float>(logicalW) - kPad - textW;
-        r.drawDebugText(cx, kPad + 3.f, text);
-        r.fillRect({cx - 18.f, kPad, 12.f, 14.f}, {120, 80, 20, 255}, screen);
-        r.fillRect({cx - 17.f, kPad + 1.f, 10.f, 12.f}, {250, 205, 60, 255}, screen);
     }
+
+    // Coin counter, top right.
+    const std::string text = std::to_string(coins);
+    const float textW = static_cast<float>(text.size() * 8);
+    const float cx = static_cast<float>(logicalW) - kPad - textW;
+    r.drawLabel(cx, kPad + 3.f, text);
+    r.fillRect({cx - 18.f, kPad, 12.f, 14.f}, {120, 80, 20, 255}, screen);
+    r.fillRect({cx - 17.f, kPad + 1.f, 10.f, 12.f}, {250, 205, 60, 255}, screen);
 
     struct Slot {
         std::string_view id;

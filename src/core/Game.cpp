@@ -1291,8 +1291,8 @@ void Game::render(float alpha) {
   const Player& player = session_->player();
   drawHud(r, player, progress_.coins(), kLogicalW, kLogicalH);
   if (toastTime_ > 0.f) {
-    r.drawDebugText((static_cast<float>(kLogicalW) - static_cast<float>(toastMessage_.size() * 8)) * 0.5f,
-                    14.f, toastMessage_);
+    r.drawLabel((static_cast<float>(kLogicalW) - static_cast<float>(toastMessage_.size() * 8)) * 0.5f,
+                14.f, toastMessage_);
   }
   if (const auto bs = session_->bossStatus()) {
     drawBossBar(r, kLogicalW, bs->name, bs->fraction, bs->reveal, bs->phase, bs->phaseCount);
@@ -1304,18 +1304,18 @@ void Game::render(float alpha) {
     const SDL_FPoint v = player.velocity();
     std::snprintf(line, sizeof line, "hp:%d/%d inv:%d grounded:%d vx:%4.0f vy:%5.0f", player.health(),
                   player.maxHealth(), player.invulnerable(), player.grounded(), v.x, v.y);
-    r.drawDebugText(6.f, kTop, line);
+    r.drawLabel(6.f, kTop, line);
     std::snprintf(line, sizeof line, "dbl:%s sword:%s boom:%s%s swing:%d",
                   player.abilities().doubleJump ? "ON" : "OFF",
                   player.abilities().sword ? "ON" : "OFF",
                   player.abilities().boomerang ? "ON" : "OFF",
                   player.boomerangInFlight() ? "(flying)" : "", player.attackStep());
-    r.drawDebugText(6.f, kTop + 12.f, line);
-    r.drawDebugText(6.f, kTop + 24.f, "F1 overlay F2 dbl F3 sword F4 boxes F5 heal F6 boom");
+    r.drawLabel(6.f, kTop + 12.f, line);
+    r.drawLabel(6.f, kTop + 24.f, "F1 overlay F2 dbl F3 sword F4 boxes F5 heal F6 boom");
     std::snprintf(line, sizeof line, "%s  L%02d  coins here: %d/%d",
                   worlds_.worlds()[worldIndex_].name.c_str(), levelNumber_, session_->coinsFound(),
                   session_->coinsTotal());
-    r.drawDebugText(6.f, kTop + 36.f, line);
+    r.drawLabel(6.f, kTop + 36.f, line);
   }
 
   if (state_ == State::AbilityIntro) drawAbilityIntro(r, alpha);

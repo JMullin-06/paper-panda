@@ -177,4 +177,11 @@ void Renderer::drawDebugText(float x, float y, const std::string& text, SDL_Colo
     SDL_RenderDebugText(renderer_.get(), x, y, text.c_str());
 }
 
+void Renderer::drawLabel(float x, float y, const std::string& text) {
+    const SDL_FRect plate{x - 3.f, y - 2.f, static_cast<float>(text.size() * 8) + 6.f, 12.f};
+    SDL_SetRenderDrawColor(renderer_.get(), 245, 235, 210, 215);
+    SDL_RenderFillRect(renderer_.get(), &plate);
+    drawDebugText(x, y, text);
+}
+
 } // namespace pp
