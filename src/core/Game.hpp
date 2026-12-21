@@ -140,7 +140,7 @@ class Game {
     float toastTime_ = 0.f;   // "checkpoint reached" message timer
     float messageTime_ = 0.f; // menu error message timer
     bool running_ = true;
-    bool debugOverlay_ = true;
+    bool debugOverlay_ = false; // F1 in Debug builds
     bool debugBoxes_ = false;
 };
 

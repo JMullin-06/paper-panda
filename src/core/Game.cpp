@@ -982,16 +982,20 @@ void Game::handleEvents() {
       enterMenu(State::Paused);  // alt-tabbing away pauses
     }
 
-    // Temporary developer shortcuts (raw keys on purpose; not rebindable).
     if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
-      if (e.key.scancode == SDL_SCANCODE_F1) debugOverlay_ = !debugOverlay_;
-      if (e.key.scancode == SDL_SCANCODE_F4) debugBoxes_ = !debugBoxes_;
       if (e.key.scancode == SDL_SCANCODE_F11) {
         captureWindowSettings();  // remember the windowed size before going fullscreen
         settings_.fullscreen = !settings_.fullscreen;
         applySettings();
         saveDirty_ = true;
       }
+    }
+
+#ifdef PP_DEV_TOOLS
+    // Developer shortcuts (raw keys on purpose; not rebindable).
+    if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+      if (e.key.scancode == SDL_SCANCODE_F1) debugOverlay_ = !debugOverlay_;
+      if (e.key.scancode == SDL_SCANCODE_F4) debugBoxes_ = !debugBoxes_;
       if (e.key.scancode == SDL_SCANCODE_F7) {
         progress_.debugUnlockAll = !progress_.debugUnlockAll;
         if (isMenu(state_)) enterMenu(state_, menu_.selected());  // refresh lock states
@@ -1004,6 +1008,7 @@ void Game::handleEvents() {
         if (e.key.scancode == SDL_SCANCODE_F6) p.abilities().boomerang = !p.abilities().boomerang;
       }
     }
+#endif
   }
 }
 
