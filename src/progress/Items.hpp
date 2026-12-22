@@ -12,6 +12,13 @@ struct RelicDef {
   std::string description;
 };
 
+// A piece of the ancient map; the boss of each island drops one.
+struct MapPieceDef {
+  std::string id;
+  std::string name;
+  std::string description;
+};
+
 struct UpgradeDef {
   enum class Effect { SwordDamage, BoomerangDamage };
   std::string id;
@@ -37,13 +44,16 @@ public:
   static ItemDatabase load(const std::filesystem::path& file);
 
   const std::vector<RelicDef>& relics() const { return relics_; }
+  const std::vector<MapPieceDef>& mapPieces() const { return mapPieces_; }
   const std::vector<UpgradeDef>& upgrades() const { return upgrades_; }
   const std::vector<CosmeticDef>& cosmetics() const { return cosmetics_; }
   const RelicDef* relic(const std::string& id) const;        // nullptr if unknown
+  const MapPieceDef* mapPiece(const std::string& id) const;  // nullptr if unknown
   const CosmeticDef* cosmetic(const std::string& id) const;  // nullptr if unknown
 
 private:
   std::vector<RelicDef> relics_;
+  std::vector<MapPieceDef> mapPieces_;
   std::vector<UpgradeDef> upgrades_;
   std::vector<CosmeticDef> cosmetics_;
 };

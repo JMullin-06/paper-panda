@@ -44,6 +44,9 @@ json toJson(const SaveData& d) {
   json relics = json::array();
   for (const std::string& id : d.progress.relics()) relics.push_back(id);
   progress["relics"] = relics;
+  json mapPieces = json::array();
+  for (const std::string& id : d.progress.mapPieces()) mapPieces.push_back(id);
+  progress["mapPieces"] = mapPieces;
   json upgrades = json::object();
   for (const auto& [id, level] : d.progress.upgrades()) upgrades[id] = level;
   progress["upgrades"] = upgrades;
@@ -95,7 +98,6 @@ std::set<int> readInts(const json& node, const char* key) {
 }
 
 SaveData fromJson(const json& root) {
-  // Migration hook: when kVersion grows, upgrade older documents here.
   const int version = root.value("version", 0);
   if (version < 1 || version > SaveFile::kVersion) {
     throw std::runtime_error("unsupported save version " + std::to_string(version));
@@ -135,8 +137,14 @@ SaveData fromJson(const json& root) {
     if (p.contains("cosmetics")) {
       for (const json& v : p["cosmetics"]) d.progress.addCosmetic(v.get<std::string>());
     }
+    if (p.contains("mapPieces")) {
+      for (const json& v : p["mapPieces"]) d.progress.addMapPiece(v.get<std::string>());
+    }
     d.progress.equipCosmetic(p.value("equipped", std::string{}));
   }
+  // Migration 1 -> 2: Bamboo Forest was redesigned as five levels, so v1 level records no
+  // longer describe the same levels. Everything else (coins, abilities, hearts...) carries over.
+  if (version < 2) d.progress.resetWorldRecordsKeepingHearts("bamboo_forest");
 
   if (root.contains("settings")) {
     const json& s = root["settings"];

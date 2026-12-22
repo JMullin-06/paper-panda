@@ -290,7 +290,7 @@ def level_04():
               extra_objects=extra)
 
 
-def level_12():
+def level_05():
     g = Grid(30, 16)
     for r in range(12, 16):          # floor
         g.fill(r, 0, 29)
@@ -303,7 +303,7 @@ def level_12():
         rect_obj(5, "seal", "ArenaSeal", 7 * TILE, 1 * TILE, TILE, 11 * TILE),
         point_obj(6, "checkpoint_a", "Checkpoint", 4 * TILE + 16, 12 * TILE),
     ]
-    write_map(f"{LEVEL_DIR}/level_12.tmj", g,
+    write_map(f"{LEVEL_DIR}/level_05.tmj", g,
               spawn_feet=(2 * TILE + 16, 12 * TILE),
               exit_rect=(25 * TILE, 9 * TILE, 2 * TILE, 3 * TILE),
               extra_objects=extra)
@@ -316,5 +316,5 @@ if __name__ == "__main__":
     level_02()
     level_03()
     level_04()
-    level_12()
+    level_05()
     print("Wrote tileset and 3 levels under assets/")

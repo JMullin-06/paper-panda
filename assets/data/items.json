@@ -7,6 +7,18 @@
     { "id": "master_seal", "name": "Master's Seal",
       "description": "The seal of a long-gone martial arts master." }
   ],
+  "mapPieces": [
+    { "id": "map_bamboo_forest", "name": "Bamboo Forest Map Piece",
+      "description": "A torn piece of the ancient map. It charts the sea route onward from the Bamboo Forest." },
+    { "id": "map_sunken_temple", "name": "Sunken Temple Map Piece",
+      "description": "A torn piece of the ancient map. It charts the sea route onward from the Sunken Temple." },
+    { "id": "map_frozen_peaks", "name": "Frozen Peaks Map Piece",
+      "description": "A torn piece of the ancient map. It charts the sea route onward from the Frozen Peaks." },
+    { "id": "map_crimson_wasteland", "name": "Crimson Wasteland Map Piece",
+      "description": "A torn piece of the ancient map. It charts the sea route onward from the Crimson Wasteland." },
+    { "id": "map_shadow_fortress", "name": "Shadow Fortress Map Piece",
+      "description": "A torn piece of the ancient map. It charts the sea route onward from the Shadow Fortress." }
+  ],
   "upgrades": [
     { "id": "sword_edge", "name": "Sharpened Edge",
       "description": "Sword hits deal 3 more damage per level.",

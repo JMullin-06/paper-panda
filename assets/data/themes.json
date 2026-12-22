@@ -1,5 +1,5 @@
 {
-  "levelOverrides": { "bamboo_forest/12": "bamboo_dusk" },
+  "levelOverrides": { "bamboo_forest/05": "bamboo_dusk" },
   "themes": {
     "bamboo_forest": {
       "sky": { "top": [188, 214, 196], "bottom": [238, 232, 206] },

@@ -46,6 +46,7 @@ WorldDatabase WorldDatabase::load(const std::filesystem::path& file) {
             def.name = w.value("name", "");
             def.levelCount = w.value("levelCount", kLevelsPerWorld);
             def.levelPattern = w.value("levelPattern", "");
+            def.mapPiece = w.value("mapPiece", "");
             if (def.id.empty() || def.levelPattern.find(kLevelToken) == std::string::npos) {
                 throw std::runtime_error(
                     file.string() + ": each world needs an 'id' and a 'levelPattern' containing " +

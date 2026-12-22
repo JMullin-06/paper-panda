@@ -31,8 +31,10 @@ int ProgressState::completedCount(const WorldDef& world) const {
 
 bool ProgressState::worldUnlocked(const WorldDatabase& db, std::size_t worldIndex) const {
   if (debugUnlockAll || worldIndex == 0) return true;
-  // A world opens when the previous world's last level (its boss) is complete.
   const WorldDef& prev = db.worlds().at(worldIndex - 1);
+  // A world opens with the map piece its predecessor's boss drops. Worlds that define no
+  // piece fall back to "the previous world's last level (its boss) is complete".
+  if (!prev.mapPiece.empty()) return ownsMapPiece(prev.mapPiece);
   return levelComplete(prev.id, prev.levelCount);
 }
 
@@ -80,7 +82,22 @@ std::optional<std::pair<std::string, int>> ProgressState::lastPlayed() const {
 
 bool ProgressState::hasProgress() const {
   return !levels_.empty() || coins_ > 0 || !lastPlayed_.empty() || abilities_.sword ||
-         abilities_.doubleJump || abilities_.boomerang;
+         abilities_.doubleJump || abilities_.boomerang || !mapPieces_.empty();
+}
+
+void ProgressState::resetWorldRecordsKeepingHearts(const std::string& worldId) {
+  const std::string prefix = worldId + "/";
+  for (auto it = levels_.begin(); it != levels_.end();) {
+    if (it->first.compare(0, prefix.size(), prefix) != 0) {
+      ++it;
+      continue;
+    }
+    LevelRecord kept;
+    kept.hearts = it->second.hearts;
+    if (kept.hearts.empty()) it = levels_.erase(it);
+    else (it++)->second = std::move(kept);
+  }
+  if (lastPlayed_.compare(0, prefix.size(), prefix) == 0) lastPlayed_.clear();
 }
 
 bool ProgressState::recordHeart(const std::string& worldId, int levelNumber, int objectId) {

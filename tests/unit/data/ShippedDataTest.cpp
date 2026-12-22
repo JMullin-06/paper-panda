@@ -177,6 +177,16 @@ TEST(ShippedData, EveryWorldThatHasLevelsOnDiskHasATheme) {
     }
 }
 
+TEST(ShippedData, EveryWorldHasFiveLevelsAndANamedMapPiece) {
+    const auto worlds = WorldDatabase::load(assetPath("data/worlds.json"));
+    const auto items = ItemDatabase::load(assetPath("data/items.json"));
+    for (const WorldDef& w : worlds.worlds()) {
+        EXPECT_EQ(w.levelCount, kLevelsPerWorld) << w.id;
+        ASSERT_FALSE(w.mapPiece.empty()) << w.id;
+        EXPECT_NE(items.mapPiece(w.mapPiece), nullptr) << w.id << ": piece '" << w.mapPiece << "'";
+    }
+}
+
 // Informational: lists planned content that has no level file yet. Never fails; the output
 // shows up in `ctest -V` so the gap stays visible without blocking development.
 TEST(ShippedData, PlannedContentReport) {
