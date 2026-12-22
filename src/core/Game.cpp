@@ -446,8 +446,8 @@ std::vector<std::string> Game::abilityDetail(const std::string& id) const {
   }
   if (id == "doubleJump") {
     return {"Press " + keys(Action::Jump) + " again in midair to jump twice.",
-            "It comes back when you land or bounce off something.",
-            "On a wall, " + keys(Action::Jump) + " kicks you away from it."};
+            "Push into a wall to slide down it, then " + keys(Action::Jump) + " kicks you off.",
+            "The extra jump comes back when you land or bounce off something."};
   }
   if (id == "boomerang") {
     return {"Throw: " + keys(Action::BoomerangThrow) + ". It curves back to you.",
@@ -620,7 +620,7 @@ void Game::enterMenu(State menuState, int selected) {
       const Abilities& ab = progress_.abilities();
       const auto owned = [](bool b) { return std::string(b ? "OWNED" : "LOCKED"); };
       items.push_back({"Sword", owned(ab.sword), true});
-      items.push_back({"Double jump", owned(ab.doubleJump), true});
+      items.push_back({"Jump boots", owned(ab.doubleJump), true});
       items.push_back({"Boomerang", owned(ab.boomerang), true});
       items.push_back({"Heart containers", "+" + std::to_string(progress_.heartCount()), true});
       items.push_back({"Relics", std::to_string(progress_.relics().size()) + "/" +
