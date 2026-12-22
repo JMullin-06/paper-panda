@@ -148,36 +148,43 @@ def rect_obj(oid, name, cls, x, y, w, h, props=None):
 
 
 def level_01():
-    g = Grid(50, 22)
-    g.fill(18, 6, 10)    # stepping stones, each 2 tiles above the last
-    g.fill(16, 12, 16)
-    g.fill(14, 18, 22)
-    g.fill(12, 24, 29)
-    g.fill(8, 31, 35)    # 4 tiles above the last one: needs the double jump
-    g.fill(18, 38, 42)
-    g.fill(18, 44, 45)   # 2-tile-high block to test walls
-    g.fill(19, 44, 45)
-    for r in (20, 21):   # floor with a 4-tile pit (cols 30-33): needs a sprint jump
-        g.fill(r, 0, 29)
-        g.fill(r, 34, 49)
+    """Movement lab: walk, jump, variable jump, sprint-jump, coins, checkpoints. No enemies."""
+    g = Grid(60, 22)
+    for r in (20, 21):                  # floor, with two pits
+        g.fill(r, 0, 19)                # pit A (cols 20-21): 2 tiles, a plain jump clears it
+        g.fill(r, 22, 45)               # pit B (cols 46-49): 4 tiles, needs a sprint jump
+        g.fill(r, 50, 59)
+    g.fill(19, 13, 13)                  # a 2-tile-high block: jump over it
+    g.fill(18, 13, 13)
+    g.fill(18, 26, 28)                  # stepping stones, 2 tiles apart in height:
+    g.fill(16, 31, 33)                  # hold jump for the tall hops (optional, coins on top)
+    g.fill(14, 36, 38)
+
+    def hint(oid, name, col, cols, text):
+        return rect_obj(oid, name, "Hint", col * TILE, 16 * TILE, cols * TILE, 5 * TILE, {"text": text})
+
     extra = [
-        point_obj(3, "sword", "AbilityPickup", 14 * TILE + 16, 20 * TILE, {"ability": "sword"}),
-        point_obj(4, "dummy_a", "TrainingDummy", 20 * TILE + 16, 20 * TILE),
-        point_obj(5, "dummy_b", "TrainingDummy", 26 * TILE + 16, 20 * TILE),
-        point_obj(6, "beetle_a", "Enemy", 9 * TILE + 16, 20 * TILE, {"enemy": "moss_beetle"}),
-        point_obj(7, "boar_a", "Enemy", 36 * TILE + 16, 20 * TILE, {"enemy": "bristle_boar"}),
-        point_obj(8, "beetle_b", "Enemy", 40 * TILE + 16, 18 * TILE, {"enemy": "moss_beetle"}),
-        point_obj(9, "checkpoint_a", "Checkpoint", 35 * TILE + 16, 20 * TILE),
-        point_obj(10, "coin_a", "Coin", 8 * TILE + 16, 18 * TILE - 24),
-        point_obj(11, "coin_b", "Coin", 14 * TILE + 16, 16 * TILE - 24),
-        point_obj(12, "coin_c", "Coin", 20 * TILE + 16, 14 * TILE - 24),
-        point_obj(13, "coin_d", "Coin", 26 * TILE + 16, 12 * TILE - 24),
-        point_obj(14, "coin_e", "Coin", 33 * TILE + 16, 8 * TILE - 24),  # needs the double jump
-        point_obj(15, "relic_seal", "Relic", 34 * TILE + 16, 8 * TILE - 24, {"id": "master_seal"}),
+        hint(3, "hint_move", 1, 8, "Move with {moveLeft} and {moveRight}"),
+        hint(4, "hint_jump", 9, 4, "Press {jump} to jump over the block\nHold it longer to jump higher"),
+        hint(5, "hint_gap", 16, 4, "Gaps hurt: jump across!\nYou restart at the last checkpoint"),
+        hint(6, "hint_stones", 24, 6, "Hold {jump} for tall jumps\nCollect the coins up the stones"),
+        hint(7, "hint_sprint", 40, 5, "Hold {sprint} while running to go faster\nSprint, then {jump} to cross wide gaps"),
+        point_obj(8, "checkpoint_a", "Checkpoint", 17 * TILE + 16, 20 * TILE),
+        point_obj(9, "checkpoint_b", "Checkpoint", 43 * TILE + 16, 20 * TILE),
+        point_obj(10, "coin_a", "Coin", 5 * TILE + 16, 20 * TILE - 24),
+        point_obj(11, "coin_b", "Coin", 7 * TILE + 16, 20 * TILE - 24),
+        point_obj(12, "coin_c", "Coin", 13 * TILE + 16, 17 * TILE),      # over the block
+        point_obj(13, "coin_d", "Coin", 20 * TILE + 32, 18 * TILE),      # over pit A
+        point_obj(14, "coin_e", "Coin", 27 * TILE + 16, 18 * TILE - 24),
+        point_obj(15, "coin_f", "Coin", 32 * TILE + 16, 16 * TILE - 24),
+        point_obj(16, "coin_g", "Coin", 37 * TILE + 16, 14 * TILE - 24),
+        point_obj(17, "coin_h", "Coin", 47 * TILE + 16, 18 * TILE - 8),  # over pit B
+        point_obj(18, "coin_i", "Coin", 48 * TILE + 16, 18 * TILE - 8),
+        point_obj(19, "coin_j", "Coin", 53 * TILE + 16, 20 * TILE - 24),
     ]
     write_map(f"{LEVEL_DIR}/level_01.tmj", g,
               spawn_feet=(3 * TILE + 16, 20 * TILE),
-              exit_rect=(47 * TILE, 17 * TILE, 2 * TILE, 3 * TILE),
+              exit_rect=(56 * TILE, 17 * TILE, 2 * TILE, 3 * TILE),
               extra_objects=extra)
 
 
