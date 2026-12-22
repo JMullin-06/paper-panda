@@ -1,0 +1,517 @@
+From c70102065779973b08e1036b86bf3049bd99752f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 20:29:03 +0000
+Subject: [PATCH 1/5] Fix boomerang missing breakable walls on wall bounce
+
+---
+ src/gameplay/Boomerang.cpp |  9 +++++++++
+ src/gameplay/Boomerang.hpp |  9 +++++++++
+ src/gameplay/Breakable.hpp |  2 ++
+ src/world/LevelSession.cpp | 10 ++++++++++
+ 4 files changed, 30 insertions(+)
+
+diff --git a/src/gameplay/Boomerang.cpp b/src/gameplay/Boomerang.cpp
+index 4ae755d..2d3ac1a 100644
+--- a/src/gameplay/Boomerang.cpp
++++ b/src/gameplay/Boomerang.cpp
+@@ -18,6 +18,7 @@ void Boomerang::reset() {
+     phase_ = Phase::Idle;
+     trailCount_ = 0;
+     bounce_.reset();
++    wallStrike_.reset();
+ }
+ 
+ void Boomerang::throwFrom(SDL_FPoint origin, SDL_FPoint dir, int facing) {
+@@ -33,6 +34,7 @@ void Boomerang::throwFrom(SDL_FPoint origin, SDL_FPoint dir, int facing) {
+     trailCount_ = 0;
+     trailTimer_ = 0.f;
+     bounce_.reset();
++    wallStrike_.reset();
+     ++leg_;
+ }
+ 
+@@ -60,6 +62,12 @@ std::optional<SDL_FPoint> Boomerang::consumeBounce() {
+     return b;
+ }
+ 
++std::optional<Boomerang::WallStrike> Boomerang::consumeWallStrike() {
++    const auto s = wallStrike_;
++    wallStrike_.reset();
++    return s;
++}
++
+ void Boomerang::pushTrail(SDL_FPoint p) {
+     for (int i = kTrail - 1; i > 0; --i)
+         trail_[static_cast<std::size_t>(i)] = trail_[static_cast<std::size_t>(i - 1)];
+@@ -90,6 +98,7 @@ bool Boomerang::update(float dt, const Level& level, SDL_FPoint target) {
+         pos_.y += vel_.y * dt;
+ 
+         if (level.overlapsSolid(hitbox())) {
++            wallStrike_ = WallStrike{hitbox(), currentHit()};
+             pos_ = prev_; // back out of the wall (or closed gate)
+             bounce_ = pos_;
+             vel_ = {-vel_.x * 0.4f, -vel_.y * 0.4f};
+diff --git a/src/gameplay/Boomerang.hpp b/src/gameplay/Boomerang.hpp
+index 3d5af03..7537862 100644
+--- a/src/gameplay/Boomerang.hpp
++++ b/src/gameplay/Boomerang.hpp
+@@ -41,6 +41,14 @@ class Boomerang {
+     // Set when the outbound leg hit a wall since the last call (for sparks/sound).
+     std::optional<SDL_FPoint> consumeBounce();
+ 
++    // Set when the outbound leg struck something solid: the box where it made
++    // contact (before backing out) and that leg's hit. Consumed once.
++    struct WallStrike {
++        SDL_FRect box;
++        Hit hit;
++    };
++    std::optional<WallStrike> consumeWallStrike();
++
+     void render(Renderer& r, const Camera& cam, float alpha) const;
+ 
+   private:
+@@ -60,6 +68,7 @@ class Boomerang {
+     float angle_ = 0.f;
+     std::uint32_t leg_ = 0;
+     std::optional<SDL_FPoint> bounce_;
++    std::optional<WallStrike> wallStrike_;
+ 
+     std::array<SDL_FPoint, kTrail> trail_{};
+     int trailCount_ = 0;
+diff --git a/src/gameplay/Breakable.hpp b/src/gameplay/Breakable.hpp
+index cd31e18..25910df 100644
+--- a/src/gameplay/Breakable.hpp
++++ b/src/gameplay/Breakable.hpp
+@@ -21,6 +21,8 @@ public:
+   SDL_FRect hurtbox() const override;
+   bool takeHit(const Hit& hit) override;
+   bool dead() const { return broken_; }
++  // Treat this attack as already applied, so it can't damage the wall.
++  void ignoreAttack(std::uint32_t attackId) { lastAttackId_ = attackId; }
+ 
+   // True exactly once, on the first call after it breaks.
+   bool consumeBroken() {
+diff --git a/src/world/LevelSession.cpp b/src/world/LevelSession.cpp
+index 7dfa91f..f491be4 100644
+--- a/src/world/LevelSession.cpp
++++ b/src/world/LevelSession.cpp
+@@ -663,11 +663,21 @@ void LevelSession::resolveSwordHits() {
+ 
+ void LevelSession::resolveBoomerangHits() {
+   if (!boomerang_.active()) return;
++  // A wall stops the boomerang just short of the wall's hurtbox, so breakables
++  // are also tested where it actually struck.
++  const auto wallStrike = boomerang_.consumeWallStrike();
++  if (wallStrike) hitTargets(breakables_, wallStrike->box, wallStrike->hit, particles_, shake_, sfx_);
+   const SDL_FRect box = boomerang_.hitbox();
+   const Hit hit = boomerang_.currentHit();
+   hitTargets(dummies_, box, hit, particles_, shake_, sfx_);
+   hitTargets(enemies_, box, hit, particles_, shake_, sfx_);
+   hitTargets(bosses_, box, hit, particles_, shake_, sfx_);
++  if (wallStrike) {  // one bounce is one hit: the return leg must not count it again
++    for (Breakable& b : breakables_) {
++      const SDL_FRect wall = b.hurtbox();
++      if (SDL_HasRectIntersectionFloat(&wallStrike->box, &wall)) b.ignoreAttack(hit.attackId);
++    }
++  }
+   hitTargets(breakables_, box, hit, particles_, shake_, sfx_);
+   for (Projectile& p : projectiles_) {
+     const SDL_FRect pr = p.rect();
+-- 
+2.43.0
+
+
+From 472dd124e546a46efb98b174c681671090355566 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 20:29:03 +0000
+Subject: [PATCH 2/5] Put HUD, toast and debug text on readable plates
+
+---
+ src/core/Game.cpp       | 12 ++++++------
+ src/render/Renderer.cpp |  7 +++++++
+ src/render/Renderer.hpp |  3 +++
+ src/ui/Hud.cpp          | 18 +++++++++---------
+ 4 files changed, 25 insertions(+), 15 deletions(-)
+
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index 335319b..e69d4dc 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -1291,8 +1291,8 @@ void Game::render(float alpha) {
+   const Player& player = session_->player();
+   drawHud(r, player, progress_.coins(), kLogicalW, kLogicalH);
+   if (toastTime_ > 0.f) {
+-    r.drawDebugText((static_cast<float>(kLogicalW) - static_cast<float>(toastMessage_.size() * 8)) * 0.5f,
+-                    14.f, toastMessage_);
++    r.drawLabel((static_cast<float>(kLogicalW) - static_cast<float>(toastMessage_.size() * 8)) * 0.5f,
++                14.f, toastMessage_);
+   }
+   if (const auto bs = session_->bossStatus()) {
+     drawBossBar(r, kLogicalW, bs->name, bs->fraction, bs->reveal, bs->phase, bs->phaseCount);
+@@ -1304,18 +1304,18 @@ void Game::render(float alpha) {
+     const SDL_FPoint v = player.velocity();
+     std::snprintf(line, sizeof line, "hp:%d/%d inv:%d grounded:%d vx:%4.0f vy:%5.0f", player.health(),
+                   player.maxHealth(), player.invulnerable(), player.grounded(), v.x, v.y);
+-    r.drawDebugText(6.f, kTop, line);
++    r.drawLabel(6.f, kTop, line);
+     std::snprintf(line, sizeof line, "dbl:%s sword:%s boom:%s%s swing:%d",
+                   player.abilities().doubleJump ? "ON" : "OFF",
+                   player.abilities().sword ? "ON" : "OFF",
+                   player.abilities().boomerang ? "ON" : "OFF",
+                   player.boomerangInFlight() ? "(flying)" : "", player.attackStep());
+-    r.drawDebugText(6.f, kTop + 12.f, line);
+-    r.drawDebugText(6.f, kTop + 24.f, "F1 overlay F2 dbl F3 sword F4 boxes F5 heal F6 boom");
++    r.drawLabel(6.f, kTop + 12.f, line);
++    r.drawLabel(6.f, kTop + 24.f, "F1 overlay F2 dbl F3 sword F4 boxes F5 heal F6 boom");
+     std::snprintf(line, sizeof line, "%s  L%02d  coins here: %d/%d",
+                   worlds_.worlds()[worldIndex_].name.c_str(), levelNumber_, session_->coinsFound(),
+                   session_->coinsTotal());
+-    r.drawDebugText(6.f, kTop + 36.f, line);
++    r.drawLabel(6.f, kTop + 36.f, line);
+   }
+ 
+   if (state_ == State::AbilityIntro) drawAbilityIntro(r, alpha);
+diff --git a/src/render/Renderer.cpp b/src/render/Renderer.cpp
+index f3a54e2..96af91f 100644
+--- a/src/render/Renderer.cpp
++++ b/src/render/Renderer.cpp
+@@ -177,4 +177,11 @@ void Renderer::drawDebugText(float x, float y, const std::string& text, SDL_Colo
+     SDL_RenderDebugText(renderer_.get(), x, y, text.c_str());
+ }
+ 
++void Renderer::drawLabel(float x, float y, const std::string& text) {
++    const SDL_FRect plate{x - 3.f, y - 2.f, static_cast<float>(text.size() * 8) + 6.f, 12.f};
++    SDL_SetRenderDrawColor(renderer_.get(), 245, 235, 210, 215);
++    SDL_RenderFillRect(renderer_.get(), &plate);
++    drawDebugText(x, y, text);
++}
++
+ } // namespace pp
+\ No newline at end of file
+diff --git a/src/render/Renderer.hpp b/src/render/Renderer.hpp
+index f0eb8f5..41824dc 100644
+--- a/src/render/Renderer.hpp
++++ b/src/render/Renderer.hpp
+@@ -43,6 +43,9 @@ class Renderer {
+     void drawDebugText(float x, float y, const std::string& text,
+                        SDL_Color color = SDL_Color{40, 30, 20, 255});
+ 
++    // Text on a small paper plate, readable over any background.
++    void drawLabel(float x, float y, const std::string& text);
++
+   private:
+     std::unique_ptr<SDL_Renderer, SdlDeleter> renderer_;
+     int logicalW_ = 0;
+diff --git a/src/ui/Hud.cpp b/src/ui/Hud.cpp
+index fa65ef0..1809c72 100644
+--- a/src/ui/Hud.cpp
++++ b/src/ui/Hud.cpp
+@@ -13,7 +13,7 @@ void drawBossBar(Renderer& r, int logicalW, const std::string& name, float fract
+     const float w = static_cast<float>(logicalW);
+     const float x = (w - kBarW) * 0.5f;
+ 
+-    r.drawDebugText((w - static_cast<float>(name.size() * 8)) * 0.5f, 12.f, name);
++    r.drawLabel((w - static_cast<float>(name.size() * 8)) * 0.5f, 12.f, name);
+     r.fillRect({x - 2.f, kY - 2.f, kBarW + 4.f, kBarH + 4.f}, {30, 20, 15, 255}, screen);
+     r.fillRect({x, kY, kBarW, kBarH}, {70, 40, 40, 255}, screen);
+     const float fill = std::clamp(std::min(fraction, reveal), 0.f, 1.f);
+@@ -45,16 +45,16 @@ void drawHud(Renderer& r, const Player& player, int coins, int logicalW, int log
+                    full ? SDL_Color{210, 60, 50, 255} : SDL_Color{90, 80, 75, 255}, screen);
+         if (full)
+             r.fillRect({x + 2.f, kPad + 2.f, 4.f, 3.f}, {255, 170, 150, 255}, screen);
+-
+-        // Coin counter, top right.
+-        const std::string text = std::to_string(coins);
+-        const float textW = static_cast<float>(text.size() * 8);
+-        const float cx = static_cast<float>(logicalW) - kPad - textW;
+-        r.drawDebugText(cx, kPad + 3.f, text);
+-        r.fillRect({cx - 18.f, kPad, 12.f, 14.f}, {120, 80, 20, 255}, screen);
+-        r.fillRect({cx - 17.f, kPad + 1.f, 10.f, 12.f}, {250, 205, 60, 255}, screen);
+     }
+ 
++    // Coin counter, top right.
++    const std::string text = std::to_string(coins);
++    const float textW = static_cast<float>(text.size() * 8);
++    const float cx = static_cast<float>(logicalW) - kPad - textW;
++    r.drawLabel(cx, kPad + 3.f, text);
++    r.fillRect({cx - 18.f, kPad, 12.f, 14.f}, {120, 80, 20, 255}, screen);
++    r.fillRect({cx - 17.f, kPad + 1.f, 10.f, 12.f}, {250, 205, 60, 255}, screen);
++
+     struct Slot {
+         std::string_view id;
+         SDL_Color tint;
+-- 
+2.43.0
+
+
+From d8d2af3c9786e6e47ca13cb0a625307ad297cc2f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 20:29:03 +0000
+Subject: [PATCH 3/5] Limit developer shortcuts to Debug builds; overlay off by
+ default
+
+---
+ CMakeLists.txt    |  2 ++
+ src/core/Game.cpp | 11 ++++++++---
+ src/core/Game.hpp |  2 +-
+ 3 files changed, 11 insertions(+), 4 deletions(-)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 4640a70..b0f4c31 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -149,6 +149,8 @@ endif()
+ 
+ target_include_directories(paperpanda_core PUBLIC src)
+ target_include_directories(paperpanda_core SYSTEM PRIVATE ${STB_DIR})
++# Developer shortcuts (F1-F7) exist only in Debug builds.
++target_compile_definitions(paperpanda_core PRIVATE $<$<CONFIG:Debug>:PP_DEV_TOOLS>)
+ 
+ target_link_libraries(paperpanda_core PUBLIC
+   SDL3::SDL3
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index e69d4dc..16c418a 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -982,16 +982,20 @@ void Game::handleEvents() {
+       enterMenu(State::Paused);  // alt-tabbing away pauses
+     }
+ 
+-    // Temporary developer shortcuts (raw keys on purpose; not rebindable).
+     if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+-      if (e.key.scancode == SDL_SCANCODE_F1) debugOverlay_ = !debugOverlay_;
+-      if (e.key.scancode == SDL_SCANCODE_F4) debugBoxes_ = !debugBoxes_;
+       if (e.key.scancode == SDL_SCANCODE_F11) {
+         captureWindowSettings();  // remember the windowed size before going fullscreen
+         settings_.fullscreen = !settings_.fullscreen;
+         applySettings();
+         saveDirty_ = true;
+       }
++    }
++
++#ifdef PP_DEV_TOOLS
++    // Developer shortcuts (raw keys on purpose; not rebindable).
++    if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
++      if (e.key.scancode == SDL_SCANCODE_F1) debugOverlay_ = !debugOverlay_;
++      if (e.key.scancode == SDL_SCANCODE_F4) debugBoxes_ = !debugBoxes_;
+       if (e.key.scancode == SDL_SCANCODE_F7) {
+         progress_.debugUnlockAll = !progress_.debugUnlockAll;
+         if (isMenu(state_)) enterMenu(state_, menu_.selected());  // refresh lock states
+@@ -1004,6 +1008,7 @@ void Game::handleEvents() {
+         if (e.key.scancode == SDL_SCANCODE_F6) p.abilities().boomerang = !p.abilities().boomerang;
+       }
+     }
++#endif
+   }
+ }
+ 
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index 42ed46d..42114ef 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -140,7 +140,7 @@ class Game {
+     float toastTime_ = 0.f;   // "checkpoint reached" message timer
+     float messageTime_ = 0.f; // menu error message timer
+     bool running_ = true;
+-    bool debugOverlay_ = true;
++    bool debugOverlay_ = false; // F1 in Debug builds
+     bool debugBoxes_ = false;
+ };
+ 
+-- 
+2.43.0
+
+
+From 18add6673029bc0732faebfeb3f6ddaa9361ff0e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 20:29:03 +0000
+Subject: [PATCH 4/5] Show current key bindings in prompts and menu footers
+
+---
+ src/core/Game.cpp | 27 ++++++++++++++++++---------
+ src/core/Game.hpp |  1 +
+ 2 files changed, 19 insertions(+), 9 deletions(-)
+
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index 16c418a..1944139 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -429,6 +429,12 @@ void Game::leaveInventory() {
+   else enterMenu(State::MainMenu, 2);
+ }
+ 
++// The first key or button currently bound to an action, for on-screen prompts.
++std::string Game::keyName(Action a) const {
++  const auto& list = input_.bindings(a);
++  return list.empty() ? "(none)" : bindingName(list.front());
++}
++
+ // How-to text for an ability, built from the player's CURRENT key bindings.
+ std::vector<std::string> Game::abilityDetail(const std::string& id) const {
+   const auto keys = [&](Action a) { return bindingList(input_.bindings(a)); };
+@@ -1210,7 +1216,7 @@ void Game::drawAbilityIntro(Renderer& r, float alpha) {
+   lines.emplace_back();
+   for (const std::string& line : abilityDetail(std::string(info->id))) lines.push_back(line);
+   lines.emplace_back();
+-  lines.emplace_back("Press E to continue");
++  lines.emplace_back("Press " + keyName(Action::Interact) + " to continue");
+   drawPanel(r, lines);
+ }
+ 
+@@ -1220,7 +1226,7 @@ void Game::drawDeathScreen(Renderer& r) {
+   r.fillRect({0.f, 0.f, static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)},
+              {25, 10, 10, static_cast<Uint8>(fade * 150.f)}, screen);
+   if (deadTime_ >= kRespawnDelay) {
+-    drawPanel(r, {"YOU DIED", "", "Press E to respawn   Esc: level select"});
++    drawPanel(r, {"YOU DIED", "", "Press " + keyName(Action::Interact) + " to respawn   Esc: level select"});
+   }
+ }
+ 
+@@ -1229,7 +1235,8 @@ void Game::renderMenu(Renderer& r) {
+   switch (state_) {
+     case State::MainMenu:
+       title = "PAPER PANDA";
+-      footer = "W/S: move   E or Space: select   Esc: quit";
++      footer = keyName(Action::MoveUp) + "/" + keyName(Action::MoveDown) + ": move   " +
++               keyName(Action::Interact) + " or " + keyName(Action::Jump) + ": select   Esc: quit";
+       break;
+     case State::WorldSelect:
+       title = "SELECT WORLD";
+@@ -1245,23 +1252,24 @@ void Game::renderMenu(Renderer& r) {
+       break;
+     case State::Settings:
+       title = "SETTINGS";
+-      footer = "A/D: change   E: select   Esc: back";
++      footer = keyName(Action::MoveLeft) + "/" + keyName(Action::MoveRight) + ": change   " +
++               keyName(Action::Interact) + ": select   Esc: back";
+       break;
+     case State::Controls:
+       title = "CONTROLS";
+-      footer = capturing_ ? "Press a key or mouse button...   Esc: cancel" : "E: rebind   Esc: back";
++      footer = capturing_ ? "Press a key or mouse button...   Esc: cancel" : keyName(Action::Interact) + ": rebind   Esc: back";
+       break;
+     case State::Inventory:
+       title = "INVENTORY";
+-      footer = "Coins: " + std::to_string(progress_.coins()) + "    E: open   Esc: back";
++      footer = "Coins: " + std::to_string(progress_.coins()) + "    " + keyName(Action::Interact) + ": open   Esc: back";
+       break;
+     case State::Shop:
+       title = "COIN SHOP";
+-      footer = "Coins: " + std::to_string(progress_.coins()) + "    E: buy   Esc: back";
++      footer = "Coins: " + std::to_string(progress_.coins()) + "    " + keyName(Action::Interact) + ": buy   Esc: back";
+       break;
+     case State::Cosmetics:
+       title = "COSMETICS";
+-      footer = "E: equip   Esc: back";
++      footer = keyName(Action::Interact) + ": equip   Esc: back";
+       break;
+     default:
+       break;
+@@ -1338,7 +1346,8 @@ void Game::render(float alpha) {
+                                                                  : "World complete!");
+     }
+     lines.emplace_back();
+-    lines.emplace_back(hasNextLevel() ? "E: next level   Esc: level select" : "E: level select");
++    const std::string key = keyName(Action::Interact);
++    lines.emplace_back(hasNextLevel() ? key + ": next level   Esc: level select" : key + ": level select");
+     drawPanel(r, lines);
+   }
+   r.endFrame();
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index 42114ef..ff03ab5 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -88,6 +88,7 @@ class Game {
+     void applyCosmetic();
+     const CosmeticDef* cosmeticAtRow(int row) const; // nullptr for "Default fur" or out of range
+     Loadout currentLoadout() const;
++    std::string keyName(Action a) const;
+     std::vector<std::string> abilityDetail(const std::string& id) const;
+     std::vector<std::string> detailLines() const; // text box under the highlighted menu row
+     void finishCapture(const Binding* binding); // nullptr = cancelled
+-- 
+2.43.0
+
+
+From e0b1d85ba1abb0eaa9dd136c22e5647b8f3aba47 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 01:00:10 +0000
+Subject: [PATCH 5/5] Add regression test: boomerang damages breakable walls
+ once per throw
+
+---
+ .../gameplay/BoomerangBreakableTest.cpp       | 63 +++++++++++++++++++
+ 1 file changed, 63 insertions(+)
+ create mode 100644 tests/integration/gameplay/BoomerangBreakableTest.cpp
+
+diff --git a/tests/integration/gameplay/BoomerangBreakableTest.cpp b/tests/integration/gameplay/BoomerangBreakableTest.cpp
+new file mode 100644
+index 0000000..18bb463
+--- /dev/null
++++ b/tests/integration/gameplay/BoomerangBreakableTest.cpp
+@@ -0,0 +1,63 @@
++// Integration: a thrown boomerang must damage a breakable wall it bounces off, from any
++// throw distance, and exactly once per throw (not once per leg).
++#include "world/LevelSession.hpp"
++
++#include "GameData.hpp"
++#include "Headless.hpp"
++
++using namespace pp;
++using test::kDt;
++
++namespace {
++// Level 3: a 3-hit breakable wall spans x = 960 on the ground floor (feet y = 640).
++const char* kLevel3 = "levels/bamboo_forest/level_03.tmj";
++constexpr float kWallX = 960.f;
++constexpr float kFloorY = 640.f;
++}  // namespace
++
++class BoomerangVsBreakable : public test::HeadlessTest {
++  protected:
++    void TearDown() override { session.reset(); }  // before the renderer (suite teardown)
++
++    void tick() {
++        session->update(keys.input(), kDt);
++        keys.endTick();
++    }
++    void ticks(int n) {
++        for (int i = 0; i < n; ++i) tick();
++    }
++
++    // Counts wall-damage cues produced by one throw from `distance` px left of the wall.
++    int throwFrom(float distance) {
++        Loadout loadout;
++        loadout.abilities.boomerang = true;
++        loadout.maxHealth = 1000;  // keep the nearby beetle from interrupting the throw
++        session = std::make_unique<LevelSession>(renderer(), test::assetPath(kLevel3), data.player,
++                                                 data.enemies, data.bosses, loadout, LevelRecord{});
++        session->player().teleportToFeet({kWallX - distance, kFloorY});
++        ticks(20);
++        keys.press(SDL_SCANCODE_D);  // face the wall
++        tick();
++        keys.release(SDL_SCANCODE_D);
++        ticks(20);
++        session->takeSfx();
++        keys.click(SDL_BUTTON_RIGHT, true);
++        keys.click(SDL_BUTTON_RIGHT, false);
++        int cues = 0;
++        for (int i = 0; i < 240; ++i) {
++            tick();
++            for (Sfx c : session->takeSfx())
++                if (c == Sfx::Hit || c == Sfx::WallBreak) ++cues;
++        }
++        return cues;
++    }
++
++    test::GameData data;
++    test::ScriptedInput keys;
++    std::unique_ptr<LevelSession> session;
++};
++
++TEST_F(BoomerangVsBreakable, DamagesTheWallExactlyOncePerThrowAtAnyReachableDistance) {
++    for (float distance : {40.f, 80.f, 100.f, 130.f, 160.f})
++        EXPECT_EQ(throwFrom(distance), 1) << "throw from " << distance << " px away";
++}
+-- 
+2.43.0
