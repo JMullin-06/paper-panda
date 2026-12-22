@@ -13,4 +13,7 @@ void drawHud(Renderer& r, const Player& player, int coins, int logicalW, int log
 void drawBossBar(Renderer& r, int logicalW, const std::string& name, float fraction, float reveal,
                  int phase, int phaseCount);
 
+// Teaching message at the bottom of the screen; "\n" in `text` starts a new line.
+void drawHint(Renderer& r, const std::string& text, int logicalW, int logicalH);
+
 } // namespace pp

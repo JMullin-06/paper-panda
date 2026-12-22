@@ -1307,6 +1307,15 @@ void Game::render(float alpha) {
     r.drawLabel((static_cast<float>(kLogicalW) - static_cast<float>(toastMessage_.size() * 8)) * 0.5f,
                 14.f, toastMessage_);
   }
+  if (const std::string* hint = session_->activeHint()) {
+    drawHint(r, expandHintText(*hint, [this](std::string_view id) -> std::optional<std::string> {
+               for (std::size_t i = 0; i < kActionCount; ++i) {
+                 if (id == kActionIds[i]) return bindingList(input_.bindings(static_cast<Action>(i)));
+               }
+               return std::nullopt;
+             }),
+             kLogicalW, kLogicalH);
+  }
   if (const auto bs = session_->bossStatus()) {
     drawBossBar(r, kLogicalW, bs->name, bs->fraction, bs->reveal, bs->phase, bs->phaseCount);
   }

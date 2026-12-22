@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace pp {
 
@@ -75,6 +76,23 @@ void drawHud(Renderer& r, const Player& player, int coins, int logicalW, int log
         r.fillRect({x, y, kSlot, kSlot}, fill, screen);
         x += kSlot + kGap;
     }
+}
+
+void drawHint(Renderer& r, const std::string& text, int logicalW, int logicalH) {
+  std::vector<std::string> lines;
+  std::size_t start = 0;
+  for (;;) {
+    const std::size_t nl = text.find('\n', start);
+    lines.push_back(text.substr(start, nl == std::string::npos ? nl : nl - start));
+    if (nl == std::string::npos) break;
+    start = nl + 1;
+  }
+  constexpr float kLineH = 14.f;
+  float y = static_cast<float>(logicalH) - 22.f - kLineH * static_cast<float>(lines.size() - 1);
+  for (const std::string& line : lines) {
+    r.drawLabel((static_cast<float>(logicalW) - static_cast<float>(line.size() * 8)) * 0.5f, y, line);
+    y += kLineH;
+  }
 }
 
 } // namespace pp

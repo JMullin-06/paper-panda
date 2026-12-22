@@ -330,6 +330,16 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
     secrets_.push_back(s);
   }
 
+  for (const TiledObject* o : level_.objectsOfType("Hint")) {
+    std::string text = o->properties.getString("text");
+    if (o->isPoint || o->bounds.w <= 0.f || o->bounds.h <= 0.f || text.empty()) {
+      std::fprintf(stderr, "%s: Hint '%s' needs a rectangle and a 'text' property; ignoring\n",
+                   where.c_str(), o->name.c_str());
+      continue;
+    }
+    hints_.push_back(Hint{o->id, o->bounds, std::move(text)});
+  }
+
   // --- Permanent collectibles ---
   const auto centerOf = [](const TiledObject& o) {
     return o.isPoint ? SDL_FPoint{o.bounds.x, o.bounds.y}
@@ -816,6 +826,16 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
     if (boomerang_.active()) r.strokeRect(boomerang_.hitbox(), {60, 220, 230, 255}, cam);
     if (const auto strike = player_.activeStrike()) r.strokeRect(strike->rect, {240, 60, 60, 255}, cam);
   }
+}
+
+const std::string* LevelSession::activeHint() const {
+  const SDL_FRect b = player_.bounds();
+  const SDL_FPoint c{b.x + b.w * 0.5f, b.y + b.h * 0.5f};
+  for (const Hint& h : hints_) {
+    if (c.x >= h.rect.x && c.x < h.rect.x + h.rect.w && c.y >= h.rect.y && c.y < h.rect.y + h.rect.h)
+      return &h.text;
+  }
+  return nullptr;
 }
 
 }  // namespace pp
