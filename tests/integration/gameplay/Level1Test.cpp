@@ -37,7 +37,9 @@ TEST(Level1Layout, TeachesMovementWithoutCombatOrHazards) {
 TEST(Level1Layout, EveryHintHasText) {
     const TiledMap map = TiledMap::load(test::assetPath(kLevel1));
     for (const TiledObject& o : map.objects)
-        if (o.type == "Hint") EXPECT_FALSE(o.properties.getString("text").empty()) << o.name;
+        if (o.type == "Hint") {
+            EXPECT_FALSE(o.properties.getString("text").empty()) << o.name;
+        }
 }
 
 class Level1Run : public test::HeadlessTest {

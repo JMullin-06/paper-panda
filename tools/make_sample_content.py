@@ -109,7 +109,7 @@ def point_obj(oid, name, cls, x, y, props=None):
     return obj
 
 
-def write_map(path, grid, spawn_feet, exit_rect, extra_objects=()):
+def write_map(path, grid, spawn_feet, exit_rect, extra_objects=(), exit_props=None):
     objects = [
         {"id": 1, "name": "spawn", "class": "PlayerSpawn", "point": True,
          "x": spawn_feet[0], "y": spawn_feet[1], "width": 0, "height": 0,
@@ -117,7 +117,8 @@ def write_map(path, grid, spawn_feet, exit_rect, extra_objects=()):
         {"id": 2, "name": "exit", "class": "LevelExit",
          "x": exit_rect[0], "y": exit_rect[1],
          "width": exit_rect[2], "height": exit_rect[3],
-         "rotation": 0, "visible": True},
+         "rotation": 0, "visible": True,
+         **({"properties": prop_list(exit_props)} if exit_props else {})},
     ] + list(extra_objects)
     data = {
         "compressionlevel": -1, "infinite": False,
@@ -188,7 +189,9 @@ def level_01():
               extra_objects=extra)
 
 
-def level_02():
+def _old_level_02_boomerang_and_gate():
+    """Not written any more: the previous level 2 (boomerang, switch and gate, double jump
+    ledge). Kept as raw material for the boomerang and jump-boots levels."""
     g = Grid(36, 16)
     g.fill(12, 5, 9)
     g.fill(8, 12, 14)    # a high ledge, reachable only with the double jump
@@ -217,6 +220,41 @@ def level_02():
               exit_rect=(33 * TILE, 11 * TILE, 2 * TILE, 3 * TILE),
               extra_objects=extra)
     
+def level_02():
+    """Sword lab: pick up the sword, practise on dummies, jump a 2-tile pit, defeat the guard."""
+    g = Grid(64, 22)
+    for r in (20, 21):                  # floor with one 2-tile pit (cols 31-32)
+        g.fill(r, 0, 30)
+        g.fill(r, 33, 63)
+
+    def hint(oid, name, col, cols, text):
+        return rect_obj(oid, name, "Hint", col * TILE, 16 * TILE, cols * TILE, 5 * TILE, {"text": text})
+
+    extra = [
+        point_obj(3, "sword", "AbilityPickup", 8 * TILE + 16, 20 * TILE, {"ability": "sword"}),
+        hint(4, "hint_sword", 4, 7, "A sword! Walk into it to pick it up"),
+        point_obj(5, "dummy_a", "TrainingDummy", 15 * TILE + 16, 20 * TILE),
+        point_obj(6, "dummy_b", "TrainingDummy", 19 * TILE + 16, 20 * TILE),
+        point_obj(7, "dummy_c", "TrainingDummy", 23 * TILE + 16, 20 * TILE),
+        hint(8, "hint_swing", 12, 8, "Press {swordAttack} to swing. Click again to chain 3 hits\nHold {moveUp} to strike upward"),
+        hint(9, "hint_dummies", 20, 8, "Practise on the dummies: they cannot hurt you"),
+        point_obj(10, "checkpoint_a", "Checkpoint", 28 * TILE + 16, 20 * TILE),
+        hint(11, "hint_pit", 27, 4, "Jump across the gap with {jump}"),
+        point_obj(12, "beetle_guard", "Enemy", 42 * TILE + 16, 20 * TILE, {"enemy": "moss_beetle"}),
+        hint(13, "hint_guard", 36, 12, "A moss beetle guards the exit!\nDefeat it with your sword to open the door"),
+        point_obj(14, "coin_a", "Coin", 16 * TILE + 16, 20 * TILE - 24),
+        point_obj(15, "coin_b", "Coin", 21 * TILE + 16, 20 * TILE - 24),
+        point_obj(16, "coin_c", "Coin", 25 * TILE + 16, 20 * TILE - 24),
+        point_obj(17, "coin_d", "Coin", 32 * TILE, 18 * TILE),            # over the pit
+        point_obj(18, "coin_e", "Coin", 48 * TILE + 16, 20 * TILE - 24),
+        point_obj(19, "coin_f", "Coin", 52 * TILE + 16, 20 * TILE - 24),
+    ]
+    write_map(f"{LEVEL_DIR}/level_02.tmj", g,
+              spawn_feet=(2 * TILE + 16, 20 * TILE),
+              exit_rect=(60 * TILE, 17 * TILE, 2 * TILE, 3 * TILE),
+              extra_objects=extra, exit_props={"needsEnemiesDefeated": True})
+
+
 def level_03():
     g = Grid(64, 22)
     for r in (20, 21):                  # floor with two pits (cols 11-17 and cols 41-49)

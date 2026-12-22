@@ -110,6 +110,8 @@ public:
   }
   // The teaching message under the player right now, or nullptr (raw text, see expandHintText).
   const std::string* activeHint() const;
+  // True while the exit is locked because enemies are still alive (see needsEnemiesDefeated).
+  bool exitWaitingForEnemies() const;
   int secretsTotal() const { return static_cast<int>(secrets_.size()); }
 
   Level& level() { return level_; }
@@ -193,6 +195,7 @@ private:
   std::vector<Projectile> projectiles_;
   std::vector<Secret> secrets_;
   std::vector<Hint> hints_;
+  bool exitNeedsClear_ = false;  // LevelExit property needsEnemiesDefeated
   ParticleSystem particles_;
   SDL_FPoint respawnFeet_{};  // level spawn until a checkpoint is touched
   float shake_ = 0.f;

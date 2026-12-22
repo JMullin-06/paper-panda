@@ -330,6 +330,9 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
     secrets_.push_back(s);
   }
 
+  for (const TiledObject* o : level_.objectsOfType("LevelExit"))
+    exitNeedsClear_ = exitNeedsClear_ || o->properties.getBool("needsEnemiesDefeated");
+
   for (const TiledObject* o : level_.objectsOfType("Hint")) {
     std::string text = o->properties.getString("text");
     if (o->isPoint || o->bounds.w <= 0.f || o->bounds.h <= 0.f || text.empty()) {
@@ -540,6 +543,8 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
   }
   if (secretFoundNow) return Event::SecretFound;
 
+  // A "needsEnemiesDefeated" exit opens once nothing is left alive (boss levels use the boss).
+  if (exitNeedsClear_ && bosses_.empty()) level_.setExitActive(!exitWaitingForEnemies());
   if (const auto& exit = level_.exitRect(); exit && level_.exitActive()) {
     if (SDL_HasRectIntersectionFloat(&playerBox, &*exit)) return Event::ReachedExit;
   }
@@ -836,6 +841,14 @@ const std::string* LevelSession::activeHint() const {
       return &h.text;
   }
   return nullptr;
+}
+
+bool LevelSession::exitWaitingForEnemies() const {
+  if (!exitNeedsClear_) return false;
+  for (const Enemy& e : enemies_) {
+    if (!e.dead()) return true;
+  }
+  return false;
 }
 
 }  // namespace pp
