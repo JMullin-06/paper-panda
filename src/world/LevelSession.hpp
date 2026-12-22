@@ -195,6 +195,7 @@ private:
   std::vector<Projectile> projectiles_;
   std::vector<Secret> secrets_;
   std::vector<Hint> hints_;
+  float clock_ = 0.f;            // seconds of level time, for looping visuals
   bool exitNeedsClear_ = false;  // LevelExit property needsEnemiesDefeated
   ParticleSystem particles_;
   SDL_FPoint respawnFeet_{};  // level spawn until a checkpoint is touched

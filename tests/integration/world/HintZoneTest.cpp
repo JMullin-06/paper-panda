@@ -3,11 +3,10 @@
 
 #include "GameData.hpp"
 #include "Headless.hpp"
-#include "TestSupport.hpp"
+#include "TestLevels.hpp"
 
 #include <nlohmann/json.hpp>
 
-#include <fstream>
 #include <vector>
 
 using namespace pp;
@@ -15,24 +14,9 @@ using test::kDt;
 using json = nlohmann::json;
 
 namespace {
-// Copy of level 4 with extra objects appended to its first object layer.
-std::filesystem::path levelWithObjects(const test::TempDir& dir, const std::vector<json>& extra) {
-    std::ifstream in(test::assetPath("levels/bamboo_forest/level_04.tmj"));
-    json map = json::parse(in);
-    for (json& ts : map["tilesets"])  // the tileset path was relative to the original folder
-        if (ts.contains("source")) ts["source"] = test::assetPath("tilesets/placeholder.tsj").string();
-    for (json& layer : map["layers"]) {
-        if (layer["type"] != "objectgroup") continue;
-        for (const json& o : extra) layer["objects"].push_back(o);
-        break;
-    }
-    return dir.write("level.tmj", map.dump());
-}
-
 json hint(int id, double x, double y, double w, double h, const std::string& text) {
-    json o = {{"id", id}, {"name", "hint"}, {"type", "Hint"}, {"x", x}, {"y", y}, {"width", w}, {"height", h}};
-    if (!text.empty()) o["properties"] = json::array({{{"name", "text"}, {"type", "string"}, {"value", text}}});
-    return o;
+    return test::tiledObject(id, "Hint", x, y, w, h,
+                             text.empty() ? json::object() : json{{"text", text}});
 }
 }  // namespace
 
@@ -40,7 +24,7 @@ class HintZones : public test::HeadlessTest {
   protected:
     void TearDown() override { session.reset(); }  // before the renderer (suite teardown)
     void open(const std::vector<json>& objects) {
-        session = std::make_unique<LevelSession>(renderer(), levelWithObjects(dir, objects), data.player,
+        session = std::make_unique<LevelSession>(renderer(), test::derivedLevel(dir, "levels/bamboo_forest/level_04.tmj", objects, {"PlayerSpawn", "LevelExit"}), data.player,
                                                  data.enemies, data.bosses, Loadout{}, LevelRecord{});
         for (int i = 0; i < 30; ++i) {
             session->update(keys.input(), kDt);

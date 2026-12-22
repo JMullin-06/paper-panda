@@ -79,7 +79,7 @@ void drawGate(Renderer& r, const Camera& cam, const SDL_FRect& g, float open) {
 }
 
 // A post topped with an orb: red when off, green when on.
-void drawSwitch(Renderer& r, const Camera& cam, const SDL_FRect& rc, bool on, float flash) {
+void drawSwitch(Renderer& r, const Camera& cam, const SDL_FRect& rc, bool on, float flash, float clock) {
   const float cx = rc.x + rc.w * 0.5f;
   const float base = rc.y + rc.h;
   const SDL_Color orb = flash > 0.f ? SDL_Color{255, 255, 255, 255}
@@ -89,6 +89,12 @@ void drawSwitch(Renderer& r, const Camera& cam, const SDL_FRect& rc, bool on, fl
   r.fillRect({cx - 2.f, rc.y + 14.f, 4.f, std::max(0.f, rc.h - 18.f)}, {110, 90, 70, 255}, cam);
   r.fillRect({cx - 8.f, rc.y, 16.f, 16.f}, {40, 30, 25, 255}, cam);
   r.fillRect({cx - 6.f, rc.y + 2.f, 12.f, 12.f}, orb, cam);
+  if (!on) {  // a pulsing ring says "hit me"
+    const float pulse = 0.5f + 0.5f * std::sin(clock * 6.f);
+    const auto a = static_cast<Uint8>(90.f + 150.f * pulse);
+    const float grow = 2.f + 2.f * pulse;
+    r.strokeRect({cx - 8.f - grow, rc.y - grow, 16.f + 2.f * grow, 16.f + 2.f * grow}, {255, 225, 110, a}, cam);
+  }
 }
 
 // Applies one weapon hit (sword strike or boomerang leg) to every living target
@@ -382,6 +388,7 @@ void LevelSession::respawnPlayer() {
 }
 
 LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
+  clock_ += dt;
   level_.update(dt);
   // Platforms: find the one the player stands on (before anything moves), then step them.
   const SDL_FRect preBox = player_.bounds();
@@ -784,7 +791,7 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
   for (const Gate& g : gates_) drawGate(r, cam, g.rect, g.openAmount);
   for (const Checkpoint& c : checkpoints_) c.render(r, cam);
   for (const Hazard& h : hazards_) drawHazard(r, cam, h.rect);
-  for (const Switch& s : switches_) drawSwitch(r, cam, s.rect, s.on, s.flash);
+  for (const Switch& s : switches_) drawSwitch(r, cam, s.rect, s.on, s.flash, clock_);
   for (const AbilityPickup& p : pickups_) p.render(r, cam);
   for (const Coin& c : coins_) c.render(r, cam);
   for (const Collectible& c : collectibles_) c.render(r, cam);

@@ -255,7 +255,9 @@ def level_02():
               extra_objects=extra, exit_props={"needsEnemiesDefeated": True})
 
 
-def level_03():
+def _old_level_03_gauntlet():
+    """Not written any more: the previous level 3 (archer, bridge, armored beetle, breakable
+    wall, collapsing platforms, bat, lift, secret room). Raw material for level 5."""
     g = Grid(64, 22)
     for r in (20, 21):                  # floor with two pits (cols 11-17 and cols 41-49)
         g.fill(r, 0, 10)
@@ -296,6 +298,40 @@ def level_03():
     write_map(f"{LEVEL_DIR}/level_03.tmj", g,
               spawn_feet=(2 * TILE + 16, 20 * TILE),
               exit_rect=(60 * TILE, 9 * TILE, 2 * TILE, 3 * TILE),
+              extra_objects=extra)
+
+
+def level_03():
+    """Boomerang lab: pick it up, practise on a dummy, fight a bat, then hit a lever across
+    some spikes to open the gate in front of the exit."""
+    g = Grid(64, 22)
+    for r in (20, 21):
+        g.fill(r, 0, 63)
+
+    def hint(oid, name, col, cols, text):
+        return rect_obj(oid, name, "Hint", col * TILE, 16 * TILE, cols * TILE, 5 * TILE, {"text": text})
+
+    extra = [
+        point_obj(3, "boomerang", "AbilityPickup", 7 * TILE + 16, 20 * TILE, {"ability": "boomerang"}),
+        hint(4, "hint_pickup", 3, 8, "A boomerang! Walk into it to pick it up"),
+        hint(5, "hint_throw", 10, 10, "Press {boomerangThrow} to throw it. It flies out and comes back\nYou can throw again once you catch it"),
+        point_obj(6, "dummy_a", "TrainingDummy", 17 * TILE + 16, 20 * TILE),
+        point_obj(7, "checkpoint_a", "Checkpoint", 21 * TILE + 16, 20 * TILE),
+        point_obj(8, "bat", "Enemy", 29 * TILE + 16, 20 * TILE - 96, {"enemy": "paper_bat"}),
+        hint(9, "hint_bat", 23, 10, "A paper bat! The boomerang hits it from afar,\nboth on the way out and on the way back"),
+        point_obj(10, "checkpoint_b", "Checkpoint", 37 * TILE + 16, 20 * TILE),
+        rect_obj(11, "spikes", "Hazard", 41 * TILE, 20 * TILE - 16, 2 * TILE, 16, {"damage": 1}),
+        rect_obj(12, "lever", "Switch", 44 * TILE + 6, 20 * TILE - 44, 20, 44, {"target": "gate_a"}),
+        hint(13, "hint_lever", 34, 7, "Spikes block the way, and a gate blocks the exit\nThrow the boomerang at the lever to open it"),
+        rect_obj(14, "gate", "Gate", 49 * TILE, 0, TILE, 20 * TILE, {"id": "gate_a"}),
+        point_obj(15, "coin_a", "Coin", 12 * TILE + 16, 20 * TILE - 24),
+        point_obj(16, "coin_b", "Coin", 25 * TILE + 16, 20 * TILE - 24),
+        point_obj(17, "coin_c", "Coin", 42 * TILE, 20 * TILE - 64),   # above the spikes
+        point_obj(18, "coin_d", "Coin", 52 * TILE + 16, 20 * TILE - 24),
+    ]
+    write_map(f"{LEVEL_DIR}/level_03.tmj", g,
+              spawn_feet=(2 * TILE + 16, 20 * TILE),
+              exit_rect=(56 * TILE, 17 * TILE, 2 * TILE, 3 * TILE),
               extra_objects=extra)
 
 
