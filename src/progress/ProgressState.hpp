@@ -69,6 +69,15 @@ public:
   bool ownsRelic(const std::string& id) const { return relics_.count(id) > 0; }
   const std::set<std::string>& relics() const { return relics_; }
 
+  // --- Map pieces: dropped by island bosses, they open the way to the next island ---
+  bool addMapPiece(const std::string& id) { return mapPieces_.insert(id).second; }
+  bool ownsMapPiece(const std::string& id) const { return mapPieces_.count(id) > 0; }
+  const std::set<std::string>& mapPieces() const { return mapPieces_; }
+
+  // Save migration: forget a world's per-level records (its levels were redesigned) but keep
+  // the heart containers found there, since those are permanent upgrades.
+  void resetWorldRecordsKeepingHearts(const std::string& worldId);
+
   // --- Upgrades and cosmetics ---
   int upgradeLevel(const std::string& id) const;
   void setUpgradeLevel(const std::string& id, int level) { upgrades_[id] = level; }
@@ -90,6 +99,7 @@ private:
   int coins_ = 0;
   std::string lastPlayed_;
   std::set<std::string> relics_;
+  std::set<std::string> mapPieces_;
   std::map<std::string, int> upgrades_;
   std::set<std::string> cosmetics_;
   std::string equipped_;

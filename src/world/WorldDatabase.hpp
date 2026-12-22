@@ -5,13 +5,14 @@
 
 namespace pp {
 
-constexpr int kLevelsPerWorld = 12;
+constexpr int kLevelsPerWorld = 5;  // levels 1-4 teach, level 5 is the boss
 
 struct WorldDef {
     std::string id;
     std::string name;
     int levelCount = kLevelsPerWorld;
     std::string levelPattern; // contains the token "{NN}" for the 2-digit level number
+    std::string mapPiece;     // id (items.json) of the map piece this world's boss drops; may be empty
 
     // 1-based level number.
     std::string levelPath(int levelNumber) const;

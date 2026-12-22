@@ -3,12 +3,17 @@
 #include "render/HealthBar.hpp"
 
 #include <algorithm>
+#include <string>
 
 namespace pp {
 
 void TrainingDummy::update(float dt) {
     flash_ = std::max(0.f, flash_ - dt);
     barTimer_ = std::max(0.f, barTimer_ - dt);
+    for (Popup& p : popups_) p.age += dt;
+    popups_.erase(std::remove_if(popups_.begin(), popups_.end(),
+                                 [](const Popup& p) { return p.age >= kPopupTime; }),
+                  popups_.end());
 
     // Damped spring pulls the wobble back to rest.
     constexpr float kSpring = 400.f, kDamping = 14.f;
@@ -39,6 +44,7 @@ bool TrainingDummy::takeHit(const Hit& hit) {
     health_ -= hit.damage;
     flash_ = kFlashTime;
     barTimer_ = kBarTime;
+    popups_.push_back({hit.damage, 0.f, static_cast<float>((popupCount_++ % 3) - 1) * 10.f});
     wobbleVel_ += hit.knockback.x * 0.25f;
     if (health_ <= 0) {
         health_ = 0;
@@ -61,6 +67,16 @@ void TrainingDummy::render(Renderer& r, const Camera& cam) const {
     if (barTimer_ > 0.f) {
         drawHealthBar(r, cam, {feet_.x, feet_.y - kHeight - 4.f},
                       static_cast<float>(health_) / static_cast<float>(kMaxHealth));
+    }
+    for (const Popup& p : popups_) {  // damage numbers drift up and fade out
+        const float t = p.age / kPopupTime;
+        const SDL_FPoint s =
+            cam.toScreen(feet_.x + p.xOffset, feet_.y - kHeight - 10.f - 26.f * t);
+        const std::string text = std::to_string(p.amount);
+        const auto a = static_cast<Uint8>(255.f * (1.f - t * t));
+        const float x = s.x - static_cast<float>(text.size() * 4);
+        r.drawDebugText(x + 1.f, s.y + 1.f, text, {60, 35, 20, a});  // shadow first
+        r.drawDebugText(x, s.y, text, {255, 235, 120, a});
     }
 }
 

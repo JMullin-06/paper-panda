@@ -9,6 +9,13 @@ namespace pp {
 
 using json = nlohmann::json;
 
+const MapPieceDef* ItemDatabase::mapPiece(const std::string& id) const {
+  for (const MapPieceDef& m : mapPieces_) {
+    if (m.id == id) return &m;
+  }
+  return nullptr;
+}
+
 const RelicDef* ItemDatabase::relic(const std::string& id) const {
   for (const RelicDef& r : relics_) {
     if (r.id == id) return &r;
@@ -47,6 +54,15 @@ ItemDatabase ItemDatabase::load(const std::filesystem::path& file) {
         d.name = r.value("name", d.id);
         d.description = r.value("description", std::string{});
         db.relics_.push_back(std::move(d));
+      }
+    }
+    if (root.contains("mapPieces")) {
+      for (const json& m : root["mapPieces"]) {
+        MapPieceDef d;
+        d.id = m.at("id").get<std::string>();
+        d.name = m.value("name", d.id);
+        d.description = m.value("description", std::string{});
+        db.mapPieces_.push_back(std::move(d));
       }
     }
     if (root.contains("upgrades")) {

@@ -79,7 +79,7 @@ void drawGate(Renderer& r, const Camera& cam, const SDL_FRect& g, float open) {
 }
 
 // A post topped with an orb: red when off, green when on.
-void drawSwitch(Renderer& r, const Camera& cam, const SDL_FRect& rc, bool on, float flash) {
+void drawSwitch(Renderer& r, const Camera& cam, const SDL_FRect& rc, bool on, float flash, float clock) {
   const float cx = rc.x + rc.w * 0.5f;
   const float base = rc.y + rc.h;
   const SDL_Color orb = flash > 0.f ? SDL_Color{255, 255, 255, 255}
@@ -89,6 +89,12 @@ void drawSwitch(Renderer& r, const Camera& cam, const SDL_FRect& rc, bool on, fl
   r.fillRect({cx - 2.f, rc.y + 14.f, 4.f, std::max(0.f, rc.h - 18.f)}, {110, 90, 70, 255}, cam);
   r.fillRect({cx - 8.f, rc.y, 16.f, 16.f}, {40, 30, 25, 255}, cam);
   r.fillRect({cx - 6.f, rc.y + 2.f, 12.f, 12.f}, orb, cam);
+  if (!on) {  // a pulsing ring says "hit me"
+    const float pulse = 0.5f + 0.5f * std::sin(clock * 6.f);
+    const auto a = static_cast<Uint8>(90.f + 150.f * pulse);
+    const float grow = 2.f + 2.f * pulse;
+    r.strokeRect({cx - 8.f - grow, rc.y - grow, 16.f + 2.f * grow, 16.f + 2.f * grow}, {255, 225, 110, a}, cam);
+  }
 }
 
 // Applies one weapon hit (sword strike or boomerang leg) to every living target
@@ -330,6 +336,19 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
     secrets_.push_back(s);
   }
 
+  for (const TiledObject* o : level_.objectsOfType("LevelExit"))
+    exitNeedsClear_ = exitNeedsClear_ || o->properties.getBool("needsEnemiesDefeated");
+
+  for (const TiledObject* o : level_.objectsOfType("Hint")) {
+    std::string text = o->properties.getString("text");
+    if (o->isPoint || o->bounds.w <= 0.f || o->bounds.h <= 0.f || text.empty()) {
+      std::fprintf(stderr, "%s: Hint '%s' needs a rectangle and a 'text' property; ignoring\n",
+                   where.c_str(), o->name.c_str());
+      continue;
+    }
+    hints_.push_back(Hint{o->id, o->bounds, std::move(text)});
+  }
+
   // --- Permanent collectibles ---
   const auto centerOf = [](const TiledObject& o) {
     return o.isPoint ? SDL_FPoint{o.bounds.x, o.bounds.y}
@@ -369,6 +388,7 @@ void LevelSession::respawnPlayer() {
 }
 
 LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
+  clock_ += dt;
   level_.update(dt);
   // Platforms: find the one the player stands on (before anything moves), then step them.
   const SDL_FRect preBox = player_.bounds();
@@ -530,6 +550,8 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
   }
   if (secretFoundNow) return Event::SecretFound;
 
+  // A "needsEnemiesDefeated" exit opens once nothing is left alive (boss levels use the boss).
+  if (exitNeedsClear_ && bosses_.empty()) level_.setExitActive(!exitWaitingForEnemies());
   if (const auto& exit = level_.exitRect(); exit && level_.exitActive()) {
     if (SDL_HasRectIntersectionFloat(&playerBox, &*exit)) return Event::ReachedExit;
   }
@@ -769,7 +791,7 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
   for (const Gate& g : gates_) drawGate(r, cam, g.rect, g.openAmount);
   for (const Checkpoint& c : checkpoints_) c.render(r, cam);
   for (const Hazard& h : hazards_) drawHazard(r, cam, h.rect);
-  for (const Switch& s : switches_) drawSwitch(r, cam, s.rect, s.on, s.flash);
+  for (const Switch& s : switches_) drawSwitch(r, cam, s.rect, s.on, s.flash, clock_);
   for (const AbilityPickup& p : pickups_) p.render(r, cam);
   for (const Coin& c : coins_) c.render(r, cam);
   for (const Collectible& c : collectibles_) c.render(r, cam);
@@ -816,6 +838,24 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
     if (boomerang_.active()) r.strokeRect(boomerang_.hitbox(), {60, 220, 230, 255}, cam);
     if (const auto strike = player_.activeStrike()) r.strokeRect(strike->rect, {240, 60, 60, 255}, cam);
   }
+}
+
+const std::string* LevelSession::activeHint() const {
+  const SDL_FRect b = player_.bounds();
+  const SDL_FPoint c{b.x + b.w * 0.5f, b.y + b.h * 0.5f};
+  for (const Hint& h : hints_) {
+    if (c.x >= h.rect.x && c.x < h.rect.x + h.rect.w && c.y >= h.rect.y && c.y < h.rect.y + h.rect.h)
+      return &h.text;
+  }
+  return nullptr;
+}
+
+bool LevelSession::exitWaitingForEnemies() const {
+  if (!exitNeedsClear_) return false;
+  for (const Enemy& e : enemies_) {
+    if (!e.dead()) return true;
+  }
+  return false;
 }
 
 }  // namespace pp

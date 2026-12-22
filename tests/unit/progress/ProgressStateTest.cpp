@@ -293,3 +293,73 @@ TEST_F(LoadoutTest, UnknownUpgradeIdsInTheSaveAreIgnored) {
     EXPECT_EQ(l.swordDamageBonus, 0);
     EXPECT_EQ(l.boomerangDamageBonus, 0);
 }
+
+// ---- Map pieces --------------------------------------------------------------------------
+
+TEST(ProgressState, MapPiecesAreSetLikeAndCountAsProgress) {
+    ProgressState p;
+    EXPECT_FALSE(p.ownsMapPiece("map_a"));
+    EXPECT_TRUE(p.addMapPiece("map_a"));
+    EXPECT_FALSE(p.addMapPiece("map_a"));  // second pickup is not new
+    EXPECT_TRUE(p.ownsMapPiece("map_a"));
+    EXPECT_TRUE(p.hasProgress());
+}
+
+class MapPieceUnlock : public ::testing::Test {
+  protected:
+    void SetUp() override {
+        file = dir.write("worlds.json", R"({"worlds":[
+          {"id":"a","name":"A","levelCount":2,"levelPattern":"a/{NN}.tmj","mapPiece":"map_a"},
+          {"id":"b","name":"B","levelCount":2,"levelPattern":"b/{NN}.tmj"},
+          {"id":"c","name":"C","levelCount":2,"levelPattern":"c/{NN}.tmj"}]})");
+        db = WorldDatabase::load(file);
+    }
+    test::TempDir dir;
+    std::filesystem::path file;
+    WorldDatabase db;
+    ProgressState p;
+};
+
+TEST_F(MapPieceUnlock, NextWorldNeedsThePieceNotJustTheBossLevel) {
+    p.markLevelComplete("a", 1);
+    p.markLevelComplete("a", 2);
+    EXPECT_FALSE(p.worldUnlocked(db, 1)) << "boss level done but the piece was not collected";
+    p.addMapPiece("map_a");
+    EXPECT_TRUE(p.worldUnlocked(db, 1));
+}
+
+TEST_F(MapPieceUnlock, ThePieceAloneUnlocksTheNextWorld) {
+    p.addMapPiece("map_a");
+    EXPECT_TRUE(p.worldUnlocked(db, 1));
+    EXPECT_FALSE(p.worldUnlocked(db, 2)) << "world b defines no piece: it still needs its last level";
+}
+
+TEST_F(MapPieceUnlock, WorldsWithoutAPieceKeepTheLastLevelRule) {
+    p.addMapPiece("map_a");
+    p.markLevelComplete("b", 2);
+    EXPECT_TRUE(p.worldUnlocked(db, 2));
+}
+
+TEST(ProgressState, ResetWorldRecordsKeepsOnlyHeartsAndOnlyForThatWorld) {
+    ProgressState p;
+    p.markLevelComplete("a", 1);
+    p.recordHeart("a", 2, 9);
+    p.recordCoin("a", 2, 4, 1);
+    p.markLevelComplete("b", 1);
+    p.setLastPlayed("a", 2);
+    p.resetWorldRecordsKeepingHearts("a");
+    EXPECT_FALSE(p.levelComplete("a", 1));
+    EXPECT_TRUE(p.levelProgress("a", 2).coins.empty());
+    EXPECT_EQ(p.heartCount(), 1);
+    EXPECT_TRUE(p.levelComplete("b", 1));
+    EXPECT_TRUE(p.lastPlayedKey().empty());
+    EXPECT_EQ(p.coins(), 1) << "the coin balance is not a level record";
+}
+
+TEST(ProgressState, ResetWorldRecordsDoesNotTouchWorldsSharingAPrefix) {
+    ProgressState p;
+    p.markLevelComplete("bamboo", 1);
+    p.markLevelComplete("bamboo_forest", 1);
+    p.resetWorldRecordsKeepingHearts("bamboo");
+    EXPECT_TRUE(p.levelComplete("bamboo_forest", 1));
+}

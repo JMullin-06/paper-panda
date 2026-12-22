@@ -4,6 +4,7 @@
 #include "render/Renderer.hpp"
 
 #include <cstdint>
+#include <vector>
 
 namespace pp {
 
@@ -26,10 +27,21 @@ class TrainingDummy final : public Hurtable {
         return dead_;
     }
 
+    // Floating damage numbers currently on screen (newest last).
+    struct Popup {
+        int amount;
+        float age;
+        float xOffset;
+    };
+    const std::vector<Popup>& popups() const {
+        return popups_;
+    }
+
   private:
     static constexpr float kFlashTime = 0.10f;
     static constexpr float kBarTime = 3.0f;
     static constexpr float kRespawnTime = 2.0f;
+    static constexpr float kPopupTime = 0.8f;
 
     SDL_FPoint feet_;
     int health_;
@@ -39,6 +51,8 @@ class TrainingDummy final : public Hurtable {
     float respawnTimer_ = 0.f;
     float wobble_ = 0.f, wobbleVel_ = 0.f; // damped spring, px
     std::uint32_t lastAttackId_ = 0;
+    std::vector<Popup> popups_;
+    int popupCount_ = 0;  // spreads successive numbers sideways so they do not overlap
 };
 
 } // namespace pp

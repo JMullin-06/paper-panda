@@ -1,0 +1,5301 @@
+From 3410ade0ac100fde853848653901112d790af089 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 06:47:35 +0000
+Subject: [PATCH 1/6] Island data: 5 levels per world, map pieces, save v2
+ migration
+
+- worlds.json: levelCount 5, per-world mapPiece; items.json: mapPieces
+- ProgressState: map pieces; next world unlocks with the previous world's piece
+- SaveFile v2: persists map pieces; v1 saves drop Bamboo Forest level records
+  (levels redesigned) but keep hearts, coins, abilities, relics
+- Rename bamboo level_12 -> level_05 (boss level); theme override follows
+---
+ assets/data/items.json                        | 12 ++++
+ assets/data/themes.json                       |  2 +-
+ assets/data/worlds.json                       | 20 +++---
+ .../{level_12.tmj => level_05.tmj}            |  0
+ src/progress/Items.cpp                        | 16 +++++
+ src/progress/Items.hpp                        | 10 +++
+ src/progress/ProgressState.cpp                | 21 +++++-
+ src/progress/ProgressState.hpp                | 10 +++
+ src/save/SaveFile.cpp                         | 10 ++-
+ src/save/SaveFile.hpp                         |  2 +-
+ src/world/WorldDatabase.cpp                   |  1 +
+ src/world/WorldDatabase.hpp                   |  3 +-
+ tests/unit/data/ShippedDataTest.cpp           | 10 +++
+ tests/unit/progress/ProgressStateTest.cpp     | 70 +++++++++++++++++++
+ tests/unit/save/SaveFileTest.cpp              | 43 +++++++++++-
+ tests/unit/world/WorldDatabaseTest.cpp        | 31 ++++++++
+ tools/make_sample_content.py                  |  6 +-
+ 17 files changed, 247 insertions(+), 20 deletions(-)
+ rename assets/levels/bamboo_forest/{level_12.tmj => level_05.tmj} (100%)
+ create mode 100644 tests/unit/world/WorldDatabaseTest.cpp
+
+diff --git a/assets/data/items.json b/assets/data/items.json
+index f317173..32f530c 100644
+--- a/assets/data/items.json
++++ b/assets/data/items.json
+@@ -7,6 +7,18 @@
+     { "id": "master_seal", "name": "Master's Seal",
+       "description": "The seal of a long-gone martial arts master." }
+   ],
++  "mapPieces": [
++    { "id": "map_bamboo_forest", "name": "Bamboo Forest Map Piece",
++      "description": "A torn piece of the ancient map. It charts the sea route onward from the Bamboo Forest." },
++    { "id": "map_sunken_temple", "name": "Sunken Temple Map Piece",
++      "description": "A torn piece of the ancient map. It charts the sea route onward from the Sunken Temple." },
++    { "id": "map_frozen_peaks", "name": "Frozen Peaks Map Piece",
++      "description": "A torn piece of the ancient map. It charts the sea route onward from the Frozen Peaks." },
++    { "id": "map_crimson_wasteland", "name": "Crimson Wasteland Map Piece",
++      "description": "A torn piece of the ancient map. It charts the sea route onward from the Crimson Wasteland." },
++    { "id": "map_shadow_fortress", "name": "Shadow Fortress Map Piece",
++      "description": "A torn piece of the ancient map. It charts the sea route onward from the Shadow Fortress." }
++  ],
+   "upgrades": [
+     { "id": "sword_edge", "name": "Sharpened Edge",
+       "description": "Sword hits deal 3 more damage per level.",
+diff --git a/assets/data/themes.json b/assets/data/themes.json
+index d54c4e5..d4d2e21 100644
+--- a/assets/data/themes.json
++++ b/assets/data/themes.json
+@@ -1,5 +1,5 @@
+ {
+-  "levelOverrides": { "bamboo_forest/12": "bamboo_dusk" },
++  "levelOverrides": { "bamboo_forest/05": "bamboo_dusk" },
+   "themes": {
+     "bamboo_forest": {
+       "sky": { "top": [188, 214, 196], "bottom": [238, 232, 206] },
+diff --git a/assets/data/worlds.json b/assets/data/worlds.json
+index 8f77fc8..a0dce55 100644
+--- a/assets/data/worlds.json
++++ b/assets/data/worlds.json
+@@ -1,14 +1,14 @@
+ {
+   "worlds": [
+-    { "id": "bamboo_forest",     "name": "The Forgotten Bamboo Forest", "levelCount": 12,
+-      "levelPattern": "assets/levels/bamboo_forest/level_{NN}.tmj" },
+-    { "id": "sunken_temple",     "name": "The Sunken Temple",           "levelCount": 12,
+-      "levelPattern": "assets/levels/sunken_temple/level_{NN}.tmj" },
+-    { "id": "frozen_peaks",      "name": "The Frozen Peaks",            "levelCount": 12,
+-      "levelPattern": "assets/levels/frozen_peaks/level_{NN}.tmj" },
+-    { "id": "crimson_wasteland", "name": "The Crimson Wasteland",       "levelCount": 12,
+-      "levelPattern": "assets/levels/crimson_wasteland/level_{NN}.tmj" },
+-    { "id": "shadow_fortress",   "name": "The Shadow Fortress",         "levelCount": 12,
+-      "levelPattern": "assets/levels/shadow_fortress/level_{NN}.tmj" }
++    { "id": "bamboo_forest",     "name": "The Forgotten Bamboo Forest", "levelCount": 5,
++      "levelPattern": "assets/levels/bamboo_forest/level_{NN}.tmj", "mapPiece": "map_bamboo_forest" },
++    { "id": "sunken_temple",     "name": "The Sunken Temple",           "levelCount": 5,
++      "levelPattern": "assets/levels/sunken_temple/level_{NN}.tmj", "mapPiece": "map_sunken_temple" },
++    { "id": "frozen_peaks",      "name": "The Frozen Peaks",            "levelCount": 5,
++      "levelPattern": "assets/levels/frozen_peaks/level_{NN}.tmj", "mapPiece": "map_frozen_peaks" },
++    { "id": "crimson_wasteland", "name": "The Crimson Wasteland",       "levelCount": 5,
++      "levelPattern": "assets/levels/crimson_wasteland/level_{NN}.tmj", "mapPiece": "map_crimson_wasteland" },
++    { "id": "shadow_fortress",   "name": "The Shadow Fortress",         "levelCount": 5,
++      "levelPattern": "assets/levels/shadow_fortress/level_{NN}.tmj", "mapPiece": "map_shadow_fortress" }
+   ]
+ }
+\ No newline at end of file
+diff --git a/assets/levels/bamboo_forest/level_12.tmj b/assets/levels/bamboo_forest/level_05.tmj
+similarity index 100%
+rename from assets/levels/bamboo_forest/level_12.tmj
+rename to assets/levels/bamboo_forest/level_05.tmj
+diff --git a/src/progress/Items.cpp b/src/progress/Items.cpp
+index 705b342..64b6d26 100644
+--- a/src/progress/Items.cpp
++++ b/src/progress/Items.cpp
+@@ -9,6 +9,13 @@ namespace pp {
+ 
+ using json = nlohmann::json;
+ 
++const MapPieceDef* ItemDatabase::mapPiece(const std::string& id) const {
++  for (const MapPieceDef& m : mapPieces_) {
++    if (m.id == id) return &m;
++  }
++  return nullptr;
++}
++
+ const RelicDef* ItemDatabase::relic(const std::string& id) const {
+   for (const RelicDef& r : relics_) {
+     if (r.id == id) return &r;
+@@ -49,6 +56,15 @@ ItemDatabase ItemDatabase::load(const std::filesystem::path& file) {
+         db.relics_.push_back(std::move(d));
+       }
+     }
++    if (root.contains("mapPieces")) {
++      for (const json& m : root["mapPieces"]) {
++        MapPieceDef d;
++        d.id = m.at("id").get<std::string>();
++        d.name = m.value("name", d.id);
++        d.description = m.value("description", std::string{});
++        db.mapPieces_.push_back(std::move(d));
++      }
++    }
+     if (root.contains("upgrades")) {
+       for (const json& u : root["upgrades"]) {
+         UpgradeDef d;
+diff --git a/src/progress/Items.hpp b/src/progress/Items.hpp
+index 9eb829c..b850de2 100644
+--- a/src/progress/Items.hpp
++++ b/src/progress/Items.hpp
+@@ -12,6 +12,13 @@ struct RelicDef {
+   std::string description;
+ };
+ 
++// A piece of the ancient map; the boss of each island drops one.
++struct MapPieceDef {
++  std::string id;
++  std::string name;
++  std::string description;
++};
++
+ struct UpgradeDef {
+   enum class Effect { SwordDamage, BoomerangDamage };
+   std::string id;
+@@ -37,13 +44,16 @@ public:
+   static ItemDatabase load(const std::filesystem::path& file);
+ 
+   const std::vector<RelicDef>& relics() const { return relics_; }
++  const std::vector<MapPieceDef>& mapPieces() const { return mapPieces_; }
+   const std::vector<UpgradeDef>& upgrades() const { return upgrades_; }
+   const std::vector<CosmeticDef>& cosmetics() const { return cosmetics_; }
+   const RelicDef* relic(const std::string& id) const;        // nullptr if unknown
++  const MapPieceDef* mapPiece(const std::string& id) const;  // nullptr if unknown
+   const CosmeticDef* cosmetic(const std::string& id) const;  // nullptr if unknown
+ 
+ private:
+   std::vector<RelicDef> relics_;
++  std::vector<MapPieceDef> mapPieces_;
+   std::vector<UpgradeDef> upgrades_;
+   std::vector<CosmeticDef> cosmetics_;
+ };
+diff --git a/src/progress/ProgressState.cpp b/src/progress/ProgressState.cpp
+index 5a3eda3..3004759 100644
+--- a/src/progress/ProgressState.cpp
++++ b/src/progress/ProgressState.cpp
+@@ -31,8 +31,10 @@ int ProgressState::completedCount(const WorldDef& world) const {
+ 
+ bool ProgressState::worldUnlocked(const WorldDatabase& db, std::size_t worldIndex) const {
+   if (debugUnlockAll || worldIndex == 0) return true;
+-  // A world opens when the previous world's last level (its boss) is complete.
+   const WorldDef& prev = db.worlds().at(worldIndex - 1);
++  // A world opens with the map piece its predecessor's boss drops. Worlds that define no
++  // piece fall back to "the previous world's last level (its boss) is complete".
++  if (!prev.mapPiece.empty()) return ownsMapPiece(prev.mapPiece);
+   return levelComplete(prev.id, prev.levelCount);
+ }
+ 
+@@ -80,7 +82,22 @@ std::optional<std::pair<std::string, int>> ProgressState::lastPlayed() const {
+ 
+ bool ProgressState::hasProgress() const {
+   return !levels_.empty() || coins_ > 0 || !lastPlayed_.empty() || abilities_.sword ||
+-         abilities_.doubleJump || abilities_.boomerang;
++         abilities_.doubleJump || abilities_.boomerang || !mapPieces_.empty();
++}
++
++void ProgressState::resetWorldRecordsKeepingHearts(const std::string& worldId) {
++  const std::string prefix = worldId + "/";
++  for (auto it = levels_.begin(); it != levels_.end();) {
++    if (it->first.compare(0, prefix.size(), prefix) != 0) {
++      ++it;
++      continue;
++    }
++    LevelRecord kept;
++    kept.hearts = it->second.hearts;
++    if (kept.hearts.empty()) it = levels_.erase(it);
++    else (it++)->second = std::move(kept);
++  }
++  if (lastPlayed_.compare(0, prefix.size(), prefix) == 0) lastPlayed_.clear();
+ }
+ 
+ bool ProgressState::recordHeart(const std::string& worldId, int levelNumber, int objectId) {
+diff --git a/src/progress/ProgressState.hpp b/src/progress/ProgressState.hpp
+index 24c13e1..3b97228 100644
+--- a/src/progress/ProgressState.hpp
++++ b/src/progress/ProgressState.hpp
+@@ -69,6 +69,15 @@ public:
+   bool ownsRelic(const std::string& id) const { return relics_.count(id) > 0; }
+   const std::set<std::string>& relics() const { return relics_; }
+ 
++  // --- Map pieces: dropped by island bosses, they open the way to the next island ---
++  bool addMapPiece(const std::string& id) { return mapPieces_.insert(id).second; }
++  bool ownsMapPiece(const std::string& id) const { return mapPieces_.count(id) > 0; }
++  const std::set<std::string>& mapPieces() const { return mapPieces_; }
++
++  // Save migration: forget a world's per-level records (its levels were redesigned) but keep
++  // the heart containers found there, since those are permanent upgrades.
++  void resetWorldRecordsKeepingHearts(const std::string& worldId);
++
+   // --- Upgrades and cosmetics ---
+   int upgradeLevel(const std::string& id) const;
+   void setUpgradeLevel(const std::string& id, int level) { upgrades_[id] = level; }
+@@ -90,6 +99,7 @@ private:
+   int coins_ = 0;
+   std::string lastPlayed_;
+   std::set<std::string> relics_;
++  std::set<std::string> mapPieces_;
+   std::map<std::string, int> upgrades_;
+   std::set<std::string> cosmetics_;
+   std::string equipped_;
+diff --git a/src/save/SaveFile.cpp b/src/save/SaveFile.cpp
+index cbf7851..0bef7b7 100644
+--- a/src/save/SaveFile.cpp
++++ b/src/save/SaveFile.cpp
+@@ -44,6 +44,9 @@ json toJson(const SaveData& d) {
+   json relics = json::array();
+   for (const std::string& id : d.progress.relics()) relics.push_back(id);
+   progress["relics"] = relics;
++  json mapPieces = json::array();
++  for (const std::string& id : d.progress.mapPieces()) mapPieces.push_back(id);
++  progress["mapPieces"] = mapPieces;
+   json upgrades = json::object();
+   for (const auto& [id, level] : d.progress.upgrades()) upgrades[id] = level;
+   progress["upgrades"] = upgrades;
+@@ -95,7 +98,6 @@ std::set<int> readInts(const json& node, const char* key) {
+ }
+ 
+ SaveData fromJson(const json& root) {
+-  // Migration hook: when kVersion grows, upgrade older documents here.
+   const int version = root.value("version", 0);
+   if (version < 1 || version > SaveFile::kVersion) {
+     throw std::runtime_error("unsupported save version " + std::to_string(version));
+@@ -135,8 +137,14 @@ SaveData fromJson(const json& root) {
+     if (p.contains("cosmetics")) {
+       for (const json& v : p["cosmetics"]) d.progress.addCosmetic(v.get<std::string>());
+     }
++    if (p.contains("mapPieces")) {
++      for (const json& v : p["mapPieces"]) d.progress.addMapPiece(v.get<std::string>());
++    }
+     d.progress.equipCosmetic(p.value("equipped", std::string{}));
+   }
++  // Migration 1 -> 2: Bamboo Forest was redesigned as five levels, so v1 level records no
++  // longer describe the same levels. Everything else (coins, abilities, hearts...) carries over.
++  if (version < 2) d.progress.resetWorldRecordsKeepingHearts("bamboo_forest");
+ 
+   if (root.contains("settings")) {
+     const json& s = root["settings"];
+diff --git a/src/save/SaveFile.hpp b/src/save/SaveFile.hpp
+index e62b557..ca0974b 100644
+--- a/src/save/SaveFile.hpp
++++ b/src/save/SaveFile.hpp
+@@ -17,7 +17,7 @@ struct SaveData {
+ 
+ class SaveFile {
+ public:
+-  static constexpr int kVersion = 1;
++  static constexpr int kVersion = 2;
+ 
+   enum class LoadStatus { Missing, Loaded, Recovered, Unreadable };
+   struct LoadResult {
+diff --git a/src/world/WorldDatabase.cpp b/src/world/WorldDatabase.cpp
+index ef41a6e..6852326 100644
+--- a/src/world/WorldDatabase.cpp
++++ b/src/world/WorldDatabase.cpp
+@@ -46,6 +46,7 @@ WorldDatabase WorldDatabase::load(const std::filesystem::path& file) {
+             def.name = w.value("name", "");
+             def.levelCount = w.value("levelCount", kLevelsPerWorld);
+             def.levelPattern = w.value("levelPattern", "");
++            def.mapPiece = w.value("mapPiece", "");
+             if (def.id.empty() || def.levelPattern.find(kLevelToken) == std::string::npos) {
+                 throw std::runtime_error(
+                     file.string() + ": each world needs an 'id' and a 'levelPattern' containing " +
+diff --git a/src/world/WorldDatabase.hpp b/src/world/WorldDatabase.hpp
+index 7c407d5..6a43466 100644
+--- a/src/world/WorldDatabase.hpp
++++ b/src/world/WorldDatabase.hpp
+@@ -5,13 +5,14 @@
+ 
+ namespace pp {
+ 
+-constexpr int kLevelsPerWorld = 12;
++constexpr int kLevelsPerWorld = 5;  // levels 1-4 teach, level 5 is the boss
+ 
+ struct WorldDef {
+     std::string id;
+     std::string name;
+     int levelCount = kLevelsPerWorld;
+     std::string levelPattern; // contains the token "{NN}" for the 2-digit level number
++    std::string mapPiece;     // id (items.json) of the map piece this world's boss drops; may be empty
+ 
+     // 1-based level number.
+     std::string levelPath(int levelNumber) const;
+diff --git a/tests/unit/data/ShippedDataTest.cpp b/tests/unit/data/ShippedDataTest.cpp
+index 53c02a9..10c5a14 100644
+--- a/tests/unit/data/ShippedDataTest.cpp
++++ b/tests/unit/data/ShippedDataTest.cpp
+@@ -177,6 +177,16 @@ TEST(ShippedData, EveryWorldThatHasLevelsOnDiskHasATheme) {
+     }
+ }
+ 
++TEST(ShippedData, EveryWorldHasFiveLevelsAndANamedMapPiece) {
++    const auto worlds = WorldDatabase::load(assetPath("data/worlds.json"));
++    const auto items = ItemDatabase::load(assetPath("data/items.json"));
++    for (const WorldDef& w : worlds.worlds()) {
++        EXPECT_EQ(w.levelCount, kLevelsPerWorld) << w.id;
++        ASSERT_FALSE(w.mapPiece.empty()) << w.id;
++        EXPECT_NE(items.mapPiece(w.mapPiece), nullptr) << w.id << ": piece '" << w.mapPiece << "'";
++    }
++}
++
+ // Informational: lists planned content that has no level file yet. Never fails; the output
+ // shows up in `ctest -V` so the gap stays visible without blocking development.
+ TEST(ShippedData, PlannedContentReport) {
+diff --git a/tests/unit/progress/ProgressStateTest.cpp b/tests/unit/progress/ProgressStateTest.cpp
+index 7b9af72..eb4a426 100644
+--- a/tests/unit/progress/ProgressStateTest.cpp
++++ b/tests/unit/progress/ProgressStateTest.cpp
+@@ -293,3 +293,73 @@ TEST_F(LoadoutTest, UnknownUpgradeIdsInTheSaveAreIgnored) {
+     EXPECT_EQ(l.swordDamageBonus, 0);
+     EXPECT_EQ(l.boomerangDamageBonus, 0);
+ }
++
++// ---- Map pieces --------------------------------------------------------------------------
++
++TEST(ProgressState, MapPiecesAreSetLikeAndCountAsProgress) {
++    ProgressState p;
++    EXPECT_FALSE(p.ownsMapPiece("map_a"));
++    EXPECT_TRUE(p.addMapPiece("map_a"));
++    EXPECT_FALSE(p.addMapPiece("map_a"));  // second pickup is not new
++    EXPECT_TRUE(p.ownsMapPiece("map_a"));
++    EXPECT_TRUE(p.hasProgress());
++}
++
++class MapPieceUnlock : public ::testing::Test {
++  protected:
++    void SetUp() override {
++        file = dir.write("worlds.json", R"({"worlds":[
++          {"id":"a","name":"A","levelCount":2,"levelPattern":"a/{NN}.tmj","mapPiece":"map_a"},
++          {"id":"b","name":"B","levelCount":2,"levelPattern":"b/{NN}.tmj"},
++          {"id":"c","name":"C","levelCount":2,"levelPattern":"c/{NN}.tmj"}]})");
++        db = WorldDatabase::load(file);
++    }
++    test::TempDir dir;
++    std::filesystem::path file;
++    WorldDatabase db;
++    ProgressState p;
++};
++
++TEST_F(MapPieceUnlock, NextWorldNeedsThePieceNotJustTheBossLevel) {
++    p.markLevelComplete("a", 1);
++    p.markLevelComplete("a", 2);
++    EXPECT_FALSE(p.worldUnlocked(db, 1)) << "boss level done but the piece was not collected";
++    p.addMapPiece("map_a");
++    EXPECT_TRUE(p.worldUnlocked(db, 1));
++}
++
++TEST_F(MapPieceUnlock, ThePieceAloneUnlocksTheNextWorld) {
++    p.addMapPiece("map_a");
++    EXPECT_TRUE(p.worldUnlocked(db, 1));
++    EXPECT_FALSE(p.worldUnlocked(db, 2)) << "world b defines no piece: it still needs its last level";
++}
++
++TEST_F(MapPieceUnlock, WorldsWithoutAPieceKeepTheLastLevelRule) {
++    p.addMapPiece("map_a");
++    p.markLevelComplete("b", 2);
++    EXPECT_TRUE(p.worldUnlocked(db, 2));
++}
++
++TEST(ProgressState, ResetWorldRecordsKeepsOnlyHeartsAndOnlyForThatWorld) {
++    ProgressState p;
++    p.markLevelComplete("a", 1);
++    p.recordHeart("a", 2, 9);
++    p.recordCoin("a", 2, 4, 1);
++    p.markLevelComplete("b", 1);
++    p.setLastPlayed("a", 2);
++    p.resetWorldRecordsKeepingHearts("a");
++    EXPECT_FALSE(p.levelComplete("a", 1));
++    EXPECT_TRUE(p.levelProgress("a", 2).coins.empty());
++    EXPECT_EQ(p.heartCount(), 1);
++    EXPECT_TRUE(p.levelComplete("b", 1));
++    EXPECT_TRUE(p.lastPlayedKey().empty());
++    EXPECT_EQ(p.coins(), 1) << "the coin balance is not a level record";
++}
++
++TEST(ProgressState, ResetWorldRecordsDoesNotTouchWorldsSharingAPrefix) {
++    ProgressState p;
++    p.markLevelComplete("bamboo", 1);
++    p.markLevelComplete("bamboo_forest", 1);
++    p.resetWorldRecordsKeepingHearts("bamboo");
++    EXPECT_TRUE(p.levelComplete("bamboo_forest", 1));
++}
+diff --git a/tests/unit/save/SaveFileTest.cpp b/tests/unit/save/SaveFileTest.cpp
+index ec538b6..1b58a99 100644
+--- a/tests/unit/save/SaveFileTest.cpp
++++ b/tests/unit/save/SaveFileTest.cpp
+@@ -26,6 +26,7 @@ SaveData richData() {
+     d.progress.setCheckpoint("bamboo_forest", 4, 30);
+     d.progress.setLastPlayed("bamboo_forest", 4);
+     d.progress.addRelic("master_seal");
++    d.progress.addMapPiece("map_bamboo_forest");
+     d.progress.setUpgradeLevel("sharp_edge", 2);
+     d.progress.addCosmetic("red_scarf");
+     d.progress.equipCosmetic("red_scarf");
+@@ -74,6 +75,8 @@ TEST_F(SaveFileTest, RoundTripPreservesEverything) {
+     EXPECT_EQ(out.progress.levelProgress("bamboo_forest", 4).checkpoint, 30);
+     EXPECT_EQ(out.progress.lastPlayedKey(), "bamboo_forest/04");
+     EXPECT_TRUE(out.progress.ownsRelic("master_seal"));
++    EXPECT_TRUE(out.progress.ownsMapPiece("map_bamboo_forest"));
++    EXPECT_FALSE(out.progress.ownsMapPiece("map_sunken_temple"));
+     EXPECT_EQ(out.progress.upgradeLevel("sharp_edge"), 2);
+     EXPECT_TRUE(out.progress.ownsCosmetic("red_scarf"));
+     EXPECT_EQ(out.progress.equippedCosmetic(), "red_scarf");
+@@ -168,10 +171,11 @@ TEST_P(BadSaveDocuments, AreRejectedAsUnreadableWithoutThrowing) {
+ INSTANTIATE_TEST_SUITE_P(
+     Cases, BadSaveDocuments,
+     ::testing::Values("", "null", "[]", "42", "\"str\"", "{}",                    // wrong shape / no version
+-                      R"({"version":0})", R"({"version":2})", R"({"version":-1})", // version outside [1,kVersion]
++                      R"({"version":0})", R"({"version":3})", R"({"version":-1})", // version outside [1,kVersion]
+                       R"({"version":"1"})",                                        // wrong type for version
+                       R"({"version":1,"progress":{"levels":{"w/01":{"coins":["x"]}}}})",
+                       R"({"version":1,"progress":{"relics":[1,2]}})",
++                      R"({"version":2,"progress":{"mapPieces":[1]}})",
+                       R"({"version":1,"progress":{"upgrades":{"a":"high"}}})"),
+     [](const ::testing::TestParamInfo<const char*>& i) { return "doc" + std::to_string(i.index); });
+ 
+@@ -244,3 +248,40 @@ TEST_F(SaveFileTest, ArchiveWithNothingToArchiveIsANoOp) {
+ TEST(SaveFilePaths, DefaultPathEndsInSaveJson) {
+     EXPECT_EQ(SaveFile::defaultPath().filename(), "save.json");
+ }
++
++// ---- Migration 1 -> 2 (Bamboo Forest redesigned as five levels) --------------------------
++
++TEST_F(SaveFileTest, Version1SaveDropsBambooLevelRecordsButKeepsPermanentProgress) {
++    dir.write("save.json", R"({"version":1,"progress":{
++      "coins":42,"lastPlayed":"bamboo_forest/12",
++      "abilities":{"sword":true,"doubleJump":true},
++      "relics":["master_seal"],
++      "levels":{
++        "bamboo_forest/01":{"complete":true,"coins":[1,2],"hearts":[]},
++        "bamboo_forest/02":{"complete":true,"hearts":[21],"coins":[3],"checkpoint":7},
++        "bamboo_forest/12":{"complete":true,"bossDefeated":true},
++        "sunken_temple/01":{"complete":true}}}})");
++    const auto r = file.load();
++    ASSERT_EQ(r.status, LoadStatus::Loaded);
++    const ProgressState& p = r.data.progress;
++    EXPECT_EQ(p.coins(), 42);
++    EXPECT_TRUE(p.abilities().sword);
++    EXPECT_TRUE(p.abilities().doubleJump);
++    EXPECT_TRUE(p.ownsRelic("master_seal"));
++    EXPECT_FALSE(p.levelComplete("bamboo_forest", 1));
++    EXPECT_FALSE(p.levelProgress("bamboo_forest", 12).bossDefeated);
++    EXPECT_EQ(p.levelProgress("bamboo_forest", 2).checkpoint, -1);
++    EXPECT_TRUE(p.levelProgress("bamboo_forest", 2).coins.empty());
++    EXPECT_EQ(p.levelProgress("bamboo_forest", 2).hearts, (std::set<int>{21}))
++        << "heart containers are permanent upgrades";
++    EXPECT_EQ(p.heartCount(), 1);
++    EXPECT_TRUE(p.levelComplete("sunken_temple", 1)) << "other worlds are untouched";
++    EXPECT_FALSE(p.lastPlayed().has_value()) << "Continue must not point at a level that moved";
++}
++
++TEST_F(SaveFileTest, Version2SaveIsNotMigratedAgain) {
++    SaveData d;
++    d.progress.markLevelComplete("bamboo_forest", 1);
++    file.save(d);
++    EXPECT_TRUE(file.load().data.progress.levelComplete("bamboo_forest", 1));
++}
+diff --git a/tests/unit/world/WorldDatabaseTest.cpp b/tests/unit/world/WorldDatabaseTest.cpp
+new file mode 100644
+index 0000000..e0c65c8
+--- /dev/null
++++ b/tests/unit/world/WorldDatabaseTest.cpp
+@@ -0,0 +1,31 @@
++#include "world/WorldDatabase.hpp"
++
++#include "TestSupport.hpp"
++
++#include <gtest/gtest.h>
++
++using namespace pp;
++
++TEST(WorldDatabase, ReadsTheMapPieceAndDefaultsItToEmpty) {
++    test::TempDir dir;
++    const auto file = dir.write("worlds.json", R"({"worlds":[
++      {"id":"a","name":"A","levelCount":5,"levelPattern":"a/{NN}.tmj","mapPiece":"map_a"},
++      {"id":"b","name":"B","levelPattern":"b/{NN}.tmj"}]})");
++    const auto db = WorldDatabase::load(file);
++    ASSERT_EQ(db.worlds().size(), 2u);
++    EXPECT_EQ(db.worlds()[0].mapPiece, "map_a");
++    EXPECT_TRUE(db.worlds()[1].mapPiece.empty());
++    EXPECT_EQ(db.worlds()[1].levelCount, kLevelsPerWorld) << "default is the design's five levels";
++}
++
++TEST(WorldDatabase, LevelPathPadsTheLevelNumber) {
++    WorldDef w;
++    w.levelPattern = "levels/x/level_{NN}.tmj";
++    EXPECT_EQ(w.levelPath(5), "levels/x/level_05.tmj");
++}
++
++TEST(WorldDatabase, RejectsAPatternWithoutTheLevelToken) {
++    test::TempDir dir;
++    const auto file = dir.write("w.json", R"({"worlds":[{"id":"a","levelPattern":"a.tmj"}]})");
++    EXPECT_THROW((void)WorldDatabase::load(file), std::runtime_error);
++}
+diff --git a/tools/make_sample_content.py b/tools/make_sample_content.py
+index 90f915e..b1f7946 100644
+--- a/tools/make_sample_content.py
++++ b/tools/make_sample_content.py
+@@ -290,7 +290,7 @@ def level_04():
+               extra_objects=extra)
+ 
+ 
+-def level_12():
++def level_05():
+     g = Grid(30, 16)
+     for r in range(12, 16):          # floor
+         g.fill(r, 0, 29)
+@@ -303,7 +303,7 @@ def level_12():
+         rect_obj(5, "seal", "ArenaSeal", 7 * TILE, 1 * TILE, TILE, 11 * TILE),
+         point_obj(6, "checkpoint_a", "Checkpoint", 4 * TILE + 16, 12 * TILE),
+     ]
+-    write_map(f"{LEVEL_DIR}/level_12.tmj", g,
++    write_map(f"{LEVEL_DIR}/level_05.tmj", g,
+               spawn_feet=(2 * TILE + 16, 12 * TILE),
+               exit_rect=(25 * TILE, 9 * TILE, 2 * TILE, 3 * TILE),
+               extra_objects=extra)
+@@ -316,5 +316,5 @@ if __name__ == "__main__":
+     level_02()
+     level_03()
+     level_04()
+-    level_12()
++    level_05()
+     print("Wrote tileset and 3 levels under assets/")
+\ No newline at end of file
+-- 
+2.43.0
+
+
+From 9ee25d00a00ecddbafe5a4b21cab21c9755082f7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 06:49:07 +0000
+Subject: [PATCH 2/6] Jump Boots: wall slide and wall jump require the
+ doubleJump ability
+
+Ability keeps its save id; shown as 'Jump Boots'. Adds integration tests on the
+level 4 wall shaft (with and without the ability).
+---
+ src/core/Game.cpp                             |  6 +-
+ src/gameplay/AbilityInfo.hpp                  |  5 +-
+ src/gameplay/Player.cpp                       |  4 +-
+ src/gameplay/PlayerConfig.hpp                 |  2 +-
+ .../integration/gameplay/WallMovementTest.cpp | 84 +++++++++++++++++++
+ 5 files changed, 94 insertions(+), 7 deletions(-)
+ create mode 100644 tests/integration/gameplay/WallMovementTest.cpp
+
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index 1944139..2758000 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -446,8 +446,8 @@ std::vector<std::string> Game::abilityDetail(const std::string& id) const {
+   }
+   if (id == "doubleJump") {
+     return {"Press " + keys(Action::Jump) + " again in midair to jump twice.",
+-            "It comes back when you land or bounce off something.",
+-            "On a wall, " + keys(Action::Jump) + " kicks you away from it."};
++            "Push into a wall to slide down it, then " + keys(Action::Jump) + " kicks you off.",
++            "The extra jump comes back when you land or bounce off something."};
+   }
+   if (id == "boomerang") {
+     return {"Throw: " + keys(Action::BoomerangThrow) + ". It curves back to you.",
+@@ -620,7 +620,7 @@ void Game::enterMenu(State menuState, int selected) {
+       const Abilities& ab = progress_.abilities();
+       const auto owned = [](bool b) { return std::string(b ? "OWNED" : "LOCKED"); };
+       items.push_back({"Sword", owned(ab.sword), true});
+-      items.push_back({"Double jump", owned(ab.doubleJump), true});
++      items.push_back({"Jump boots", owned(ab.doubleJump), true});
+       items.push_back({"Boomerang", owned(ab.boomerang), true});
+       items.push_back({"Heart containers", "+" + std::to_string(progress_.heartCount()), true});
+       items.push_back({"Relics", std::to_string(progress_.relics().size()) + "/" +
+diff --git a/src/gameplay/AbilityInfo.hpp b/src/gameplay/AbilityInfo.hpp
+index 896794d..7ee0d5a 100644
+--- a/src/gameplay/AbilityInfo.hpp
++++ b/src/gameplay/AbilityInfo.hpp
+@@ -21,9 +21,10 @@ inline const AbilityInfo* findAbilityInfo(std::string_view id) {
+           "Hold W to strike up, or S in midair to strike down.",
+           "Try it on the training dummies."}},
+         {"doubleJump",
+-         "DOUBLE JUMP",
++         "JUMP BOOTS",
+          {"Press Space again in midair to jump a second time.",
+-          "The extra jump resets when you land.", "Reach ledges that were too high before."}},
++          "Push into a wall to slide down it, and jump to kick off.",
++          "Reach ledges that were too high before."}},
+         {"boomerang",
+          "BOOMERANG",
+          {"Right click to throw it. It curves back to you.",
+diff --git a/src/gameplay/Player.cpp b/src/gameplay/Player.cpp
+index 5e0712a..1996012 100644
+--- a/src/gameplay/Player.cpp
++++ b/src/gameplay/Player.cpp
+@@ -160,7 +160,9 @@ void Player::update(const InputManager& in, float dt) {
+   }
+ 
+   // --- Wall contact ----------------------------------------------------------
+-  const int wallDir = (cfg_.wallMovement && !grounded_ && !stunned) ? touchingWall() : 0;
++  // Wall slide and wall jump come with the Jump Boots (the "doubleJump" ability).
++  const bool wallMoves = cfg_.wallMovement && abilities_.doubleJump;
++  const int wallDir = (wallMoves && !grounded_ && !stunned) ? touchingWall() : 0;
+   if (wallDir != 0) {
+     wallCoyote_ = cfg_.wallCoyoteTime;
+     lastWallDir_ = wallDir;
+diff --git a/src/gameplay/PlayerConfig.hpp b/src/gameplay/PlayerConfig.hpp
+index 026cf1b..8ac4092 100644
+--- a/src/gameplay/PlayerConfig.hpp
++++ b/src/gameplay/PlayerConfig.hpp
+@@ -44,7 +44,7 @@ struct PlayerConfig {
+     float crouchHalfSegment = 2.f;
+     float crouchSpeedScale = 0.4f; // of run speed
+ 
+-    // Wall movement (set wallMovement = false to turn both off)
++    // Wall movement: needs the Jump Boots ability too (set wallMovement = false to turn both off)
+     bool wallMovement = true;
+     float wallSlideSpeed = 90.f;  // max fall speed while sliding
+     float wallJumpSpeedX = 230.f; // kick away from the wall
+diff --git a/tests/integration/gameplay/WallMovementTest.cpp b/tests/integration/gameplay/WallMovementTest.cpp
+new file mode 100644
+index 0000000..71154be
+--- /dev/null
++++ b/tests/integration/gameplay/WallMovementTest.cpp
+@@ -0,0 +1,84 @@
++// Integration: wall slide and wall jump are part of the Jump Boots ability.
++// Uses the wall-jump shaft in level 4 (solid columns at x = 768..800 and 896..928, floor at y = 768).
++#include "world/LevelSession.hpp"
++
++#include "GameData.hpp"
++#include "Headless.hpp"
++
++#include <algorithm>
++
++using namespace pp;
++using test::kDt;
++
++namespace {
++const char* kLevel4 = "levels/bamboo_forest/level_04.tmj";
++constexpr float kLeftWallFace = 800.f;  // right face of the left wall
++}  // namespace
++
++class WallMovement : public test::HeadlessTest {
++  protected:
++    void TearDown() override { session.reset(); }  // before the renderer (suite teardown)
++
++    void start(bool jumpBoots) {
++        Loadout loadout;
++        loadout.abilities.doubleJump = jumpBoots;
++        loadout.maxHealth = 1000;
++        session = std::make_unique<LevelSession>(renderer(), test::assetPath(kLevel4), data.player,
++                                                 data.enemies, data.bosses, loadout, LevelRecord{});
++        // Mid-air in the shaft, touching the left wall.
++        session->player().teleportToFeet({kLeftWallFace + 11.f, 560.f});
++    }
++    void tick() {
++        session->update(keys.input(), kDt);
++        keys.endTick();
++    }
++    void ticks(int n) {
++        for (int i = 0; i < n; ++i) tick();
++    }
++
++    // Holds left into the wall while falling; returns the fastest downward speed seen.
++    float fastestFallAlongWall() {
++        keys.press(SDL_SCANCODE_A);
++        float fastest = 0.f;
++        for (int i = 0; i < 40; ++i) {
++            tick();
++            fastest = std::max(fastest, session->player().velocity().y);
++        }
++        return fastest;
++    }
++
++    test::GameData data;
++    test::ScriptedInput keys;
++    std::unique_ptr<LevelSession> session;
++};
++
++TEST_F(WallMovement, JumpBootsLetThePlayerSlideDownAWall) {
++    start(true);
++    EXPECT_LE(fastestFallAlongWall(), data.player.movement.wallSlideSpeed + 5.f);
++}
++
++TEST_F(WallMovement, WithoutJumpBootsThePlayerFallsFreelyPastTheWall) {
++    start(false);
++    EXPECT_GT(fastestFallAlongWall(), data.player.movement.wallSlideSpeed * 2.f);
++}
++
++TEST_F(WallMovement, JumpBootsLetThePlayerKickOffAWall) {
++    start(true);
++    keys.press(SDL_SCANCODE_A);
++    ticks(10);  // touching the wall and sliding
++    keys.press(SDL_SCANCODE_SPACE);
++    tick();
++    const SDL_FPoint v = session->player().velocity();
++    EXPECT_LT(v.y, -100.f) << "wall jump goes up";
++    EXPECT_GT(v.x, 50.f) << "and away from the wall (the wall is on the left)";
++}
++
++TEST_F(WallMovement, WithoutJumpBootsAMidairJumpPressDoesNothing) {
++    start(false);
++    keys.press(SDL_SCANCODE_A);
++    ticks(10);
++    const float before = session->player().velocity().y;
++    keys.press(SDL_SCANCODE_SPACE);
++    tick();
++    EXPECT_GE(session->player().velocity().y, before) << "no wall jump, no air jump";
++}
+-- 
+2.43.0
+
+
+From 02d89443d932514662b97098cd53fe33ff6dd6a4 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 06:52:44 +0000
+Subject: [PATCH 3/6] Hint zones: Tiled 'Hint' rectangles show
+ key-binding-aware teaching text
+
+---
+ CMakeLists.txt                           |  1 +
+ src/core/Game.cpp                        |  9 +++
+ src/ui/Hud.cpp                           | 18 ++++++
+ src/ui/Hud.hpp                           |  3 +
+ src/world/Hint.cpp                       | 27 +++++++++
+ src/world/Hint.hpp                       | 25 ++++++++
+ src/world/LevelSession.cpp               | 20 +++++++
+ src/world/LevelSession.hpp               |  4 ++
+ tests/integration/world/HintZoneTest.cpp | 76 ++++++++++++++++++++++++
+ tests/unit/world/HintTest.cpp            | 41 +++++++++++++
+ 10 files changed, 224 insertions(+)
+ create mode 100644 src/world/Hint.cpp
+ create mode 100644 src/world/Hint.hpp
+ create mode 100644 tests/integration/world/HintZoneTest.cpp
+ create mode 100644 tests/unit/world/HintTest.cpp
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b0f4c31..f220fcf 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -108,6 +108,7 @@ add_library(paperpanda_core STATIC
+   src/gameplay/AbilityPickup.cpp
+   src/gameplay/TrainingDummy.cpp
+   src/world/TiledMap.cpp
++  src/world/Hint.cpp
+   src/world/WorldDatabase.cpp
+   src/world/Level.cpp
+   src/world/LevelSession.cpp
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index 2758000..fe65694 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -1307,6 +1307,15 @@ void Game::render(float alpha) {
+     r.drawLabel((static_cast<float>(kLogicalW) - static_cast<float>(toastMessage_.size() * 8)) * 0.5f,
+                 14.f, toastMessage_);
+   }
++  if (const std::string* hint = session_->activeHint()) {
++    drawHint(r, expandHintText(*hint, [this](std::string_view id) -> std::optional<std::string> {
++               for (std::size_t i = 0; i < kActionCount; ++i) {
++                 if (id == kActionIds[i]) return bindingList(input_.bindings(static_cast<Action>(i)));
++               }
++               return std::nullopt;
++             }),
++             kLogicalW, kLogicalH);
++  }
+   if (const auto bs = session_->bossStatus()) {
+     drawBossBar(r, kLogicalW, bs->name, bs->fraction, bs->reveal, bs->phase, bs->phaseCount);
+   }
+diff --git a/src/ui/Hud.cpp b/src/ui/Hud.cpp
+index 1809c72..1cfd1e2 100644
+--- a/src/ui/Hud.cpp
++++ b/src/ui/Hud.cpp
+@@ -3,6 +3,7 @@
+ #include <algorithm>
+ #include <string>
+ #include <string_view>
++#include <vector>
+ 
+ namespace pp {
+ 
+@@ -77,4 +78,21 @@ void drawHud(Renderer& r, const Player& player, int coins, int logicalW, int log
+     }
+ }
+ 
++void drawHint(Renderer& r, const std::string& text, int logicalW, int logicalH) {
++  std::vector<std::string> lines;
++  std::size_t start = 0;
++  for (;;) {
++    const std::size_t nl = text.find('\n', start);
++    lines.push_back(text.substr(start, nl == std::string::npos ? nl : nl - start));
++    if (nl == std::string::npos) break;
++    start = nl + 1;
++  }
++  constexpr float kLineH = 14.f;
++  float y = static_cast<float>(logicalH) - 22.f - kLineH * static_cast<float>(lines.size() - 1);
++  for (const std::string& line : lines) {
++    r.drawLabel((static_cast<float>(logicalW) - static_cast<float>(line.size() * 8)) * 0.5f, y, line);
++    y += kLineH;
++  }
++}
++
+ } // namespace pp
+\ No newline at end of file
+diff --git a/src/ui/Hud.hpp b/src/ui/Hud.hpp
+index 264126a..60cfb7d 100644
+--- a/src/ui/Hud.hpp
++++ b/src/ui/Hud.hpp
+@@ -13,4 +13,7 @@ void drawHud(Renderer& r, const Player& player, int coins, int logicalW, int log
+ void drawBossBar(Renderer& r, int logicalW, const std::string& name, float fraction, float reveal,
+                  int phase, int phaseCount);
+ 
++// Teaching message at the bottom of the screen; "\n" in `text` starts a new line.
++void drawHint(Renderer& r, const std::string& text, int logicalW, int logicalH);
++
+ } // namespace pp
+\ No newline at end of file
+diff --git a/src/world/Hint.cpp b/src/world/Hint.cpp
+new file mode 100644
+index 0000000..ef24703
+--- /dev/null
++++ b/src/world/Hint.cpp
+@@ -0,0 +1,27 @@
++#include "world/Hint.hpp"
++
++namespace pp {
++
++std::string expandHintText(std::string_view text,
++                           const std::function<std::optional<std::string>(std::string_view)>& resolve) {
++    std::string out;
++    out.reserve(text.size());
++    std::size_t i = 0;
++    while (i < text.size()) {
++        if (text[i] == '{') {
++            const std::size_t close = text.find('}', i + 1);
++            if (close != std::string_view::npos) {
++                const std::string_view token = text.substr(i + 1, close - i - 1);
++                if (const auto value = resolve(token)) {
++                    out += *value;
++                    i = close + 1;
++                    continue;
++                }
++            }
++        }
++        out += text[i++];
++    }
++    return out;
++}
++
++}  // namespace pp
+diff --git a/src/world/Hint.hpp b/src/world/Hint.hpp
+new file mode 100644
+index 0000000..7966d45
+--- /dev/null
++++ b/src/world/Hint.hpp
+@@ -0,0 +1,25 @@
++#pragma once
++#include <SDL3/SDL.h>
++
++#include <functional>
++#include <optional>
++#include <string>
++#include <string_view>
++
++namespace pp {
++
++// A rectangle in a level that shows a short teaching message while the player stands in it
++// (Tiled class "Hint", string property "text"; "\n" starts a new line).
++struct Hint {
++    int id = 0;
++    SDL_FRect rect{};
++    std::string text;  // raw; may contain {action} tokens, see expandHintText
++};
++
++// Replaces each {actionId} token (ids as in kActionIds, e.g. "{sprint}") with whatever
++// `resolve` returns. Unknown tokens and unmatched braces are left as written, so a typo in a
++// map is visible on screen instead of silently disappearing.
++std::string expandHintText(std::string_view text,
++                           const std::function<std::optional<std::string>(std::string_view)>& resolve);
++
++}  // namespace pp
+diff --git a/src/world/LevelSession.cpp b/src/world/LevelSession.cpp
+index f491be4..8ba76e2 100644
+--- a/src/world/LevelSession.cpp
++++ b/src/world/LevelSession.cpp
+@@ -330,6 +330,16 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
+     secrets_.push_back(s);
+   }
+ 
++  for (const TiledObject* o : level_.objectsOfType("Hint")) {
++    std::string text = o->properties.getString("text");
++    if (o->isPoint || o->bounds.w <= 0.f || o->bounds.h <= 0.f || text.empty()) {
++      std::fprintf(stderr, "%s: Hint '%s' needs a rectangle and a 'text' property; ignoring\n",
++                   where.c_str(), o->name.c_str());
++      continue;
++    }
++    hints_.push_back(Hint{o->id, o->bounds, std::move(text)});
++  }
++
+   // --- Permanent collectibles ---
+   const auto centerOf = [](const TiledObject& o) {
+     return o.isPoint ? SDL_FPoint{o.bounds.x, o.bounds.y}
+@@ -818,4 +828,14 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
+   }
+ }
+ 
++const std::string* LevelSession::activeHint() const {
++  const SDL_FRect b = player_.bounds();
++  const SDL_FPoint c{b.x + b.w * 0.5f, b.y + b.h * 0.5f};
++  for (const Hint& h : hints_) {
++    if (c.x >= h.rect.x && c.x < h.rect.x + h.rect.w && c.y >= h.rect.y && c.y < h.rect.y + h.rect.h)
++      return &h.text;
++  }
++  return nullptr;
++}
++
+ }  // namespace pp
+\ No newline at end of file
+diff --git a/src/world/LevelSession.hpp b/src/world/LevelSession.hpp
+index e75c00d..515954f 100644
+--- a/src/world/LevelSession.hpp
++++ b/src/world/LevelSession.hpp
+@@ -20,6 +20,7 @@
+ #include "progress/LevelRecord.hpp"
+ #include "render/Particles.hpp"
+ #include "render/Renderer.hpp"
++#include "world/Hint.hpp"
+ #include "world/Level.hpp"
+ #include <filesystem>
+ #include <string>
+@@ -107,6 +108,8 @@ public:
+     for (const Secret& s : secrets_) n += s.found ? 1 : 0;
+     return n;
+   }
++  // The teaching message under the player right now, or nullptr (raw text, see expandHintText).
++  const std::string* activeHint() const;
+   int secretsTotal() const { return static_cast<int>(secrets_.size()); }
+ 
+   Level& level() { return level_; }
+@@ -189,6 +192,7 @@ private:
+   std::vector<Breakable> breakables_;
+   std::vector<Projectile> projectiles_;
+   std::vector<Secret> secrets_;
++  std::vector<Hint> hints_;
+   ParticleSystem particles_;
+   SDL_FPoint respawnFeet_{};  // level spawn until a checkpoint is touched
+   float shake_ = 0.f;
+diff --git a/tests/integration/world/HintZoneTest.cpp b/tests/integration/world/HintZoneTest.cpp
+new file mode 100644
+index 0000000..4c503ad
+--- /dev/null
++++ b/tests/integration/world/HintZoneTest.cpp
+@@ -0,0 +1,76 @@
++// Integration: Tiled "Hint" objects become on-screen teaching zones.
++#include "world/LevelSession.hpp"
++
++#include "GameData.hpp"
++#include "Headless.hpp"
++#include "TestSupport.hpp"
++
++#include <nlohmann/json.hpp>
++
++#include <fstream>
++#include <vector>
++
++using namespace pp;
++using test::kDt;
++using json = nlohmann::json;
++
++namespace {
++// Copy of level 4 with extra objects appended to its first object layer.
++std::filesystem::path levelWithObjects(const test::TempDir& dir, const std::vector<json>& extra) {
++    std::ifstream in(test::assetPath("levels/bamboo_forest/level_04.tmj"));
++    json map = json::parse(in);
++    for (json& ts : map["tilesets"])  // the tileset path was relative to the original folder
++        if (ts.contains("source")) ts["source"] = test::assetPath("tilesets/placeholder.tsj").string();
++    for (json& layer : map["layers"]) {
++        if (layer["type"] != "objectgroup") continue;
++        for (const json& o : extra) layer["objects"].push_back(o);
++        break;
++    }
++    return dir.write("level.tmj", map.dump());
++}
++
++json hint(int id, double x, double y, double w, double h, const std::string& text) {
++    json o = {{"id", id}, {"name", "hint"}, {"type", "Hint"}, {"x", x}, {"y", y}, {"width", w}, {"height", h}};
++    if (!text.empty()) o["properties"] = json::array({{{"name", "text"}, {"type", "string"}, {"value", text}}});
++    return o;
++}
++}  // namespace
++
++class HintZones : public test::HeadlessTest {
++  protected:
++    void TearDown() override { session.reset(); }  // before the renderer (suite teardown)
++    void open(const std::vector<json>& objects) {
++        session = std::make_unique<LevelSession>(renderer(), levelWithObjects(dir, objects), data.player,
++                                                 data.enemies, data.bosses, Loadout{}, LevelRecord{});
++        for (int i = 0; i < 30; ++i) {
++            session->update(keys.input(), kDt);
++            keys.endTick();
++        }
++    }
++    test::TempDir dir;
++    test::GameData data;
++    test::ScriptedInput keys;
++    std::unique_ptr<LevelSession> session;
++};
++
++TEST_F(HintZones, ShowsTheTextWhileThePlayerStandsInsideAndNotElsewhere) {
++    open({hint(100, 64, 700, 100, 80, "Hold {sprint} to run")});  // around the spawn (x 112, floor y 768)
++    ASSERT_NE(session->activeHint(), nullptr);
++    EXPECT_EQ(*session->activeHint(), "Hold {sprint} to run");
++
++    session->player().teleportToFeet({1200.f, 768.f});
++    session->update(keys.input(), kDt);
++    EXPECT_EQ(session->activeHint(), nullptr);
++}
++
++TEST_F(HintZones, NoZonesMeansNoHint) {
++    open({});
++    EXPECT_EQ(session->activeHint(), nullptr);
++}
++
++TEST_F(HintZones, HintsWithoutTextOrShapeAreIgnoredNotFatal) {
++    json point = hint(101, 112, 768, 0, 0, "x");
++    point["point"] = true;
++    open({hint(100, 64, 700, 100, 80, ""), point});
++    EXPECT_EQ(session->activeHint(), nullptr);
++}
+diff --git a/tests/unit/world/HintTest.cpp b/tests/unit/world/HintTest.cpp
+new file mode 100644
+index 0000000..89e43a8
+--- /dev/null
++++ b/tests/unit/world/HintTest.cpp
+@@ -0,0 +1,41 @@
++#include "world/Hint.hpp"
++
++#include <gtest/gtest.h>
++
++using namespace pp;
++
++namespace {
++std::optional<std::string> keys(std::string_view id) {
++    if (id == "sprint") return "Left Shift";
++    if (id == "jump") return "Space";
++    return std::nullopt;
++}
++}  // namespace
++
++TEST(ExpandHintText, ReplacesKnownTokens) {
++    EXPECT_EQ(expandHintText("Hold {sprint} and press {jump}", keys), "Hold Left Shift and press Space");
++}
++
++TEST(ExpandHintText, LeavesPlainTextAlone) {
++    EXPECT_EQ(expandHintText("Nothing to replace.", keys), "Nothing to replace.");
++    EXPECT_EQ(expandHintText("", keys), "");
++}
++
++TEST(ExpandHintText, UnknownTokensStayVisibleSoTyposAreNoticed) {
++    EXPECT_EQ(expandHintText("Press {jmup}", keys), "Press {jmup}");
++}
++
++TEST(ExpandHintText, UnmatchedOrEmptyBracesAreLiteral) {
++    EXPECT_EQ(expandHintText("a { b", keys), "a { b");
++    EXPECT_EQ(expandHintText("a {} b", keys), "a {} b");
++    EXPECT_EQ(expandHintText("end {jump", keys), "end {jump");
++}
++
++TEST(ExpandHintText, RepeatedAndAdjacentTokensAndNewlinesWork) {
++    EXPECT_EQ(expandHintText("{jump}{jump}\n{sprint}", keys), "SpaceSpace\nLeft Shift");
++}
++
++TEST(ExpandHintText, ResolverResultIsNotReExpanded) {
++    const auto self = [](std::string_view) -> std::optional<std::string> { return "{jump}"; };
++    EXPECT_EQ(expandHintText("{x}", self), "{jump}");
++}
+-- 
+2.43.0
+
+
+From 0e75c9bb3553d0ee456fc3707875b77cc7454342 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 06:54:33 +0000
+Subject: [PATCH 4/6] Level 1 (movement tutorial): jumps, sprint gap,
+ checkpoints, coins, hints; no combat
+
+Generator-authored. Tests: layout contents, a scripted run that finishes it by
+sprinting and jumping, and a walking-only run that cannot cross the 4-tile gap.
+---
+ assets/levels/bamboo_forest/level_01.tmj  | 505 ++++++++++++++++------
+ tests/integration/gameplay/Level1Test.cpp | 108 +++++
+ tools/make_sample_content.py              |  59 +--
+ 3 files changed, 525 insertions(+), 147 deletions(-)
+ create mode 100644 tests/integration/gameplay/Level1Test.cpp
+
+diff --git a/assets/levels/bamboo_forest/level_01.tmj b/assets/levels/bamboo_forest/level_01.tmj
+index ff3ea46..02e4eb4 100644
+--- a/assets/levels/bamboo_forest/level_01.tmj
++++ b/assets/levels/bamboo_forest/level_01.tmj
+@@ -1,7 +1,7 @@
+ {
+  "compressionlevel": -1,
+  "infinite": false,
+- "width": 50,
++ "width": 60,
+  "height": 22,
+  "tilewidth": 32,
+  "tileheight": 32,
+@@ -11,7 +11,7 @@
+  "version": "1.10",
+  "tiledversion": "1.10.2",
+  "nextlayerid": 3,
+- "nextobjectid": 16,
++ "nextobjectid": 20,
+  "tilesets": [
+   {
+    "firstgid": 1,
+@@ -25,7 +25,7 @@
+    "type": "tilelayer",
+    "x": 0,
+    "y": 0,
+-   "width": 50,
++   "width": 60,
+    "height": 22,
+    "opacity": 1,
+    "visible": true,
+@@ -87,6 +87,16 @@
+     2,
+     2,
+     2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
+     1,
+     0,
+     0,
+@@ -136,6 +146,16 @@
+     0,
+     0,
+     0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     1,
+     1,
+     0,
+@@ -186,6 +206,16 @@
+     0,
+     0,
+     0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     1,
+     1,
+     0,
+@@ -236,6 +266,16 @@
+     0,
+     0,
+     0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     1,
+     1,
+     0,
+@@ -286,6 +326,16 @@
+     0,
+     0,
+     0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     1,
+     1,
+     0,
+@@ -336,6 +386,16 @@
+     0,
+     0,
+     0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     1,
+     1,
+     0,
+@@ -386,6 +446,16 @@
+     0,
+     0,
+     0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     1,
+     1,
+     0,
+@@ -436,6 +506,16 @@
+     0,
+     0,
+     0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     1,
+     1,
+     0,
+@@ -468,11 +548,21 @@
+     0,
+     0,
+     0,
+-    2,
+-    2,
+-    2,
+-    2,
+-    2,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     0,
+     0,
+     0,
+@@ -536,6 +626,16 @@
+     0,
+     0,
+     0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     1,
+     1,
+     0,
+@@ -586,6 +686,16 @@
+     0,
+     0,
+     0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     1,
+     1,
+     0,
+@@ -636,6 +746,16 @@
+     0,
+     0,
+     0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     1,
+     1,
+     0,
+@@ -661,12 +781,22 @@
+     0,
+     0,
+     0,
+-    2,
+-    2,
+-    2,
+-    2,
+-    2,
+-    2,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     0,
+     0,
+     0,
+@@ -736,6 +866,16 @@
+     0,
+     0,
+     0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     1,
+     1,
+     0,
+@@ -755,11 +895,27 @@
+     0,
+     0,
+     0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     2,
+     2,
+     2,
+-    2,
+-    2,
+     0,
+     0,
+     0,
+@@ -780,14 +936,18 @@
+     0,
+     0,
+     0,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+-    1,
+-    1,
+     0,
+     0,
+     0,
+@@ -849,8 +1009,25 @@
+     0,
+     0,
+     0,
+-    2,
+-    2,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     2,
+     2,
+     2,
+@@ -879,6 +1056,11 @@
+     0,
+     0,
+     0,
++    1,
++    1,
++    0,
++    0,
++    0,
+     0,
+     0,
+     0,
+@@ -886,8 +1068,6 @@
+     0,
+     0,
+     0,
+-    1,
+-    1,
+     0,
+     0,
+     0,
+@@ -943,8 +1123,26 @@
+     0,
+     0,
+     0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     2,
+-    2,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     2,
+     2,
+     2,
+@@ -975,14 +1173,6 @@
+     0,
+     0,
+     0,
+-    2,
+-    2,
+-    2,
+-    2,
+-    2,
+-    0,
+-    2,
+-    2,
+     0,
+     0,
+     0,
+@@ -1000,6 +1190,18 @@
+     0,
+     0,
+     0,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     0,
+     0,
+     0,
+@@ -1031,8 +1233,6 @@
+     0,
+     0,
+     0,
+-    1,
+-    1,
+     0,
+     0,
+     0,
+@@ -1050,6 +1250,22 @@
+     2,
+     2,
+     2,
++    1,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    0,
++    0,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
+     2,
+     2,
+     2,
+@@ -1080,12 +1296,8 @@
+     2,
+     2,
+     2,
+-    2,
+     1,
+     1,
+-    2,
+-    2,
+-    2,
+     1,
+     1,
+     1,
+@@ -1105,6 +1317,9 @@
+     1,
+     1,
+     1,
++    0,
++    0,
++    1,
+     1,
+     1,
+     1,
+@@ -1117,10 +1332,6 @@
+     1,
+     1,
+     1,
+-    0,
+-    0,
+-    0,
+-    0,
+     1,
+     1,
+     1,
+@@ -1132,6 +1343,15 @@
+     1,
+     1,
+     1,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    1,
++    1,
++    1,
+     1,
+     1,
+     1,
+@@ -1165,7 +1385,7 @@
+      "id": 2,
+      "name": "exit",
+      "class": "LevelExit",
+-     "x": 1504,
++     "x": 1792,
+      "y": 544,
+      "width": 64,
+      "height": 96,
+@@ -1174,110 +1394,112 @@
+     },
+     {
+      "id": 3,
+-     "name": "sword",
+-     "class": "AbilityPickup",
+-     "point": true,
+-     "x": 464,
+-     "y": 640,
+-     "width": 0,
+-     "height": 0,
++     "name": "hint_move",
++     "class": "Hint",
++     "x": 32,
++     "y": 512,
++     "width": 256,
++     "height": 160,
+      "rotation": 0,
+      "visible": true,
+      "properties": [
+       {
+-       "name": "ability",
++       "name": "text",
+        "type": "string",
+-       "value": "sword"
++       "value": "Move with {moveLeft} and {moveRight}"
+       }
+      ]
+     },
+     {
+      "id": 4,
+-     "name": "dummy_a",
+-     "class": "TrainingDummy",
+-     "point": true,
+-     "x": 656,
+-     "y": 640,
+-     "width": 0,
+-     "height": 0,
++     "name": "hint_jump",
++     "class": "Hint",
++     "x": 288,
++     "y": 512,
++     "width": 128,
++     "height": 160,
+      "rotation": 0,
+-     "visible": true
++     "visible": true,
++     "properties": [
++      {
++       "name": "text",
++       "type": "string",
++       "value": "Press {jump} to jump over the block\nHold it longer to jump higher"
++      }
++     ]
+     },
+     {
+      "id": 5,
+-     "name": "dummy_b",
+-     "class": "TrainingDummy",
+-     "point": true,
+-     "x": 848,
+-     "y": 640,
+-     "width": 0,
+-     "height": 0,
++     "name": "hint_gap",
++     "class": "Hint",
++     "x": 512,
++     "y": 512,
++     "width": 128,
++     "height": 160,
+      "rotation": 0,
+-     "visible": true
++     "visible": true,
++     "properties": [
++      {
++       "name": "text",
++       "type": "string",
++       "value": "Gaps hurt: jump across!\nYou restart at the last checkpoint"
++      }
++     ]
+     },
+     {
+      "id": 6,
+-     "name": "beetle_a",
+-     "class": "Enemy",
+-     "point": true,
+-     "x": 304,
+-     "y": 640,
+-     "width": 0,
+-     "height": 0,
++     "name": "hint_stones",
++     "class": "Hint",
++     "x": 768,
++     "y": 512,
++     "width": 192,
++     "height": 160,
+      "rotation": 0,
+      "visible": true,
+      "properties": [
+       {
+-       "name": "enemy",
++       "name": "text",
+        "type": "string",
+-       "value": "moss_beetle"
++       "value": "Hold {jump} for tall jumps\nCollect the coins up the stones"
+       }
+      ]
+     },
+     {
+      "id": 7,
+-     "name": "boar_a",
+-     "class": "Enemy",
+-     "point": true,
+-     "x": 1168,
+-     "y": 640,
+-     "width": 0,
+-     "height": 0,
++     "name": "hint_sprint",
++     "class": "Hint",
++     "x": 1280,
++     "y": 512,
++     "width": 160,
++     "height": 160,
+      "rotation": 0,
+      "visible": true,
+      "properties": [
+       {
+-       "name": "enemy",
++       "name": "text",
+        "type": "string",
+-       "value": "bristle_boar"
++       "value": "Hold {sprint} while running to go faster\nSprint, then {jump} to cross wide gaps"
+       }
+      ]
+     },
+     {
+      "id": 8,
+-     "name": "beetle_b",
+-     "class": "Enemy",
++     "name": "checkpoint_a",
++     "class": "Checkpoint",
+      "point": true,
+-     "x": 1296,
+-     "y": 576,
++     "x": 560,
++     "y": 640,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+-     "visible": true,
+-     "properties": [
+-      {
+-       "name": "enemy",
+-       "type": "string",
+-       "value": "moss_beetle"
+-      }
+-     ]
++     "visible": true
+     },
+     {
+      "id": 9,
+-     "name": "checkpoint_a",
++     "name": "checkpoint_b",
+      "class": "Checkpoint",
+      "point": true,
+-     "x": 1136,
++     "x": 1392,
+      "y": 640,
+      "width": 0,
+      "height": 0,
+@@ -1289,8 +1511,8 @@
+      "name": "coin_a",
+      "class": "Coin",
+      "point": true,
+-     "x": 272,
+-     "y": 552,
++     "x": 176,
++     "y": 616,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+@@ -1301,8 +1523,8 @@
+      "name": "coin_b",
+      "class": "Coin",
+      "point": true,
+-     "x": 464,
+-     "y": 488,
++     "x": 240,
++     "y": 616,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+@@ -1313,8 +1535,8 @@
+      "name": "coin_c",
+      "class": "Coin",
+      "point": true,
+-     "x": 656,
+-     "y": 424,
++     "x": 432,
++     "y": 544,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+@@ -1325,8 +1547,8 @@
+      "name": "coin_d",
+      "class": "Coin",
+      "point": true,
+-     "x": 848,
+-     "y": 360,
++     "x": 672,
++     "y": 576,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+@@ -1337,8 +1559,8 @@
+      "name": "coin_e",
+      "class": "Coin",
+      "point": true,
+-     "x": 1072,
+-     "y": 232,
++     "x": 880,
++     "y": 552,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+@@ -1346,22 +1568,63 @@
+     },
+     {
+      "id": 15,
+-     "name": "relic_seal",
+-     "class": "Relic",
++     "name": "coin_f",
++     "class": "Coin",
+      "point": true,
+-     "x": 1104,
+-     "y": 232,
++     "x": 1040,
++     "y": 488,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+-     "visible": true,
+-     "properties": [
+-      {
+-       "name": "id",
+-       "type": "string",
+-       "value": "master_seal"
+-      }
+-     ]
++     "visible": true
++    },
++    {
++     "id": 16,
++     "name": "coin_g",
++     "class": "Coin",
++     "point": true,
++     "x": 1200,
++     "y": 424,
++     "width": 0,
++     "height": 0,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 17,
++     "name": "coin_h",
++     "class": "Coin",
++     "point": true,
++     "x": 1520,
++     "y": 568,
++     "width": 0,
++     "height": 0,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 18,
++     "name": "coin_i",
++     "class": "Coin",
++     "point": true,
++     "x": 1552,
++     "y": 568,
++     "width": 0,
++     "height": 0,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 19,
++     "name": "coin_j",
++     "class": "Coin",
++     "point": true,
++     "x": 1712,
++     "y": 616,
++     "width": 0,
++     "height": 0,
++     "rotation": 0,
++     "visible": true
+     }
+    ]
+   }
+diff --git a/tests/integration/gameplay/Level1Test.cpp b/tests/integration/gameplay/Level1Test.cpp
+new file mode 100644
+index 0000000..543c8b8
+--- /dev/null
++++ b/tests/integration/gameplay/Level1Test.cpp
+@@ -0,0 +1,108 @@
++// Integration: Level 1 is the movement tutorial. It must be finishable with nothing but
++// walking, jumping and sprinting, contain no combat, and its wide gap must require a sprint.
++#include "world/LevelSession.hpp"
++#include "world/TiledMap.hpp"
++
++#include "GameData.hpp"
++#include "Headless.hpp"
++
++#include <algorithm>
++#include <map>
++
++using namespace pp;
++using test::kDt;
++
++namespace {
++const char* kLevel1 = "levels/bamboo_forest/level_01.tmj";
++
++// Where the bot presses jump: just before the 2-tile block, pit A (2 tiles) and pit B (4 tiles).
++constexpr float kJumpAt[] = {360.f, 630.f, 1468.f};
++}  // namespace
++
++TEST(Level1Layout, TeachesMovementWithoutCombatOrHazards) {
++    const TiledMap map = TiledMap::load(test::assetPath(kLevel1));
++    std::map<std::string, int> count;
++    for (const TiledObject& o : map.objects) ++count[o.type];
++
++    EXPECT_EQ(count["PlayerSpawn"], 1);
++    EXPECT_EQ(count["LevelExit"], 1);
++    EXPECT_GE(count["Coin"], 8) << "coins teach collection and reward exploring";
++    EXPECT_GE(count["Checkpoint"], 2) << "one before each gap";
++    EXPECT_GE(count["Hint"], 4);
++    for (const char* forbidden : {"Enemy", "TrainingDummy", "Hazard", "AbilityPickup", "Boss", "Switch",
++                                  "Gate", "Breakable", "MovingPlatform", "CollapsingPlatform"})
++        EXPECT_EQ(count[forbidden], 0) << forbidden << " does not belong in the movement tutorial";
++}
++
++TEST(Level1Layout, EveryHintHasText) {
++    const TiledMap map = TiledMap::load(test::assetPath(kLevel1));
++    for (const TiledObject& o : map.objects)
++        if (o.type == "Hint") EXPECT_FALSE(o.properties.getString("text").empty()) << o.name;
++}
++
++class Level1Run : public test::HeadlessTest {
++  protected:
++    void TearDown() override { session.reset(); }  // before the renderer (suite teardown)
++
++    struct Outcome {
++        bool reachedExit = false;
++        int respawns = 0;
++        int ticks = 0;
++        float lastRespawnX = 0.f;
++    };
++
++    // A bot that holds right (and optionally sprint) and jumps at fixed x positions.
++    Outcome run(bool sprint, int maxTicks = 60 * 60) {
++        session = std::make_unique<LevelSession>(renderer(), test::assetPath(kLevel1), data.player, data.enemies,
++                                                 data.bosses, Loadout{}, LevelRecord{});
++        Outcome out;
++        keys.press(SDL_SCANCODE_D);
++        if (sprint) keys.press(SDL_SCANCODE_LSHIFT);
++        int holdJump = 0;
++        int cooldown = 0;
++        for (; out.ticks < maxTicks; ++out.ticks) {
++            const Player& p = session->player();
++            if (cooldown > 0) --cooldown;
++            if (holdJump == 0 && cooldown == 0 && p.grounded()) {
++                for (float x : kJumpAt) {
++                    if (p.feet().x >= x && p.feet().x < x + 8.f) {
++                        keys.press(SDL_SCANCODE_SPACE);
++                        holdJump = 25;  // hold for the full-height jump
++                        cooldown = 20;
++                        break;
++                    }
++                }
++            }
++            if (holdJump > 0 && --holdJump == 0) keys.release(SDL_SCANCODE_SPACE);
++            const auto ev = session->update(keys.input(), kDt);
++            keys.endTick();
++            if (ev == LevelSession::Event::Respawned) {
++                ++out.respawns;
++                out.lastRespawnX = session->player().feet().x;
++            }
++            if (ev == LevelSession::Event::ReachedExit) {
++                out.reachedExit = true;
++                break;
++            }
++        }
++        return out;
++    }
++
++    test::GameData data;
++    test::ScriptedInput keys;
++    std::unique_ptr<LevelSession> session;
++};
++
++TEST_F(Level1Run, CanBeFinishedBySprintingAndJumping) {
++    const Outcome o = run(/*sprint=*/true);
++    EXPECT_TRUE(o.reachedExit) << "gave up after " << o.ticks << " ticks";
++    EXPECT_EQ(o.respawns, 0) << "a clean run never falls into a pit";
++    EXPECT_LT(o.ticks, 60 * 30) << "the level is short";
++}
++
++TEST_F(Level1Run, TheWideGapCannotBeCrossedByWalking) {
++    const Outcome o = run(/*sprint=*/false, 60 * 40);
++    EXPECT_FALSE(o.reachedExit);
++    ASSERT_GE(o.respawns, 1) << "a walking jump falls short of the 4-tile gap";
++    EXPECT_GT(o.lastRespawnX, 1300.f) << "the bot cleared pit A and fell into pit B (second checkpoint)";
++}
+diff --git a/tools/make_sample_content.py b/tools/make_sample_content.py
+index b1f7946..c10806e 100644
+--- a/tools/make_sample_content.py
++++ b/tools/make_sample_content.py
+@@ -148,36 +148,43 @@ def rect_obj(oid, name, cls, x, y, w, h, props=None):
+ 
+ 
+ def level_01():
+-    g = Grid(50, 22)
+-    g.fill(18, 6, 10)    # stepping stones, each 2 tiles above the last
+-    g.fill(16, 12, 16)
+-    g.fill(14, 18, 22)
+-    g.fill(12, 24, 29)
+-    g.fill(8, 31, 35)    # 4 tiles above the last one: needs the double jump
+-    g.fill(18, 38, 42)
+-    g.fill(18, 44, 45)   # 2-tile-high block to test walls
+-    g.fill(19, 44, 45)
+-    for r in (20, 21):   # floor with a 4-tile pit (cols 30-33): needs a sprint jump
+-        g.fill(r, 0, 29)
+-        g.fill(r, 34, 49)
++    """Movement lab: walk, jump, variable jump, sprint-jump, coins, checkpoints. No enemies."""
++    g = Grid(60, 22)
++    for r in (20, 21):                  # floor, with two pits
++        g.fill(r, 0, 19)                # pit A (cols 20-21): 2 tiles, a plain jump clears it
++        g.fill(r, 22, 45)               # pit B (cols 46-49): 4 tiles, needs a sprint jump
++        g.fill(r, 50, 59)
++    g.fill(19, 13, 13)                  # a 2-tile-high block: jump over it
++    g.fill(18, 13, 13)
++    g.fill(18, 26, 28)                  # stepping stones, 2 tiles apart in height:
++    g.fill(16, 31, 33)                  # hold jump for the tall hops (optional, coins on top)
++    g.fill(14, 36, 38)
++
++    def hint(oid, name, col, cols, text):
++        return rect_obj(oid, name, "Hint", col * TILE, 16 * TILE, cols * TILE, 5 * TILE, {"text": text})
++
+     extra = [
+-        point_obj(3, "sword", "AbilityPickup", 14 * TILE + 16, 20 * TILE, {"ability": "sword"}),
+-        point_obj(4, "dummy_a", "TrainingDummy", 20 * TILE + 16, 20 * TILE),
+-        point_obj(5, "dummy_b", "TrainingDummy", 26 * TILE + 16, 20 * TILE),
+-        point_obj(6, "beetle_a", "Enemy", 9 * TILE + 16, 20 * TILE, {"enemy": "moss_beetle"}),
+-        point_obj(7, "boar_a", "Enemy", 36 * TILE + 16, 20 * TILE, {"enemy": "bristle_boar"}),
+-        point_obj(8, "beetle_b", "Enemy", 40 * TILE + 16, 18 * TILE, {"enemy": "moss_beetle"}),
+-        point_obj(9, "checkpoint_a", "Checkpoint", 35 * TILE + 16, 20 * TILE),
+-        point_obj(10, "coin_a", "Coin", 8 * TILE + 16, 18 * TILE - 24),
+-        point_obj(11, "coin_b", "Coin", 14 * TILE + 16, 16 * TILE - 24),
+-        point_obj(12, "coin_c", "Coin", 20 * TILE + 16, 14 * TILE - 24),
+-        point_obj(13, "coin_d", "Coin", 26 * TILE + 16, 12 * TILE - 24),
+-        point_obj(14, "coin_e", "Coin", 33 * TILE + 16, 8 * TILE - 24),  # needs the double jump
+-        point_obj(15, "relic_seal", "Relic", 34 * TILE + 16, 8 * TILE - 24, {"id": "master_seal"}),
++        hint(3, "hint_move", 1, 8, "Move with {moveLeft} and {moveRight}"),
++        hint(4, "hint_jump", 9, 4, "Press {jump} to jump over the block\nHold it longer to jump higher"),
++        hint(5, "hint_gap", 16, 4, "Gaps hurt: jump across!\nYou restart at the last checkpoint"),
++        hint(6, "hint_stones", 24, 6, "Hold {jump} for tall jumps\nCollect the coins up the stones"),
++        hint(7, "hint_sprint", 40, 5, "Hold {sprint} while running to go faster\nSprint, then {jump} to cross wide gaps"),
++        point_obj(8, "checkpoint_a", "Checkpoint", 17 * TILE + 16, 20 * TILE),
++        point_obj(9, "checkpoint_b", "Checkpoint", 43 * TILE + 16, 20 * TILE),
++        point_obj(10, "coin_a", "Coin", 5 * TILE + 16, 20 * TILE - 24),
++        point_obj(11, "coin_b", "Coin", 7 * TILE + 16, 20 * TILE - 24),
++        point_obj(12, "coin_c", "Coin", 13 * TILE + 16, 17 * TILE),      # over the block
++        point_obj(13, "coin_d", "Coin", 20 * TILE + 32, 18 * TILE),      # over pit A
++        point_obj(14, "coin_e", "Coin", 27 * TILE + 16, 18 * TILE - 24),
++        point_obj(15, "coin_f", "Coin", 32 * TILE + 16, 16 * TILE - 24),
++        point_obj(16, "coin_g", "Coin", 37 * TILE + 16, 14 * TILE - 24),
++        point_obj(17, "coin_h", "Coin", 47 * TILE + 16, 18 * TILE - 8),  # over pit B
++        point_obj(18, "coin_i", "Coin", 48 * TILE + 16, 18 * TILE - 8),
++        point_obj(19, "coin_j", "Coin", 53 * TILE + 16, 20 * TILE - 24),
+     ]
+     write_map(f"{LEVEL_DIR}/level_01.tmj", g,
+               spawn_feet=(3 * TILE + 16, 20 * TILE),
+-              exit_rect=(47 * TILE, 17 * TILE, 2 * TILE, 3 * TILE),
++              exit_rect=(56 * TILE, 17 * TILE, 2 * TILE, 3 * TILE),
+               extra_objects=extra)
+ 
+ 
+-- 
+2.43.0
+
+
+From e04abd6e163af0d152b5de0e6b422ec63bd1cc3e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 20:23:36 +0000
+Subject: [PATCH 5/6] Level 2 (sword tutorial); enemy-gated exits and dummy
+ damage numbers
+
+- Level 2: sword pickup, three practice dummies, a 2-tile pit, a moss beetle guarding the exit
+- LevelExit property needsEnemiesDefeated keeps the exit shut until every enemy is dead
+- TrainingDummy shows floating damage numbers
+- Old level 2 (boomerang/switch/gate) kept in the generator as reference for levels 3 and 4
+---
+ assets/levels/bamboo_forest/level_02.tmj  | 1157 ++++++++++++++++++---
+ src/gameplay/TrainingDummy.cpp            |   16 +
+ src/gameplay/TrainingDummy.hpp            |   14 +
+ src/world/LevelSession.cpp                |   13 +
+ src/world/LevelSession.hpp                |    3 +
+ tests/integration/gameplay/Level1Test.cpp |    4 +-
+ tests/integration/gameplay/Level2Test.cpp |  120 +++
+ tests/unit/gameplay/TrainingDummyTest.cpp |   50 +
+ tools/make_sample_content.py              |   44 +-
+ 9 files changed, 1281 insertions(+), 140 deletions(-)
+ create mode 100644 tests/integration/gameplay/Level2Test.cpp
+ create mode 100644 tests/unit/gameplay/TrainingDummyTest.cpp
+
+diff --git a/assets/levels/bamboo_forest/level_02.tmj b/assets/levels/bamboo_forest/level_02.tmj
+index 26ed5aa..1c28756 100644
+--- a/assets/levels/bamboo_forest/level_02.tmj
++++ b/assets/levels/bamboo_forest/level_02.tmj
+@@ -1,8 +1,8 @@
+ {
+  "compressionlevel": -1,
+  "infinite": false,
+- "width": 36,
+- "height": 16,
++ "width": 64,
++ "height": 22,
+  "tilewidth": 32,
+  "tileheight": 32,
+  "orientation": "orthogonal",
+@@ -11,7 +11,7 @@
+  "version": "1.10",
+  "tiledversion": "1.10.2",
+  "nextlayerid": 3,
+- "nextobjectid": 16,
++ "nextobjectid": 20,
+  "tilesets": [
+   {
+    "firstgid": 1,
+@@ -25,8 +25,8 @@
+    "type": "tilelayer",
+    "x": 0,
+    "y": 0,
+-   "width": 36,
+-   "height": 16,
++   "width": 64,
++   "height": 22,
+    "opacity": 1,
+    "visible": true,
+    "properties": [
+@@ -73,6 +73,738 @@
+     2,
+     2,
+     2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
+     1,
+     0,
+     0,
+@@ -108,6 +840,34 @@
+     0,
+     0,
+     0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     1,
+     1,
+     0,
+@@ -144,8 +904,6 @@
+     0,
+     0,
+     0,
+-    1,
+-    1,
+     0,
+     0,
+     0,
+@@ -174,14 +932,14 @@
+     0,
+     0,
+     0,
++    1,
++    1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+-    1,
+-    1,
+     0,
+     0,
+     0,
+@@ -216,8 +974,6 @@
+     0,
+     0,
+     0,
+-    1,
+-    1,
+     0,
+     0,
+     0,
+@@ -240,6 +996,10 @@
+     0,
+     0,
+     0,
++    1,
++    1,
++    0,
++    0,
+     0,
+     0,
+     0,
+@@ -252,8 +1012,6 @@
+     0,
+     0,
+     0,
+-    1,
+-    1,
+     0,
+     0,
+     0,
+@@ -288,8 +1046,6 @@
+     0,
+     0,
+     0,
+-    1,
+-    1,
+     0,
+     0,
+     0,
+@@ -304,6 +1060,8 @@
+     0,
+     0,
+     0,
++    1,
++    1,
+     0,
+     0,
+     0,
+@@ -324,8 +1082,6 @@
+     0,
+     0,
+     0,
+-    1,
+-    1,
+     0,
+     0,
+     0,
+@@ -337,9 +1093,6 @@
+     0,
+     0,
+     0,
+-    2,
+-    2,
+-    2,
+     0,
+     0,
+     0,
+@@ -360,8 +1113,6 @@
+     0,
+     0,
+     0,
+-    1,
+-    1,
+     0,
+     0,
+     0,
+@@ -373,6 +1124,13 @@
+     0,
+     0,
+     0,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
+     0,
+     0,
+     0,
+@@ -396,8 +1154,6 @@
+     0,
+     0,
+     0,
+-    1,
+-    1,
+     0,
+     0,
+     0,
+@@ -468,17 +1224,9 @@
+     0,
+     0,
+     0,
+-    1,
+-    1,
+-    0,
+     0,
+     0,
+     0,
+-    2,
+-    2,
+-    2,
+-    2,
+-    2,
+     0,
+     0,
+     0,
+@@ -540,6 +1288,34 @@
+     0,
+     0,
+     0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     1,
+     1,
+     2,
+@@ -555,9 +1331,37 @@
+     2,
+     2,
+     2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
+     0,
+     0,
+-    0,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
+     2,
+     2,
+     2,
+@@ -591,9 +1395,37 @@
+     1,
+     1,
+     1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
+     0,
+     0,
+-    0,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
+     1,
+     1,
+     1,
+@@ -631,7 +1463,7 @@
+      "class": "PlayerSpawn",
+      "point": true,
+      "x": 80,
+-     "y": 448,
++     "y": 640,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+@@ -641,20 +1473,27 @@
+      "id": 2,
+      "name": "exit",
+      "class": "LevelExit",
+-     "x": 1056,
+-     "y": 352,
++     "x": 1920,
++     "y": 544,
+      "width": 64,
+      "height": 96,
+      "rotation": 0,
+-     "visible": true
++     "visible": true,
++     "properties": [
++      {
++       "name": "needsEnemiesDefeated",
++       "type": "bool",
++       "value": true
++      }
++     ]
+     },
+     {
+      "id": 3,
+-     "name": "boomerang",
++     "name": "sword",
+      "class": "AbilityPickup",
+      "point": true,
+-     "x": 144,
+-     "y": 448,
++     "x": 272,
++     "y": 640,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+@@ -663,60 +1502,137 @@
+       {
+        "name": "ability",
+        "type": "string",
+-       "value": "boomerang"
++       "value": "sword"
+       }
+      ]
+     },
+     {
+      "id": 4,
++     "name": "hint_sword",
++     "class": "Hint",
++     "x": 128,
++     "y": 512,
++     "width": 224,
++     "height": 160,
++     "rotation": 0,
++     "visible": true,
++     "properties": [
++      {
++       "name": "text",
++       "type": "string",
++       "value": "A sword! Walk into it to pick it up"
++      }
++     ]
++    },
++    {
++     "id": 5,
+      "name": "dummy_a",
+      "class": "TrainingDummy",
+      "point": true,
+-     "x": 368,
+-     "y": 448,
++     "x": 496,
++     "y": 640,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+      "visible": true
+     },
+     {
+-     "id": 5,
+-     "name": "beetle_a",
+-     "class": "Enemy",
++     "id": 6,
++     "name": "dummy_b",
++     "class": "TrainingDummy",
++     "point": true,
++     "x": 624,
++     "y": 640,
++     "width": 0,
++     "height": 0,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 7,
++     "name": "dummy_c",
++     "class": "TrainingDummy",
+      "point": true,
+-     "x": 240,
+-     "y": 448,
++     "x": 752,
++     "y": 640,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 8,
++     "name": "hint_swing",
++     "class": "Hint",
++     "x": 384,
++     "y": 512,
++     "width": 256,
++     "height": 160,
++     "rotation": 0,
+      "visible": true,
+      "properties": [
+       {
+-       "name": "enemy",
++       "name": "text",
+        "type": "string",
+-       "value": "moss_beetle"
++       "value": "Press {swordAttack} to swing. Click again to chain 3 hits\nHold {moveUp} to strike upward"
+       }
+      ]
+     },
+     {
+-     "id": 6,
++     "id": 9,
++     "name": "hint_dummies",
++     "class": "Hint",
++     "x": 640,
++     "y": 512,
++     "width": 256,
++     "height": 160,
++     "rotation": 0,
++     "visible": true,
++     "properties": [
++      {
++       "name": "text",
++       "type": "string",
++       "value": "Practise on the dummies: they cannot hurt you"
++      }
++     ]
++    },
++    {
++     "id": 10,
+      "name": "checkpoint_a",
+      "class": "Checkpoint",
+      "point": true,
+-     "x": 592,
+-     "y": 448,
++     "x": 912,
++     "y": 640,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+      "visible": true
+     },
+     {
+-     "id": 7,
+-     "name": "boar_a",
++     "id": 11,
++     "name": "hint_pit",
++     "class": "Hint",
++     "x": 864,
++     "y": 512,
++     "width": 128,
++     "height": 160,
++     "rotation": 0,
++     "visible": true,
++     "properties": [
++      {
++       "name": "text",
++       "type": "string",
++       "value": "Jump across the gap with {jump}"
++      }
++     ]
++    },
++    {
++     "id": 12,
++     "name": "beetle_guard",
+      "class": "Enemy",
+      "point": true,
+-     "x": 688,
+-     "y": 448,
++     "x": 1360,
++     "y": 640,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+@@ -725,130 +1641,99 @@
+       {
+        "name": "enemy",
+        "type": "string",
+-       "value": "bristle_boar"
++       "value": "moss_beetle"
+       }
+      ]
+     },
+     {
+-     "id": 11,
++     "id": 13,
++     "name": "hint_guard",
++     "class": "Hint",
++     "x": 1152,
++     "y": 512,
++     "width": 384,
++     "height": 160,
++     "rotation": 0,
++     "visible": true,
++     "properties": [
++      {
++       "name": "text",
++       "type": "string",
++       "value": "A moss beetle guards the exit!\nDefeat it with your sword to open the door"
++      }
++     ]
++    },
++    {
++     "id": 14,
+      "name": "coin_a",
+      "class": "Coin",
+      "point": true,
+-     "x": 240,
+-     "y": 360,
++     "x": 528,
++     "y": 616,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+      "visible": true
+     },
+     {
+-     "id": 12,
++     "id": 15,
+      "name": "coin_b",
+      "class": "Coin",
+      "point": true,
+-     "x": 496,
+-     "y": 384,
++     "x": 688,
++     "y": 616,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+      "visible": true
+     },
+     {
+-     "id": 13,
++     "id": 16,
+      "name": "coin_c",
+      "class": "Coin",
+      "point": true,
+      "x": 816,
+-     "y": 392,
++     "y": 616,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+      "visible": true
+     },
+     {
+-     "id": 14,
+-     "name": "doublejump",
+-     "class": "AbilityPickup",
++     "id": 17,
++     "name": "coin_d",
++     "class": "Coin",
+      "point": true,
+-     "x": 272,
+-     "y": 384,
++     "x": 1024,
++     "y": 576,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+-     "visible": true,
+-     "properties": [
+-      {
+-       "name": "ability",
+-       "type": "string",
+-       "value": "doubleJump"
+-      }
+-     ]
++     "visible": true
+     },
+     {
+-     "id": 15,
+-     "name": "heart_a",
+-     "class": "HeartContainer",
++     "id": 18,
++     "name": "coin_e",
++     "class": "Coin",
+      "point": true,
+-     "x": 432,
+-     "y": 236,
++     "x": 1552,
++     "y": 616,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+      "visible": true
+     },
+     {
+-     "id": 8,
+-     "name": "spikes",
+-     "class": "Hazard",
+-     "x": 768,
+-     "y": 432,
+-     "width": 96,
+-     "height": 16,
+-     "rotation": 0,
+-     "visible": true,
+-     "properties": [
+-      {
+-       "name": "damage",
+-       "type": "int",
+-       "value": 1
+-      }
+-     ]
+-    },
+-    {
+-     "id": 9,
+-     "name": "lever",
+-     "class": "Switch",
+-     "x": 902,
+-     "y": 404,
+-     "width": 20,
+-     "height": 44,
+-     "rotation": 0,
+-     "visible": true,
+-     "properties": [
+-      {
+-       "name": "target",
+-       "type": "string",
+-       "value": "gate_a"
+-      }
+-     ]
+-    },
+-    {
+-     "id": 10,
+-     "name": "gate",
+-     "class": "Gate",
+-     "x": 992,
+-     "y": 32,
+-     "width": 32,
+-     "height": 416,
++     "id": 19,
++     "name": "coin_f",
++     "class": "Coin",
++     "point": true,
++     "x": 1680,
++     "y": 616,
++     "width": 0,
++     "height": 0,
+      "rotation": 0,
+-     "visible": true,
+-     "properties": [
+-      {
+-       "name": "id",
+-       "type": "string",
+-       "value": "gate_a"
+-      }
+-     ]
++     "visible": true
+     }
+    ]
+   }
+diff --git a/src/gameplay/TrainingDummy.cpp b/src/gameplay/TrainingDummy.cpp
+index f332736..e225dc4 100644
+--- a/src/gameplay/TrainingDummy.cpp
++++ b/src/gameplay/TrainingDummy.cpp
+@@ -3,12 +3,17 @@
+ #include "render/HealthBar.hpp"
+ 
+ #include <algorithm>
++#include <string>
+ 
+ namespace pp {
+ 
+ void TrainingDummy::update(float dt) {
+     flash_ = std::max(0.f, flash_ - dt);
+     barTimer_ = std::max(0.f, barTimer_ - dt);
++    for (Popup& p : popups_) p.age += dt;
++    popups_.erase(std::remove_if(popups_.begin(), popups_.end(),
++                                 [](const Popup& p) { return p.age >= kPopupTime; }),
++                  popups_.end());
+ 
+     // Damped spring pulls the wobble back to rest.
+     constexpr float kSpring = 400.f, kDamping = 14.f;
+@@ -39,6 +44,7 @@ bool TrainingDummy::takeHit(const Hit& hit) {
+     health_ -= hit.damage;
+     flash_ = kFlashTime;
+     barTimer_ = kBarTime;
++    popups_.push_back({hit.damage, 0.f, static_cast<float>((popupCount_++ % 3) - 1) * 10.f});
+     wobbleVel_ += hit.knockback.x * 0.25f;
+     if (health_ <= 0) {
+         health_ = 0;
+@@ -62,6 +68,16 @@ void TrainingDummy::render(Renderer& r, const Camera& cam) const {
+         drawHealthBar(r, cam, {feet_.x, feet_.y - kHeight - 4.f},
+                       static_cast<float>(health_) / static_cast<float>(kMaxHealth));
+     }
++    for (const Popup& p : popups_) {  // damage numbers drift up and fade out
++        const float t = p.age / kPopupTime;
++        const SDL_FPoint s =
++            cam.toScreen(feet_.x + p.xOffset, feet_.y - kHeight - 10.f - 26.f * t);
++        const std::string text = std::to_string(p.amount);
++        const auto a = static_cast<Uint8>(255.f * (1.f - t * t));
++        const float x = s.x - static_cast<float>(text.size() * 4);
++        r.drawDebugText(x + 1.f, s.y + 1.f, text, {60, 35, 20, a});  // shadow first
++        r.drawDebugText(x, s.y, text, {255, 235, 120, a});
++    }
+ }
+ 
+ } // namespace pp
+\ No newline at end of file
+diff --git a/src/gameplay/TrainingDummy.hpp b/src/gameplay/TrainingDummy.hpp
+index 5844ed0..8f95434 100644
+--- a/src/gameplay/TrainingDummy.hpp
++++ b/src/gameplay/TrainingDummy.hpp
+@@ -4,6 +4,7 @@
+ #include "render/Renderer.hpp"
+ 
+ #include <cstdint>
++#include <vector>
+ 
+ namespace pp {
+ 
+@@ -26,10 +27,21 @@ class TrainingDummy final : public Hurtable {
+         return dead_;
+     }
+ 
++    // Floating damage numbers currently on screen (newest last).
++    struct Popup {
++        int amount;
++        float age;
++        float xOffset;
++    };
++    const std::vector<Popup>& popups() const {
++        return popups_;
++    }
++
+   private:
+     static constexpr float kFlashTime = 0.10f;
+     static constexpr float kBarTime = 3.0f;
+     static constexpr float kRespawnTime = 2.0f;
++    static constexpr float kPopupTime = 0.8f;
+ 
+     SDL_FPoint feet_;
+     int health_;
+@@ -39,6 +51,8 @@ class TrainingDummy final : public Hurtable {
+     float respawnTimer_ = 0.f;
+     float wobble_ = 0.f, wobbleVel_ = 0.f; // damped spring, px
+     std::uint32_t lastAttackId_ = 0;
++    std::vector<Popup> popups_;
++    int popupCount_ = 0;  // spreads successive numbers sideways so they do not overlap
+ };
+ 
+ } // namespace pp
+\ No newline at end of file
+diff --git a/src/world/LevelSession.cpp b/src/world/LevelSession.cpp
+index 8ba76e2..31a6257 100644
+--- a/src/world/LevelSession.cpp
++++ b/src/world/LevelSession.cpp
+@@ -330,6 +330,9 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
+     secrets_.push_back(s);
+   }
+ 
++  for (const TiledObject* o : level_.objectsOfType("LevelExit"))
++    exitNeedsClear_ = exitNeedsClear_ || o->properties.getBool("needsEnemiesDefeated");
++
+   for (const TiledObject* o : level_.objectsOfType("Hint")) {
+     std::string text = o->properties.getString("text");
+     if (o->isPoint || o->bounds.w <= 0.f || o->bounds.h <= 0.f || text.empty()) {
+@@ -540,6 +543,8 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
+   }
+   if (secretFoundNow) return Event::SecretFound;
+ 
++  // A "needsEnemiesDefeated" exit opens once nothing is left alive (boss levels use the boss).
++  if (exitNeedsClear_ && bosses_.empty()) level_.setExitActive(!exitWaitingForEnemies());
+   if (const auto& exit = level_.exitRect(); exit && level_.exitActive()) {
+     if (SDL_HasRectIntersectionFloat(&playerBox, &*exit)) return Event::ReachedExit;
+   }
+@@ -838,4 +843,12 @@ const std::string* LevelSession::activeHint() const {
+   return nullptr;
+ }
+ 
++bool LevelSession::exitWaitingForEnemies() const {
++  if (!exitNeedsClear_) return false;
++  for (const Enemy& e : enemies_) {
++    if (!e.dead()) return true;
++  }
++  return false;
++}
++
+ }  // namespace pp
+\ No newline at end of file
+diff --git a/src/world/LevelSession.hpp b/src/world/LevelSession.hpp
+index 515954f..3d2870b 100644
+--- a/src/world/LevelSession.hpp
++++ b/src/world/LevelSession.hpp
+@@ -110,6 +110,8 @@ public:
+   }
+   // The teaching message under the player right now, or nullptr (raw text, see expandHintText).
+   const std::string* activeHint() const;
++  // True while the exit is locked because enemies are still alive (see needsEnemiesDefeated).
++  bool exitWaitingForEnemies() const;
+   int secretsTotal() const { return static_cast<int>(secrets_.size()); }
+ 
+   Level& level() { return level_; }
+@@ -193,6 +195,7 @@ private:
+   std::vector<Projectile> projectiles_;
+   std::vector<Secret> secrets_;
+   std::vector<Hint> hints_;
++  bool exitNeedsClear_ = false;  // LevelExit property needsEnemiesDefeated
+   ParticleSystem particles_;
+   SDL_FPoint respawnFeet_{};  // level spawn until a checkpoint is touched
+   float shake_ = 0.f;
+diff --git a/tests/integration/gameplay/Level1Test.cpp b/tests/integration/gameplay/Level1Test.cpp
+index 543c8b8..6cc41f0 100644
+--- a/tests/integration/gameplay/Level1Test.cpp
++++ b/tests/integration/gameplay/Level1Test.cpp
+@@ -37,7 +37,9 @@ TEST(Level1Layout, TeachesMovementWithoutCombatOrHazards) {
+ TEST(Level1Layout, EveryHintHasText) {
+     const TiledMap map = TiledMap::load(test::assetPath(kLevel1));
+     for (const TiledObject& o : map.objects)
+-        if (o.type == "Hint") EXPECT_FALSE(o.properties.getString("text").empty()) << o.name;
++        if (o.type == "Hint") {
++            EXPECT_FALSE(o.properties.getString("text").empty()) << o.name;
++        }
+ }
+ 
+ class Level1Run : public test::HeadlessTest {
+diff --git a/tests/integration/gameplay/Level2Test.cpp b/tests/integration/gameplay/Level2Test.cpp
+new file mode 100644
+index 0000000..b5588d6
+--- /dev/null
++++ b/tests/integration/gameplay/Level2Test.cpp
+@@ -0,0 +1,120 @@
++// Integration: Level 2 teaches the sword. The sword is found first, dummies are a safe place to
++// practise, a pit comes next, and the exit stays shut until the guard beetle is defeated.
++#include "world/LevelSession.hpp"
++#include "world/TiledMap.hpp"
++
++#include "GameData.hpp"
++#include "Headless.hpp"
++
++#include <map>
++
++using namespace pp;
++using test::kDt;
++
++namespace {
++const char* kLevel2 = "levels/bamboo_forest/level_02.tmj";
++constexpr float kPitEdgeX = 31 * 32.f;  // the 2-tile pit starts at column 31
++constexpr float kFightFromX = 1150.f;   // past the pit, where the beetle patrols
++}  // namespace
++
++TEST(Level2Layout, SwordFirstThenDummiesThenAPitThenAGuard) {
++    const TiledMap map = TiledMap::load(test::assetPath(kLevel2));
++    std::map<std::string, int> count;
++    float swordX = 0.f, firstDummyX = 1e9f, lastDummyX = 0.f, guardX = 0.f, pitX = kPitEdgeX;
++    bool exitNeedsClear = false;
++    for (const TiledObject& o : map.objects) {
++        ++count[o.type];
++        if (o.type == "AbilityPickup") {
++            EXPECT_EQ(o.properties.getString("ability"), "sword");
++            swordX = o.bounds.x;
++        } else if (o.type == "TrainingDummy") {
++            firstDummyX = std::min(firstDummyX, o.bounds.x);
++            lastDummyX = std::max(lastDummyX, o.bounds.x);
++        } else if (o.type == "Enemy") {
++            EXPECT_EQ(o.properties.getString("enemy"), "moss_beetle");
++            guardX = o.bounds.x;
++        } else if (o.type == "LevelExit") {
++            exitNeedsClear = o.properties.getBool("needsEnemiesDefeated");
++        }
++    }
++    EXPECT_EQ(count["AbilityPickup"], 1);
++    EXPECT_EQ(count["TrainingDummy"], 3);
++    EXPECT_EQ(count["Enemy"], 1) << "one enemy: the first real fight";
++    EXPECT_TRUE(exitNeedsClear);
++    EXPECT_GE(count["Checkpoint"], 1);
++    EXPECT_GE(count["Hint"], 4);
++    EXPECT_LT(swordX, firstDummyX) << "the sword comes before the dummies";
++    EXPECT_LT(lastDummyX, pitX) << "practice happens before the pit";
++    EXPECT_GT(guardX, pitX) << "the first enemy is beyond the pit";
++    for (const char* forbidden : {"Hazard", "Boss", "Switch", "Gate", "MovingPlatform"})
++        EXPECT_EQ(count[forbidden], 0) << forbidden;
++}
++
++class Level2Run : public test::HeadlessTest {
++  protected:
++    void TearDown() override { session.reset(); }  // before the renderer (suite teardown)
++
++    struct Outcome {
++        bool reachedExit = false;
++        bool pickedUpSword = false;
++        int respawns = 0;
++        int ticks = 0;
++    };
++
++    // Walks right, jumps the pit and (optionally) swings the sword once past it.
++    Outcome run(bool fight, int maxTicks = 60 * 60) {
++        session = std::make_unique<LevelSession>(renderer(), test::assetPath(kLevel2), data.player, data.enemies,
++                                                 data.bosses, Loadout{}, LevelRecord{});
++        Outcome out;
++        keys.press(SDL_SCANCODE_D);
++        int holdJump = 0, cooldown = 0, swingGap = 0;
++        for (; out.ticks < maxTicks; ++out.ticks) {
++            const Player& p = session->player();
++            if (cooldown > 0) --cooldown;
++            if (holdJump == 0 && cooldown == 0 && p.grounded() && p.feet().x >= kPitEdgeX - 10.f &&
++                p.feet().x < kPitEdgeX - 2.f) {
++                keys.press(SDL_SCANCODE_SPACE);
++                holdJump = 25;
++                cooldown = 30;
++            }
++            if (holdJump > 0 && --holdJump == 0) keys.release(SDL_SCANCODE_SPACE);
++            if (fight && p.feet().x >= kFightFromX && --swingGap <= 0) {
++                keys.click(SDL_BUTTON_LEFT, true);
++                keys.click(SDL_BUTTON_LEFT, false);
++                swingGap = 14;
++            }
++            const auto ev = session->update(keys.input(), kDt);
++            keys.endTick();
++            if (ev == LevelSession::Event::AbilityUnlocked) out.pickedUpSword = true;
++            if (ev == LevelSession::Event::Respawned) ++out.respawns;
++            if (ev == LevelSession::Event::ReachedExit) {
++                out.reachedExit = true;
++                break;
++            }
++        }
++        return out;
++    }
++
++    test::GameData data;
++    test::ScriptedInput keys;
++    std::unique_ptr<LevelSession> session;
++};
++
++TEST_F(Level2Run, TheExitIsShutUntilTheGuardIsDefeated) {
++    const Outcome o = run(/*fight=*/false, 60 * 30);
++    EXPECT_TRUE(o.pickedUpSword) << "walking right passes through the sword pickup";
++    EXPECT_FALSE(o.reachedExit) << "walking past the beetle does not open the exit";
++    EXPECT_TRUE(session->exitWaitingForEnemies());
++}
++
++TEST_F(Level2Run, DefeatingTheGuardOpensTheExitAndTheLevelCanBeFinished) {
++    const Outcome o = run(/*fight=*/true);
++    EXPECT_TRUE(o.pickedUpSword);
++    EXPECT_TRUE(o.reachedExit) << "gave up after " << o.ticks << " ticks";
++    EXPECT_FALSE(session->exitWaitingForEnemies());
++}
++
++TEST_F(Level2Run, ThePitCanBeCrossedByWalkingAlone) {
++    const Outcome o = run(/*fight=*/true);
++    EXPECT_EQ(o.respawns, 0) << "a normal jump at the edge clears the 2-tile pit";
++}
+diff --git a/tests/unit/gameplay/TrainingDummyTest.cpp b/tests/unit/gameplay/TrainingDummyTest.cpp
+new file mode 100644
+index 0000000..2a25f3c
+--- /dev/null
++++ b/tests/unit/gameplay/TrainingDummyTest.cpp
+@@ -0,0 +1,50 @@
++#include "gameplay/TrainingDummy.hpp"
++
++#include <gtest/gtest.h>
++
++using namespace pp;
++
++namespace {
++Hit hit(int damage, std::uint32_t id) { return Hit{damage, {0.f, 0.f}, id}; }
++}  // namespace
++
++TEST(TrainingDummy, EachAcceptedHitShowsItsDamageNumber) {
++    TrainingDummy d({100.f, 200.f});
++    ASSERT_TRUE(d.takeHit(hit(10, 1)));
++    ASSERT_TRUE(d.takeHit(hit(18, 2)));
++    ASSERT_EQ(d.popups().size(), 2u);
++    EXPECT_EQ(d.popups()[0].amount, 10);
++    EXPECT_EQ(d.popups()[1].amount, 18);
++}
++
++TEST(TrainingDummy, TheSameSwingOnlyCountsOnce) {
++    TrainingDummy d({0.f, 0.f});
++    EXPECT_TRUE(d.takeHit(hit(10, 7)));
++    EXPECT_FALSE(d.takeHit(hit(10, 7)));
++    EXPECT_EQ(d.popups().size(), 1u);
++}
++
++TEST(TrainingDummy, NumbersFadeAwayAfterAFewMoments) {
++    TrainingDummy d({0.f, 0.f});
++    d.takeHit(hit(10, 1));
++    d.update(0.3f);
++    EXPECT_EQ(d.popups().size(), 1u);
++    d.update(1.0f);
++    EXPECT_TRUE(d.popups().empty());
++}
++
++TEST(TrainingDummy, SuccessiveNumbersAreSpreadSidewaysSoTheyDoNotOverlap) {
++    TrainingDummy d({0.f, 0.f});
++    d.takeHit(hit(10, 1));
++    d.takeHit(hit(10, 2));
++    EXPECT_NE(d.popups()[0].xOffset, d.popups()[1].xOffset);
++}
++
++TEST(TrainingDummy, DummyDiesRespawnsAndKeepsWorking) {
++    TrainingDummy d({0.f, 0.f});
++    for (std::uint32_t i = 1; i <= 6; ++i) d.takeHit(hit(10, i));  // 60 HP
++    EXPECT_TRUE(d.dead());
++    d.update(2.1f);
++    EXPECT_FALSE(d.dead());
++    EXPECT_TRUE(d.takeHit(hit(10, 99)));
++}
+diff --git a/tools/make_sample_content.py b/tools/make_sample_content.py
+index c10806e..75fa211 100644
+--- a/tools/make_sample_content.py
++++ b/tools/make_sample_content.py
+@@ -109,7 +109,7 @@ def point_obj(oid, name, cls, x, y, props=None):
+     return obj
+ 
+ 
+-def write_map(path, grid, spawn_feet, exit_rect, extra_objects=()):
++def write_map(path, grid, spawn_feet, exit_rect, extra_objects=(), exit_props=None):
+     objects = [
+         {"id": 1, "name": "spawn", "class": "PlayerSpawn", "point": True,
+          "x": spawn_feet[0], "y": spawn_feet[1], "width": 0, "height": 0,
+@@ -117,7 +117,8 @@ def write_map(path, grid, spawn_feet, exit_rect, extra_objects=()):
+         {"id": 2, "name": "exit", "class": "LevelExit",
+          "x": exit_rect[0], "y": exit_rect[1],
+          "width": exit_rect[2], "height": exit_rect[3],
+-         "rotation": 0, "visible": True},
++         "rotation": 0, "visible": True,
++         **({"properties": prop_list(exit_props)} if exit_props else {})},
+     ] + list(extra_objects)
+     data = {
+         "compressionlevel": -1, "infinite": False,
+@@ -188,7 +189,9 @@ def level_01():
+               extra_objects=extra)
+ 
+ 
+-def level_02():
++def _old_level_02_boomerang_and_gate():
++    """Not written any more: the previous level 2 (boomerang, switch and gate, double jump
++    ledge). Kept as raw material for the boomerang and jump-boots levels."""
+     g = Grid(36, 16)
+     g.fill(12, 5, 9)
+     g.fill(8, 12, 14)    # a high ledge, reachable only with the double jump
+@@ -217,6 +220,41 @@ def level_02():
+               exit_rect=(33 * TILE, 11 * TILE, 2 * TILE, 3 * TILE),
+               extra_objects=extra)
+     
++def level_02():
++    """Sword lab: pick up the sword, practise on dummies, jump a 2-tile pit, defeat the guard."""
++    g = Grid(64, 22)
++    for r in (20, 21):                  # floor with one 2-tile pit (cols 31-32)
++        g.fill(r, 0, 30)
++        g.fill(r, 33, 63)
++
++    def hint(oid, name, col, cols, text):
++        return rect_obj(oid, name, "Hint", col * TILE, 16 * TILE, cols * TILE, 5 * TILE, {"text": text})
++
++    extra = [
++        point_obj(3, "sword", "AbilityPickup", 8 * TILE + 16, 20 * TILE, {"ability": "sword"}),
++        hint(4, "hint_sword", 4, 7, "A sword! Walk into it to pick it up"),
++        point_obj(5, "dummy_a", "TrainingDummy", 15 * TILE + 16, 20 * TILE),
++        point_obj(6, "dummy_b", "TrainingDummy", 19 * TILE + 16, 20 * TILE),
++        point_obj(7, "dummy_c", "TrainingDummy", 23 * TILE + 16, 20 * TILE),
++        hint(8, "hint_swing", 12, 8, "Press {swordAttack} to swing. Click again to chain 3 hits\nHold {moveUp} to strike upward"),
++        hint(9, "hint_dummies", 20, 8, "Practise on the dummies: they cannot hurt you"),
++        point_obj(10, "checkpoint_a", "Checkpoint", 28 * TILE + 16, 20 * TILE),
++        hint(11, "hint_pit", 27, 4, "Jump across the gap with {jump}"),
++        point_obj(12, "beetle_guard", "Enemy", 42 * TILE + 16, 20 * TILE, {"enemy": "moss_beetle"}),
++        hint(13, "hint_guard", 36, 12, "A moss beetle guards the exit!\nDefeat it with your sword to open the door"),
++        point_obj(14, "coin_a", "Coin", 16 * TILE + 16, 20 * TILE - 24),
++        point_obj(15, "coin_b", "Coin", 21 * TILE + 16, 20 * TILE - 24),
++        point_obj(16, "coin_c", "Coin", 25 * TILE + 16, 20 * TILE - 24),
++        point_obj(17, "coin_d", "Coin", 32 * TILE, 18 * TILE),            # over the pit
++        point_obj(18, "coin_e", "Coin", 48 * TILE + 16, 20 * TILE - 24),
++        point_obj(19, "coin_f", "Coin", 52 * TILE + 16, 20 * TILE - 24),
++    ]
++    write_map(f"{LEVEL_DIR}/level_02.tmj", g,
++              spawn_feet=(2 * TILE + 16, 20 * TILE),
++              exit_rect=(60 * TILE, 17 * TILE, 2 * TILE, 3 * TILE),
++              extra_objects=extra, exit_props={"needsEnemiesDefeated": True})
++
++
+ def level_03():
+     g = Grid(64, 22)
+     for r in (20, 21):                  # floor with two pits (cols 11-17 and cols 41-49)
+-- 
+2.43.0
+
+
+From 556fc09dd5c5c84644623d69eec60cfe70fb5af0 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 20:29:44 +0000
+Subject: [PATCH 6/6] Level 3 (boomerang tutorial); pulsing lever; shared
+ test-level helper
+
+- Level 3: boomerang pickup, ranged dummy, a paper bat, then spikes in front of a lever
+  that opens the gate to the exit
+- Unflipped switches show a pulsing ring so they read as a target
+- tests/helpers/TestLevels.hpp builds derived test levels (a shipped level's terrain plus
+  test-chosen objects); the boomerang/breakable and hint-zone tests use it, so they no
+  longer depend on the layout of real levels
+- Old level 3 (archer, bridge, armored beetle, collapsing platforms...) kept in the generator
+  as reference for level 5
+---
+ assets/levels/bamboo_forest/level_03.tmj      | 446 ++++++++----------
+ src/world/LevelSession.cpp                    |  11 +-
+ src/world/LevelSession.hpp                    |   1 +
+ tests/helpers/TestLevels.hpp                  |  57 +++
+ .../gameplay/BoomerangBreakableTest.cpp       |  14 +-
+ tests/integration/gameplay/Level3Test.cpp     | 150 ++++++
+ tests/integration/world/HintZoneTest.cpp      |  24 +-
+ tools/make_sample_content.py                  |  38 +-
+ 8 files changed, 458 insertions(+), 283 deletions(-)
+ create mode 100644 tests/helpers/TestLevels.hpp
+ create mode 100644 tests/integration/gameplay/Level3Test.cpp
+
+diff --git a/assets/levels/bamboo_forest/level_03.tmj b/assets/levels/bamboo_forest/level_03.tmj
+index b0d0c73..6dbed4f 100644
+--- a/assets/levels/bamboo_forest/level_03.tmj
++++ b/assets/levels/bamboo_forest/level_03.tmj
+@@ -11,7 +11,7 @@
+  "version": "1.10",
+  "tiledversion": "1.10.2",
+  "nextlayerid": 3,
+- "nextobjectid": 20,
++ "nextobjectid": 19,
+  "tilesets": [
+   {
+    "firstgid": 1,
+@@ -131,7 +131,7 @@
+     0,
+     0,
+     0,
+-    1,
++    0,
+     0,
+     0,
+     0,
+@@ -195,7 +195,7 @@
+     0,
+     0,
+     0,
+-    1,
++    0,
+     0,
+     0,
+     0,
+@@ -259,7 +259,7 @@
+     0,
+     0,
+     0,
+-    1,
++    0,
+     0,
+     0,
+     0,
+@@ -323,7 +323,7 @@
+     0,
+     0,
+     0,
+-    1,
++    0,
+     0,
+     0,
+     0,
+@@ -387,7 +387,7 @@
+     0,
+     0,
+     0,
+-    1,
++    0,
+     0,
+     0,
+     0,
+@@ -451,7 +451,7 @@
+     0,
+     0,
+     0,
+-    1,
++    0,
+     0,
+     0,
+     0,
+@@ -515,7 +515,7 @@
+     0,
+     0,
+     0,
+-    1,
++    0,
+     0,
+     0,
+     0,
+@@ -579,7 +579,7 @@
+     0,
+     0,
+     0,
+-    1,
++    0,
+     0,
+     0,
+     0,
+@@ -643,7 +643,7 @@
+     0,
+     0,
+     0,
+-    1,
++    0,
+     0,
+     0,
+     0,
+@@ -707,7 +707,7 @@
+     0,
+     0,
+     0,
+-    1,
++    0,
+     0,
+     0,
+     0,
+@@ -771,7 +771,7 @@
+     0,
+     0,
+     0,
+-    1,
++    0,
+     0,
+     0,
+     0,
+@@ -835,7 +835,6 @@
+     0,
+     0,
+     0,
+-    1,
+     0,
+     0,
+     0,
+@@ -863,11 +862,12 @@
+     0,
+     0,
+     0,
+-    2,
+-    2,
+-    2,
+-    2,
+-    2,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     1,
+     1,
+     0,
+@@ -899,7 +899,6 @@
+     0,
+     0,
+     0,
+-    1,
+     0,
+     0,
+     0,
+@@ -927,11 +926,12 @@
+     0,
+     0,
+     0,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     1,
+     1,
+     0,
+@@ -963,7 +963,6 @@
+     0,
+     0,
+     0,
+-    1,
+     0,
+     0,
+     0,
+@@ -991,11 +990,12 @@
+     0,
+     0,
+     0,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
+     1,
+     1,
+     0,
+@@ -1027,7 +1027,6 @@
+     0,
+     0,
+     0,
+-    1,
+     0,
+     0,
+     0,
+@@ -1059,7 +1058,8 @@
+     0,
+     0,
+     0,
+-    1,
++    0,
++    0,
+     1,
+     1,
+     0,
+@@ -1123,7 +1123,7 @@
+     0,
+     0,
+     0,
+-    1,
++    0,
+     1,
+     1,
+     0,
+@@ -1187,7 +1187,7 @@
+     0,
+     0,
+     0,
+-    1,
++    0,
+     1,
+     1,
+     0,
+@@ -1247,11 +1247,11 @@
+     0,
+     0,
+     0,
+-    2,
+-    2,
+-    2,
+-    2,
+-    1,
++    0,
++    0,
++    0,
++    0,
++    0,
+     1,
+     1,
+     0,
+@@ -1311,11 +1311,11 @@
+     0,
+     0,
+     0,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
++    0,
++    0,
++    0,
++    0,
++    0,
+     1,
+     1,
+     2,
+@@ -1328,13 +1328,6 @@
+     2,
+     2,
+     2,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+     2,
+     2,
+     2,
+@@ -1358,15 +1351,27 @@
+     2,
+     2,
+     2,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
++    2,
+     2,
+     2,
+     2,
+@@ -1392,13 +1397,6 @@
+     1,
+     1,
+     1,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+     1,
+     1,
+     1,
+@@ -1422,15 +1420,17 @@
+     1,
+     1,
+     1,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
+     1,
+     1,
+     1,
+@@ -1473,8 +1473,8 @@
+      "id": 2,
+      "name": "exit",
+      "class": "LevelExit",
+-     "x": 1920,
+-     "y": 288,
++     "x": 1792,
++     "y": 544,
+      "width": 64,
+      "height": 96,
+      "rotation": 0,
+@@ -1482,10 +1482,10 @@
+     },
+     {
+      "id": 3,
+-     "name": "archer_a",
+-     "class": "Enemy",
++     "name": "boomerang",
++     "class": "AbilityPickup",
+      "point": true,
+-     "x": 336,
++     "x": 240,
+      "y": 640,
+      "width": 0,
+      "height": 0,
+@@ -1493,88 +1493,66 @@
+      "visible": true,
+      "properties": [
+       {
+-       "name": "enemy",
++       "name": "ability",
+        "type": "string",
+-       "value": "thorn_archer"
++       "value": "boomerang"
+       }
+      ]
+     },
+     {
+      "id": 4,
+-     "name": "bridge",
+-     "class": "MovingPlatform",
+-     "x": 352,
+-     "y": 640,
+-     "width": 96,
+-     "height": 16,
++     "name": "hint_pickup",
++     "class": "Hint",
++     "x": 96,
++     "y": 512,
++     "width": 256,
++     "height": 160,
+      "rotation": 0,
+      "visible": true,
+      "properties": [
+       {
+-       "name": "dx",
+-       "type": "float",
+-       "value": 128.0
+-      },
+-      {
+-       "name": "dy",
+-       "type": "float",
+-       "value": 0.0
+-      },
+-      {
+-       "name": "speed",
+-       "type": "float",
+-       "value": 55.0
+-      },
+-      {
+-       "name": "wait",
+-       "type": "float",
+-       "value": 0.6
++       "name": "text",
++       "type": "string",
++       "value": "A boomerang! Walk into it to pick it up"
+       }
+      ]
+     },
+     {
+      "id": 5,
+-     "name": "iron_a",
+-     "class": "Enemy",
+-     "point": true,
+-     "x": 784,
+-     "y": 640,
+-     "width": 0,
+-     "height": 0,
++     "name": "hint_throw",
++     "class": "Hint",
++     "x": 320,
++     "y": 512,
++     "width": 320,
++     "height": 160,
+      "rotation": 0,
+      "visible": true,
+      "properties": [
+       {
+-       "name": "enemy",
++       "name": "text",
+        "type": "string",
+-       "value": "iron_beetle"
++       "value": "Press {boomerangThrow} to throw it. It flies out and comes back\nYou can throw again once you catch it"
+       }
+      ]
+     },
+     {
+      "id": 6,
+-     "name": "wall",
+-     "class": "Breakable",
+-     "x": 960,
+-     "y": 512,
+-     "width": 32,
+-     "height": 128,
++     "name": "dummy_a",
++     "class": "TrainingDummy",
++     "point": true,
++     "x": 560,
++     "y": 640,
++     "width": 0,
++     "height": 0,
+      "rotation": 0,
+-     "visible": true,
+-     "properties": [
+-      {
+-       "name": "hits",
+-       "type": "int",
+-       "value": 3
+-      }
+-     ]
++     "visible": true
+     },
+     {
+      "id": 7,
+      "name": "checkpoint_a",
+      "class": "Checkpoint",
+      "point": true,
+-     "x": 1168,
++     "x": 688,
+      "y": 640,
+      "width": 0,
+      "height": 0,
+@@ -1583,155 +1561,132 @@
+     },
+     {
+      "id": 8,
+-     "name": "crumble_a",
+-     "class": "CollapsingPlatform",
+-     "x": 1344,
+-     "y": 640,
+-     "width": 64,
+-     "height": 16,
++     "name": "bat",
++     "class": "Enemy",
++     "point": true,
++     "x": 944,
++     "y": 544,
++     "width": 0,
++     "height": 0,
+      "rotation": 0,
+      "visible": true,
+      "properties": [
+       {
+-       "name": "delay",
+-       "type": "float",
+-       "value": 0.5
+-      },
+-      {
+-       "name": "respawn",
+-       "type": "float",
+-       "value": 3.0
++       "name": "enemy",
++       "type": "string",
++       "value": "paper_bat"
+       }
+      ]
+     },
+     {
+      "id": 9,
+-     "name": "crumble_b",
+-     "class": "CollapsingPlatform",
+-     "x": 1440,
+-     "y": 640,
+-     "width": 64,
+-     "height": 16,
++     "name": "hint_bat",
++     "class": "Hint",
++     "x": 736,
++     "y": 512,
++     "width": 320,
++     "height": 160,
+      "rotation": 0,
+      "visible": true,
+      "properties": [
+       {
+-       "name": "delay",
+-       "type": "float",
+-       "value": 0.5
+-      },
+-      {
+-       "name": "respawn",
+-       "type": "float",
+-       "value": 3.0
++       "name": "text",
++       "type": "string",
++       "value": "A paper bat! The boomerang hits it from afar,\nboth on the way out and on the way back"
+       }
+      ]
+     },
+     {
+      "id": 10,
+-     "name": "crumble_c",
+-     "class": "CollapsingPlatform",
+-     "x": 1536,
++     "name": "checkpoint_b",
++     "class": "Checkpoint",
++     "point": true,
++     "x": 1200,
+      "y": 640,
++     "width": 0,
++     "height": 0,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 11,
++     "name": "spikes",
++     "class": "Hazard",
++     "x": 1312,
++     "y": 624,
+      "width": 64,
+      "height": 16,
+      "rotation": 0,
+      "visible": true,
+      "properties": [
+       {
+-       "name": "delay",
+-       "type": "float",
+-       "value": 0.5
+-      },
+-      {
+-       "name": "respawn",
+-       "type": "float",
+-       "value": 3.0
++       "name": "damage",
++       "type": "int",
++       "value": 1
+       }
+      ]
+     },
+     {
+-     "id": 11,
+-     "name": "bat_a",
+-     "class": "Enemy",
+-     "point": true,
+-     "x": 1696,
+-     "y": 512,
+-     "width": 0,
+-     "height": 0,
++     "id": 12,
++     "name": "lever",
++     "class": "Switch",
++     "x": 1414,
++     "y": 596,
++     "width": 20,
++     "height": 44,
+      "rotation": 0,
+      "visible": true,
+      "properties": [
+       {
+-       "name": "enemy",
++       "name": "target",
+        "type": "string",
+-       "value": "paper_bat"
++       "value": "gate_a"
+       }
+      ]
+     },
+     {
+-     "id": 12,
+-     "name": "lift",
+-     "class": "MovingPlatform",
+-     "x": 1728,
+-     "y": 640,
+-     "width": 96,
+-     "height": 16,
++     "id": 13,
++     "name": "hint_lever",
++     "class": "Hint",
++     "x": 1088,
++     "y": 512,
++     "width": 224,
++     "height": 160,
+      "rotation": 0,
+      "visible": true,
+      "properties": [
+       {
+-       "name": "dx",
+-       "type": "float",
+-       "value": 0.0
+-      },
+-      {
+-       "name": "dy",
+-       "type": "float",
+-       "value": -256.0
+-      },
+-      {
+-       "name": "speed",
+-       "type": "float",
+-       "value": 50.0
+-      },
+-      {
+-       "name": "wait",
+-       "type": "float",
+-       "value": 1.0
++       "name": "text",
++       "type": "string",
++       "value": "Spikes block the way, and a gate blocks the exit\nThrow the boomerang at the lever to open it"
+       }
+      ]
+     },
+-    {
+-     "id": 13,
+-     "name": "secret",
+-     "class": "SecretArea",
+-     "x": 1856,
+-     "y": 480,
+-     "width": 128,
+-     "height": 96,
+-     "rotation": 0,
+-     "visible": true
+-    },
+     {
+      "id": 14,
+-     "name": "coin_a",
+-     "class": "Coin",
+-     "point": true,
+-     "x": 464,
+-     "y": 576,
+-     "width": 0,
+-     "height": 0,
++     "name": "gate",
++     "class": "Gate",
++     "x": 1568,
++     "y": 0,
++     "width": 32,
++     "height": 640,
+      "rotation": 0,
+-     "visible": true
++     "visible": true,
++     "properties": [
++      {
++       "name": "id",
++       "type": "string",
++       "value": "gate_a"
++      }
++     ]
+     },
+     {
+      "id": 15,
+-     "name": "coin_b",
++     "name": "coin_a",
+      "class": "Coin",
+      "point": true,
+-     "x": 1376,
+-     "y": 584,
++     "x": 400,
++     "y": 616,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+@@ -1739,11 +1694,11 @@
+     },
+     {
+      "id": 16,
+-     "name": "coin_s1",
++     "name": "coin_b",
+      "class": "Coin",
+      "point": true,
+-     "x": 1904,
+-     "y": 556,
++     "x": 816,
++     "y": 616,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+@@ -1751,11 +1706,11 @@
+     },
+     {
+      "id": 17,
+-     "name": "coin_s2",
++     "name": "coin_c",
+      "class": "Coin",
+      "point": true,
+-     "x": 1936,
+-     "y": 556,
++     "x": 1344,
++     "y": 576,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+@@ -1763,34 +1718,15 @@
+     },
+     {
+      "id": 18,
+-     "name": "coin_s3",
++     "name": "coin_d",
+      "class": "Coin",
+      "point": true,
+-     "x": 1968,
+-     "y": 556,
++     "x": 1680,
++     "y": 616,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+      "visible": true
+-    },
+-    {
+-     "id": 19,
+-     "name": "relic_scroll",
+-     "class": "Relic",
+-     "point": true,
+-     "x": 1872,
+-     "y": 552,
+-     "width": 0,
+-     "height": 0,
+-     "rotation": 0,
+-     "visible": true,
+-     "properties": [
+-      {
+-       "name": "id",
+-       "type": "string",
+-       "value": "bamboo_scroll"
+-      }
+-     ]
+     }
+    ]
+   }
+diff --git a/src/world/LevelSession.cpp b/src/world/LevelSession.cpp
+index 31a6257..8a352c8 100644
+--- a/src/world/LevelSession.cpp
++++ b/src/world/LevelSession.cpp
+@@ -79,7 +79,7 @@ void drawGate(Renderer& r, const Camera& cam, const SDL_FRect& g, float open) {
+ }
+ 
+ // A post topped with an orb: red when off, green when on.
+-void drawSwitch(Renderer& r, const Camera& cam, const SDL_FRect& rc, bool on, float flash) {
++void drawSwitch(Renderer& r, const Camera& cam, const SDL_FRect& rc, bool on, float flash, float clock) {
+   const float cx = rc.x + rc.w * 0.5f;
+   const float base = rc.y + rc.h;
+   const SDL_Color orb = flash > 0.f ? SDL_Color{255, 255, 255, 255}
+@@ -89,6 +89,12 @@ void drawSwitch(Renderer& r, const Camera& cam, const SDL_FRect& rc, bool on, fl
+   r.fillRect({cx - 2.f, rc.y + 14.f, 4.f, std::max(0.f, rc.h - 18.f)}, {110, 90, 70, 255}, cam);
+   r.fillRect({cx - 8.f, rc.y, 16.f, 16.f}, {40, 30, 25, 255}, cam);
+   r.fillRect({cx - 6.f, rc.y + 2.f, 12.f, 12.f}, orb, cam);
++  if (!on) {  // a pulsing ring says "hit me"
++    const float pulse = 0.5f + 0.5f * std::sin(clock * 6.f);
++    const auto a = static_cast<Uint8>(90.f + 150.f * pulse);
++    const float grow = 2.f + 2.f * pulse;
++    r.strokeRect({cx - 8.f - grow, rc.y - grow, 16.f + 2.f * grow, 16.f + 2.f * grow}, {255, 225, 110, a}, cam);
++  }
+ }
+ 
+ // Applies one weapon hit (sword strike or boomerang leg) to every living target
+@@ -382,6 +388,7 @@ void LevelSession::respawnPlayer() {
+ }
+ 
+ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
++  clock_ += dt;
+   level_.update(dt);
+   // Platforms: find the one the player stands on (before anything moves), then step them.
+   const SDL_FRect preBox = player_.bounds();
+@@ -784,7 +791,7 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
+   for (const Gate& g : gates_) drawGate(r, cam, g.rect, g.openAmount);
+   for (const Checkpoint& c : checkpoints_) c.render(r, cam);
+   for (const Hazard& h : hazards_) drawHazard(r, cam, h.rect);
+-  for (const Switch& s : switches_) drawSwitch(r, cam, s.rect, s.on, s.flash);
++  for (const Switch& s : switches_) drawSwitch(r, cam, s.rect, s.on, s.flash, clock_);
+   for (const AbilityPickup& p : pickups_) p.render(r, cam);
+   for (const Coin& c : coins_) c.render(r, cam);
+   for (const Collectible& c : collectibles_) c.render(r, cam);
+diff --git a/src/world/LevelSession.hpp b/src/world/LevelSession.hpp
+index 3d2870b..dbc67cd 100644
+--- a/src/world/LevelSession.hpp
++++ b/src/world/LevelSession.hpp
+@@ -195,6 +195,7 @@ private:
+   std::vector<Projectile> projectiles_;
+   std::vector<Secret> secrets_;
+   std::vector<Hint> hints_;
++  float clock_ = 0.f;            // seconds of level time, for looping visuals
+   bool exitNeedsClear_ = false;  // LevelExit property needsEnemiesDefeated
+   ParticleSystem particles_;
+   SDL_FPoint respawnFeet_{};  // level spawn until a checkpoint is touched
+diff --git a/tests/helpers/TestLevels.hpp b/tests/helpers/TestLevels.hpp
+new file mode 100644
+index 0000000..cb1f731
+--- /dev/null
++++ b/tests/helpers/TestLevels.hpp
+@@ -0,0 +1,57 @@
++#pragma once
++// Builds throwaway test levels: a shipped level's terrain plus whatever objects a test adds,
++// so tests do not depend on the (changing) object layout of the real levels.
++#include "TestSupport.hpp"
++
++#include <nlohmann/json.hpp>
++
++#include <filesystem>
++#include <fstream>
++#include <set>
++#include <string>
++#include <vector>
++
++namespace pp::test {
++
++inline nlohmann::json tiledObject(int id, const std::string& type, double x, double y, double w = 0,
++                                  double h = 0, const nlohmann::json& props = nlohmann::json::object()) {
++    nlohmann::json o = {{"id", id}, {"name", type + std::to_string(id)}, {"type", type}, {"x", x}, {"y", y},
++                        {"width", w}, {"height", h}, {"rotation", 0}, {"visible", true}};
++    if (w == 0 && h == 0) o["point"] = true;
++    nlohmann::json list = nlohmann::json::array();
++    for (auto it = props.begin(); it != props.end(); ++it) {
++        const char* type = it->is_boolean() ? "bool" : it->is_number_integer() ? "int"
++                           : it->is_number() ? "float" : "string";
++        list.push_back({{"name", it.key()}, {"type", type}, {"value", *it}});
++    }
++    if (!list.empty()) o["properties"] = list;
++    return o;
++}
++
++// `baseAsset` is a level path under assets/ (e.g. "levels/bamboo_forest/level_03.tmj").
++// Existing objects are dropped except those whose class is in `keep`; `extra` objects are added.
++inline std::filesystem::path derivedLevel(const TempDir& dir, const std::string& baseAsset,
++                                          const std::vector<nlohmann::json>& extra,
++                                          const std::set<std::string>& keep = {"PlayerSpawn", "LevelExit"}) {
++    std::ifstream in(assetPath(baseAsset));
++    nlohmann::json map = nlohmann::json::parse(in);
++    for (nlohmann::json& ts : map["tilesets"])  // tileset paths were relative to the original folder
++        if (ts.contains("source")) ts["source"] = assetPath("tilesets/placeholder.tsj").string();
++    bool added = false;
++    for (nlohmann::json& layer : map["layers"]) {
++        if (layer["type"] != "objectgroup") continue;
++        nlohmann::json kept = nlohmann::json::array();
++        for (const nlohmann::json& o : layer["objects"]) {
++            const std::string t = o.contains("type") ? o["type"].get<std::string>() : o.value("class", "");
++            if (keep.count(t)) kept.push_back(o);
++        }
++        if (!added) {
++            for (const nlohmann::json& o : extra) kept.push_back(o);
++            added = true;
++        }
++        layer["objects"] = kept;
++    }
++    return dir.write("derived_level.tmj", map.dump());
++}
++
++}  // namespace pp::test
+diff --git a/tests/integration/gameplay/BoomerangBreakableTest.cpp b/tests/integration/gameplay/BoomerangBreakableTest.cpp
+index 18bb463..ef72a6c 100644
+--- a/tests/integration/gameplay/BoomerangBreakableTest.cpp
++++ b/tests/integration/gameplay/BoomerangBreakableTest.cpp
+@@ -4,13 +4,13 @@
+ 
+ #include "GameData.hpp"
+ #include "Headless.hpp"
++#include "TestLevels.hpp"
+ 
+ using namespace pp;
+ using test::kDt;
+ 
+ namespace {
+-// Level 3: a 3-hit breakable wall spans x = 960 on the ground floor (feet y = 640).
+-const char* kLevel3 = "levels/bamboo_forest/level_03.tmj";
++// A flat floor (feet y = 640) with a 4-tile-high, 3-hit breakable wall whose left face is at x = 960.
+ constexpr float kWallX = 960.f;
+ constexpr float kFloorY = 640.f;
+ }  // namespace
+@@ -31,9 +31,12 @@ class BoomerangVsBreakable : public test::HeadlessTest {
+     int throwFrom(float distance) {
+         Loadout loadout;
+         loadout.abilities.boomerang = true;
+-        loadout.maxHealth = 1000;  // keep the nearby beetle from interrupting the throw
+-        session = std::make_unique<LevelSession>(renderer(), test::assetPath(kLevel3), data.player,
+-                                                 data.enemies, data.bosses, loadout, LevelRecord{});
++        loadout.maxHealth = 1000;
++        const auto map = test::derivedLevel(
++            dir, "levels/bamboo_forest/level_03.tmj",
++            {test::tiledObject(50, "Breakable", kWallX, 512, 32, 128, {{"hits", 3}})});
++        session = std::make_unique<LevelSession>(renderer(), map, data.player, data.enemies, data.bosses,
++                                                 loadout, LevelRecord{});
+         session->player().teleportToFeet({kWallX - distance, kFloorY});
+         ticks(20);
+         keys.press(SDL_SCANCODE_D);  // face the wall
+@@ -52,6 +55,7 @@ class BoomerangVsBreakable : public test::HeadlessTest {
+         return cues;
+     }
+ 
++    test::TempDir dir;
+     test::GameData data;
+     test::ScriptedInput keys;
+     std::unique_ptr<LevelSession> session;
+diff --git a/tests/integration/gameplay/Level3Test.cpp b/tests/integration/gameplay/Level3Test.cpp
+new file mode 100644
+index 0000000..041d73a
+--- /dev/null
++++ b/tests/integration/gameplay/Level3Test.cpp
+@@ -0,0 +1,150 @@
++// Integration: Level 3 teaches the boomerang. It is picked up first, a bat shows it works at range,
++// and a lever beyond some spikes (which only the boomerang can reach) opens the gate to the exit.
++#include "world/LevelSession.hpp"
++#include "world/TiledMap.hpp"
++
++#include "GameData.hpp"
++#include "Headless.hpp"
++
++#include <map>
++
++using namespace pp;
++using test::kDt;
++
++namespace {
++const char* kLevel3 = "levels/bamboo_forest/level_03.tmj";
++constexpr float kSpikesX = 41 * 32.f;
++constexpr float kThrowFromX = 1280.f;  // standing at the spikes' edge, the lever is ~130 px away
++}  // namespace
++
++TEST(Level3Layout, BoomerangFirstThenABatThenALeverBehindSpikes) {
++    const TiledMap map = TiledMap::load(test::assetPath(kLevel3));
++    std::map<std::string, int> count;
++    float pickupX = 0, batX = 0, spikesX = 0, leverX = 0, gateX = 0;
++    std::string leverTarget, gateId;
++    for (const TiledObject& o : map.objects) {
++        ++count[o.type];
++        if (o.type == "AbilityPickup") {
++            EXPECT_EQ(o.properties.getString("ability"), "boomerang");
++            pickupX = o.bounds.x;
++        } else if (o.type == "Enemy") {
++            EXPECT_EQ(o.properties.getString("enemy"), "paper_bat");
++            batX = o.bounds.x;
++        } else if (o.type == "Hazard") {
++            spikesX = o.bounds.x;
++        } else if (o.type == "Switch") {
++            leverX = o.bounds.x;
++            leverTarget = o.properties.getString("target");
++        } else if (o.type == "Gate") {
++            gateX = o.bounds.x;
++            gateId = o.properties.getString("id");
++        }
++    }
++    EXPECT_EQ(count["AbilityPickup"], 1);
++    EXPECT_EQ(count["Enemy"], 1);
++    EXPECT_EQ(count["Switch"], 1);
++    EXPECT_EQ(count["Gate"], 1);
++    EXPECT_FALSE(leverTarget.empty());
++    EXPECT_EQ(leverTarget, gateId) << "the lever must open the gate";
++    EXPECT_LT(pickupX, batX) << "the boomerang comes before the bat";
++    EXPECT_LT(batX, spikesX);
++    EXPECT_LT(spikesX, leverX) << "the lever sits beyond the spikes";
++    EXPECT_LT(leverX, gateX) << "and the gate comes after the lever";
++    EXPECT_GE(count["Hint"], 4);
++    EXPECT_GE(count["Checkpoint"], 2);
++    EXPECT_EQ(count["Breakable"], 0);
++}
++
++class Level3Run : public test::HeadlessTest {
++  protected:
++    void TearDown() override { session.reset(); }  // before the renderer (suite teardown)
++
++    struct Outcome {
++        bool reachedExit = false;
++        int ticks = 0;
++    };
++
++    // Walks right and stops at the spikes. With `throwBoomerang` it throws at the lever meanwhile.
++    // After twelve seconds it sprint-jumps the spikes and walks on to the exit (or the gate).
++    Outcome run(bool throwBoomerang, int maxTicks = 60 * 60) {
++        Loadout loadout;
++        loadout.maxHealth = 1000;  // the bat is not what this test is about
++        session = std::make_unique<LevelSession>(renderer(), test::assetPath(kLevel3), data.player, data.enemies,
++                                                 data.bosses, loadout, LevelRecord{});
++        Outcome out;
++        keys.press(SDL_SCANCODE_D);
++        int throwGap = 0, holdJump = 0, cooldown = 0;
++        bool atSpikes = false, crossing = false;
++        for (; out.ticks < maxTicks; ++out.ticks) {
++            const Player& p = session->player();
++            if (!atSpikes && p.feet().x >= kThrowFromX) {
++                atSpikes = true;
++                keys.release(SDL_SCANCODE_D);
++            }
++            if (atSpikes && !crossing && throwBoomerang && --throwGap <= 0) {
++                keys.click(SDL_BUTTON_RIGHT, true);
++                keys.click(SDL_BUTTON_RIGHT, false);
++                throwGap = 45;
++            }
++            if (atSpikes && !crossing && out.ticks > 60 * 12) {  // twelve seconds is plenty
++                crossing = true;
++                keys.press(SDL_SCANCODE_D);
++                keys.press(SDL_SCANCODE_LSHIFT);
++            }
++            if (crossing && holdJump == 0 && cooldown == 0 && p.grounded() && p.feet().x >= kSpikesX - 20.f &&
++                p.feet().x < kSpikesX - 6.f) {
++                keys.press(SDL_SCANCODE_SPACE);
++                holdJump = 25;
++                cooldown = 40;
++            }
++            if (cooldown > 0) --cooldown;
++            if (holdJump > 0 && --holdJump == 0) keys.release(SDL_SCANCODE_SPACE);
++            const auto ev = session->update(keys.input(), kDt);
++            keys.endTick();
++            if (ev == LevelSession::Event::ReachedExit) {
++                out.reachedExit = true;
++                break;
++            }
++        }
++        return out;
++    }
++
++    test::GameData data;
++    test::ScriptedInput keys;
++    std::unique_ptr<LevelSession> session;
++};
++
++TEST_F(Level3Run, TheGateStaysShutWithoutTheBoomerang) {
++    // Without throwing, the player crosses the spikes anyway but is stopped by the gate.
++    const Outcome o = run(/*throwBoomerang=*/false, 60 * 40);
++    EXPECT_FALSE(o.reachedExit);
++    EXPECT_GT(session->player().feet().x, 44 * 32.f) << "it did get past the spikes";
++    EXPECT_LT(session->player().feet().x, 49 * 32.f) << "and was stopped by the gate";
++}
++
++TEST_F(Level3Run, HittingTheLeverWithTheBoomerangOpensTheWayToTheExit) {
++    const Outcome o = run(/*throwBoomerang=*/true);
++    EXPECT_TRUE(o.reachedExit) << "gave up after " << o.ticks << " ticks";
++}
++
++TEST_F(Level3Run, TheBoomerangKillsTheBat) {
++    Loadout loadout;
++    loadout.abilities.boomerang = true;
++    loadout.maxHealth = 1000;
++    session = std::make_unique<LevelSession>(renderer(), test::assetPath(kLevel3), data.player, data.enemies,
++                                             data.bosses, loadout, LevelRecord{});
++    session->player().teleportToFeet({27 * 32.f, 640.f});  // two tiles from where the bat hovers
++    keys.press(SDL_SCANCODE_D);
++    bool batDied = false;
++    for (int i = 0; i < 60 * 20 && !batDied; ++i) {
++        if (i % 40 == 5) {
++            keys.click(SDL_BUTTON_RIGHT, true);
++            keys.click(SDL_BUTTON_RIGHT, false);
++        }
++        session->update(keys.input(), kDt);
++        keys.endTick();
++        for (Sfx c : session->takeSfx())
++            if (c == Sfx::EnemyDie) batDied = true;
++    }
++    EXPECT_TRUE(batDied);
++}
+diff --git a/tests/integration/world/HintZoneTest.cpp b/tests/integration/world/HintZoneTest.cpp
+index 4c503ad..124f7d9 100644
+--- a/tests/integration/world/HintZoneTest.cpp
++++ b/tests/integration/world/HintZoneTest.cpp
+@@ -3,11 +3,10 @@
+ 
+ #include "GameData.hpp"
+ #include "Headless.hpp"
+-#include "TestSupport.hpp"
++#include "TestLevels.hpp"
+ 
+ #include <nlohmann/json.hpp>
+ 
+-#include <fstream>
+ #include <vector>
+ 
+ using namespace pp;
+@@ -15,24 +14,9 @@ using test::kDt;
+ using json = nlohmann::json;
+ 
+ namespace {
+-// Copy of level 4 with extra objects appended to its first object layer.
+-std::filesystem::path levelWithObjects(const test::TempDir& dir, const std::vector<json>& extra) {
+-    std::ifstream in(test::assetPath("levels/bamboo_forest/level_04.tmj"));
+-    json map = json::parse(in);
+-    for (json& ts : map["tilesets"])  // the tileset path was relative to the original folder
+-        if (ts.contains("source")) ts["source"] = test::assetPath("tilesets/placeholder.tsj").string();
+-    for (json& layer : map["layers"]) {
+-        if (layer["type"] != "objectgroup") continue;
+-        for (const json& o : extra) layer["objects"].push_back(o);
+-        break;
+-    }
+-    return dir.write("level.tmj", map.dump());
+-}
+-
+ json hint(int id, double x, double y, double w, double h, const std::string& text) {
+-    json o = {{"id", id}, {"name", "hint"}, {"type", "Hint"}, {"x", x}, {"y", y}, {"width", w}, {"height", h}};
+-    if (!text.empty()) o["properties"] = json::array({{{"name", "text"}, {"type", "string"}, {"value", text}}});
+-    return o;
++    return test::tiledObject(id, "Hint", x, y, w, h,
++                             text.empty() ? json::object() : json{{"text", text}});
+ }
+ }  // namespace
+ 
+@@ -40,7 +24,7 @@ class HintZones : public test::HeadlessTest {
+   protected:
+     void TearDown() override { session.reset(); }  // before the renderer (suite teardown)
+     void open(const std::vector<json>& objects) {
+-        session = std::make_unique<LevelSession>(renderer(), levelWithObjects(dir, objects), data.player,
++        session = std::make_unique<LevelSession>(renderer(), test::derivedLevel(dir, "levels/bamboo_forest/level_04.tmj", objects, {"PlayerSpawn", "LevelExit"}), data.player,
+                                                  data.enemies, data.bosses, Loadout{}, LevelRecord{});
+         for (int i = 0; i < 30; ++i) {
+             session->update(keys.input(), kDt);
+diff --git a/tools/make_sample_content.py b/tools/make_sample_content.py
+index 75fa211..857c215 100644
+--- a/tools/make_sample_content.py
++++ b/tools/make_sample_content.py
+@@ -255,7 +255,9 @@ def level_02():
+               extra_objects=extra, exit_props={"needsEnemiesDefeated": True})
+ 
+ 
+-def level_03():
++def _old_level_03_gauntlet():
++    """Not written any more: the previous level 3 (archer, bridge, armored beetle, breakable
++    wall, collapsing platforms, bat, lift, secret room). Raw material for level 5."""
+     g = Grid(64, 22)
+     for r in (20, 21):                  # floor with two pits (cols 11-17 and cols 41-49)
+         g.fill(r, 0, 10)
+@@ -299,6 +301,40 @@ def level_03():
+               extra_objects=extra)
+ 
+ 
++def level_03():
++    """Boomerang lab: pick it up, practise on a dummy, fight a bat, then hit a lever across
++    some spikes to open the gate in front of the exit."""
++    g = Grid(64, 22)
++    for r in (20, 21):
++        g.fill(r, 0, 63)
++
++    def hint(oid, name, col, cols, text):
++        return rect_obj(oid, name, "Hint", col * TILE, 16 * TILE, cols * TILE, 5 * TILE, {"text": text})
++
++    extra = [
++        point_obj(3, "boomerang", "AbilityPickup", 7 * TILE + 16, 20 * TILE, {"ability": "boomerang"}),
++        hint(4, "hint_pickup", 3, 8, "A boomerang! Walk into it to pick it up"),
++        hint(5, "hint_throw", 10, 10, "Press {boomerangThrow} to throw it. It flies out and comes back\nYou can throw again once you catch it"),
++        point_obj(6, "dummy_a", "TrainingDummy", 17 * TILE + 16, 20 * TILE),
++        point_obj(7, "checkpoint_a", "Checkpoint", 21 * TILE + 16, 20 * TILE),
++        point_obj(8, "bat", "Enemy", 29 * TILE + 16, 20 * TILE - 96, {"enemy": "paper_bat"}),
++        hint(9, "hint_bat", 23, 10, "A paper bat! The boomerang hits it from afar,\nboth on the way out and on the way back"),
++        point_obj(10, "checkpoint_b", "Checkpoint", 37 * TILE + 16, 20 * TILE),
++        rect_obj(11, "spikes", "Hazard", 41 * TILE, 20 * TILE - 16, 2 * TILE, 16, {"damage": 1}),
++        rect_obj(12, "lever", "Switch", 44 * TILE + 6, 20 * TILE - 44, 20, 44, {"target": "gate_a"}),
++        hint(13, "hint_lever", 34, 7, "Spikes block the way, and a gate blocks the exit\nThrow the boomerang at the lever to open it"),
++        rect_obj(14, "gate", "Gate", 49 * TILE, 0, TILE, 20 * TILE, {"id": "gate_a"}),
++        point_obj(15, "coin_a", "Coin", 12 * TILE + 16, 20 * TILE - 24),
++        point_obj(16, "coin_b", "Coin", 25 * TILE + 16, 20 * TILE - 24),
++        point_obj(17, "coin_c", "Coin", 42 * TILE, 20 * TILE - 64),   # above the spikes
++        point_obj(18, "coin_d", "Coin", 52 * TILE + 16, 20 * TILE - 24),
++    ]
++    write_map(f"{LEVEL_DIR}/level_03.tmj", g,
++              spawn_feet=(2 * TILE + 16, 20 * TILE),
++              exit_rect=(56 * TILE, 17 * TILE, 2 * TILE, 3 * TILE),
++              extra_objects=extra)
++
++
+ def level_04():
+     """Movement lab: a crouch tunnel, a wall-jump shaft and a pogo pit."""
+     g = Grid(60, 28)
+-- 
+2.43.0

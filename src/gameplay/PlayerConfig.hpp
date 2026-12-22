@@ -44,7 +44,7 @@ struct PlayerConfig {
     float crouchHalfSegment = 2.f;
     float crouchSpeedScale = 0.4f; // of run speed
 
-    // Wall movement (set wallMovement = false to turn both off)
+    // Wall movement: needs the Jump Boots ability too (set wallMovement = false to turn both off)
     bool wallMovement = true;
     float wallSlideSpeed = 90.f;  // max fall speed while sliding
     float wallJumpSpeedX = 230.f; // kick away from the wall

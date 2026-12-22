@@ -4,13 +4,13 @@
 
 #include "GameData.hpp"
 #include "Headless.hpp"
+#include "TestLevels.hpp"
 
 using namespace pp;
 using test::kDt;
 
 namespace {
-// Level 3: a 3-hit breakable wall spans x = 960 on the ground floor (feet y = 640).
-const char* kLevel3 = "levels/bamboo_forest/level_03.tmj";
+// A flat floor (feet y = 640) with a 4-tile-high, 3-hit breakable wall whose left face is at x = 960.
 constexpr float kWallX = 960.f;
 constexpr float kFloorY = 640.f;
 }  // namespace
@@ -31,9 +31,12 @@ class BoomerangVsBreakable : public test::HeadlessTest {
     int throwFrom(float distance) {
         Loadout loadout;
         loadout.abilities.boomerang = true;
-        loadout.maxHealth = 1000;  // keep the nearby beetle from interrupting the throw
-        session = std::make_unique<LevelSession>(renderer(), test::assetPath(kLevel3), data.player,
-                                                 data.enemies, data.bosses, loadout, LevelRecord{});
+        loadout.maxHealth = 1000;
+        const auto map = test::derivedLevel(
+            dir, "levels/bamboo_forest/level_03.tmj",
+            {test::tiledObject(50, "Breakable", kWallX, 512, 32, 128, {{"hits", 3}})});
+        session = std::make_unique<LevelSession>(renderer(), map, data.player, data.enemies, data.bosses,
+                                                 loadout, LevelRecord{});
         session->player().teleportToFeet({kWallX - distance, kFloorY});
         ticks(20);
         keys.press(SDL_SCANCODE_D);  // face the wall
@@ -52,6 +55,7 @@ class BoomerangVsBreakable : public test::HeadlessTest {
         return cues;
     }
 
+    test::TempDir dir;
     test::GameData data;
     test::ScriptedInput keys;
     std::unique_ptr<LevelSession> session;

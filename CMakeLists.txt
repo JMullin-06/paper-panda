@@ -108,6 +108,7 @@ add_library(paperpanda_core STATIC
   src/gameplay/AbilityPickup.cpp
   src/gameplay/TrainingDummy.cpp
   src/world/TiledMap.cpp
+  src/world/Hint.cpp
   src/world/WorldDatabase.cpp
   src/world/Level.cpp
   src/world/LevelSession.cpp

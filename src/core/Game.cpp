@@ -446,8 +446,8 @@ std::vector<std::string> Game::abilityDetail(const std::string& id) const {
   }
   if (id == "doubleJump") {
     return {"Press " + keys(Action::Jump) + " again in midair to jump twice.",
-            "It comes back when you land or bounce off something.",
-            "On a wall, " + keys(Action::Jump) + " kicks you away from it."};
+            "Push into a wall to slide down it, then " + keys(Action::Jump) + " kicks you off.",
+            "The extra jump comes back when you land or bounce off something."};
   }
   if (id == "boomerang") {
     return {"Throw: " + keys(Action::BoomerangThrow) + ". It curves back to you.",
@@ -620,7 +620,7 @@ void Game::enterMenu(State menuState, int selected) {
       const Abilities& ab = progress_.abilities();
       const auto owned = [](bool b) { return std::string(b ? "OWNED" : "LOCKED"); };
       items.push_back({"Sword", owned(ab.sword), true});
-      items.push_back({"Double jump", owned(ab.doubleJump), true});
+      items.push_back({"Jump boots", owned(ab.doubleJump), true});
       items.push_back({"Boomerang", owned(ab.boomerang), true});
       items.push_back({"Heart containers", "+" + std::to_string(progress_.heartCount()), true});
       items.push_back({"Relics", std::to_string(progress_.relics().size()) + "/" +
@@ -1306,6 +1306,15 @@ void Game::render(float alpha) {
   if (toastTime_ > 0.f) {
     r.drawLabel((static_cast<float>(kLogicalW) - static_cast<float>(toastMessage_.size() * 8)) * 0.5f,
                 14.f, toastMessage_);
+  }
+  if (const std::string* hint = session_->activeHint()) {
+    drawHint(r, expandHintText(*hint, [this](std::string_view id) -> std::optional<std::string> {
+               for (std::size_t i = 0; i < kActionCount; ++i) {
+                 if (id == kActionIds[i]) return bindingList(input_.bindings(static_cast<Action>(i)));
+               }
+               return std::nullopt;
+             }),
+             kLogicalW, kLogicalH);
   }
   if (const auto bs = session_->bossStatus()) {
     drawBossBar(r, kLogicalW, bs->name, bs->fraction, bs->reveal, bs->phase, bs->phaseCount);

@@ -160,7 +160,9 @@ void Player::update(const InputManager& in, float dt) {
   }
 
   // --- Wall contact ----------------------------------------------------------
-  const int wallDir = (cfg_.wallMovement && !grounded_ && !stunned) ? touchingWall() : 0;
+  // Wall slide and wall jump come with the Jump Boots (the "doubleJump" ability).
+  const bool wallMoves = cfg_.wallMovement && abilities_.doubleJump;
+  const int wallDir = (wallMoves && !grounded_ && !stunned) ? touchingWall() : 0;
   if (wallDir != 0) {
     wallCoyote_ = cfg_.wallCoyoteTime;
     lastWallDir_ = wallDir;
