@@ -6,7 +6,10 @@
 
 namespace pp {
 
-enum class AttackType { Charge, Slam, Rain };
+enum class AttackType { Charge, Slam, Rain, Leap, Tongue };
+
+// How the boss is drawn (placeholder art, chosen per boss in bosses.json).
+enum class BossLook { Warden, Frog };
 
 // One boss attack. Times in seconds, distances in pixels. Only the fields of
 // the attack's own type are used.
@@ -21,7 +24,7 @@ struct BossAttackDef {
     float wallStun = 1.4f; // stunned (and vulnerable) after hitting a wall
     float maxTime = 1.8f;
 
-    // slam
+    // slam and leap
     float leapSpeedX = 300.f; // top horizontal speed of the leap
     float leapSpeedY = 540.f; // launch speed (up)
     float waveSpeed = 220.f;
@@ -36,6 +39,14 @@ struct BossAttackDef {
     float fallSpeed = 400.f;
     float spikeWidth = 16.f;
     float spikeHeight = 36.f;
+
+    // tongue
+    float tongueReach = 260.f; // full length, measured from the front of the body
+    float tongueThickness = 12.f;
+    float tongueHeight = 28.f; // center line above the boss's feet
+    float extendTime = 0.18f;
+    float holdTime = 0.15f;
+    float retractTime = 0.20f;
 };
 
 struct BossPhaseDef {
@@ -48,6 +59,7 @@ struct BossPhaseDef {
 struct BossDef {
     std::string id;
     std::string name;
+    BossLook look = BossLook::Warden;
     int maxHealth = 200;
     float width = 56.f;
     float height = 56.f;

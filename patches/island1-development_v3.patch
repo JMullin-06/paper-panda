@@ -1,0 +1,838 @@
+diff --git a/assets/data/bosses.json b/assets/data/bosses.json
+index 238384c..d8a9e62 100644
+--- a/assets/data/bosses.json
++++ b/assets/data/bosses.json
+@@ -1,5 +1,25 @@
+ {
+   "bosses": {
++    "frog_boss": {
++      "name": "FROG KING", "look": "frog",
++      "maxHealth": 240, "width": 68, "height": 52,
++      "color": [104, 168, 72],
++      "contactDamage": 1, "introTime": 2.0, "deathTime": 2.2,
++      "attacks": {
++        "tongue": { "type": "tongue", "telegraph": 0.8, "damage": 1,
++                    "tongueReach": 280, "tongueThickness": 12, "tongueHeight": 28,
++                    "extendTime": 0.18, "holdTime": 0.15, "retractTime": 0.2, "recovery": 1.2 },
++        "leap":   { "type": "leap", "telegraph": 0.7, "damage": 2,
++                    "leapSpeedX": 800, "leapSpeedY": 660,
++                    "waveSpeed": 220, "waveHeight": 14, "waveWidth": 22,
++                    "waveDamage": 1, "waveLife": 2.0, "recovery": 0.9 }
++      },
++      "phases": [
++        { "fromHealthFraction": 1.0,  "speedScale": 1.0,  "rest": 1.4, "attacks": ["tongue", "leap"] },
++        { "fromHealthFraction": 0.66, "speedScale": 1.12, "rest": 1.1, "attacks": ["leap", "leap", "tongue"] },
++        { "fromHealthFraction": 0.33, "speedScale": 1.25, "rest": 0.8, "attacks": ["tongue", "leap", "tongue", "leap", "leap"] }
++      ]
++    },
+     "bamboo_warden": {
+       "name": "BAMBOO WARDEN",
+       "maxHealth": 240, "width": 56, "height": 56,
+diff --git a/assets/levels/bamboo_forest/level_05.tmj b/assets/levels/bamboo_forest/level_05.tmj
+index dbc5c25..db19013 100644
+--- a/assets/levels/bamboo_forest/level_05.tmj
++++ b/assets/levels/bamboo_forest/level_05.tmj
+@@ -567,7 +567,7 @@
+       {
+        "name": "boss",
+        "type": "string",
+-       "value": "bamboo_warden"
++       "value": "frog_boss"
+       }
+      ]
+     },
+diff --git a/docs/TESTING.md b/docs/TESTING.md
+index 0d0de00..9b94d90 100644
+--- a/docs/TESTING.md
++++ b/docs/TESTING.md
+@@ -113,7 +113,8 @@ Coverage (gcovr, `src/`, throw/unreachable branches excluded): **32.7 % lines (1
+ | Player | 49 % | Movement, jump, wall contact, determinism |
+ | Enemy | 44 % | Constructed by sessions only; **no state-machine tests yet** |
+ | LevelSession | 28 % | Movement only; combat, pickups, checkpoints, boss untested |
+-| Game, Boss, Platform, Breakable, Checkpoint, Coin, Collectible, Projectile, AbilityPickup, Menu, Hud, AudioManager, Backdrop | 0 % | **Not yet tested** |
++| Boss | not re-measured | Frog boss behaviour tests added after this measurement |
++| Game, Platform, Breakable, Checkpoint, Coin, Collectible, Projectile, AbilityPickup, Menu, Hud, AudioManager, Backdrop | 0 % | **Not yet tested** |
+ 
+ These totals are far below the Stage-17 targets (≥ 90 % line / ≥ 85 % branch on critical logic). They are not claimed to be met.
+ 
+@@ -128,7 +129,7 @@ These totals are far below the Stage-17 targets (≥ 90 % line / ≥ 85 % branch
+ | Level | via integration | partial | Done (loading, OOB, blockers) | pending |
+ | Player | via integration | **pending** (state machine, coyote/buffer timing) | Movement done | pending |
+ | Enemy | **pending** | **pending** (Idle/Patrol/Detect/Chase/Attack/Hurt/Dead transitions) | **pending** | pending |
+-| Boss | **pending** | **pending** (phases) | **pending** | pending |
++| Boss | Definition validation | Phases, attack cycle, tongue, leap (charge/slam/rain **pending**) | Frog boss on the level 5 floor | pending |
+ | Combat (Hit/Hurtable, sword, boomerang) | **pending** | **pending** | **pending** | pending |
+ | Projectile, Platform, Breakable, Checkpoint, Coin, Collectible, AbilityPickup, TrainingDummy | **pending** | **pending** | **pending** | pending |
+ | LevelSession | n/a | **pending** | Movement only | pending |
+diff --git a/src/gameplay/Boss.cpp b/src/gameplay/Boss.cpp
+index ac23e07..fe30a23 100644
+--- a/src/gameplay/Boss.cpp
++++ b/src/gameplay/Boss.cpp
+@@ -43,6 +43,7 @@ void Boss::reset() {
+     attackIdx_ = 0;
+     attack_ = nullptr;
+     markX_ = home_.x;
++    tongueLen_ = 0.f;
+     rainXs_.clear();
+     rainSpawned_ = 0;
+     flash_ = deathCueTimer_ = 0.f;
+@@ -96,6 +97,7 @@ bool Boss::takeHit(const Hit& hit) {
+     if (health_ <= 0) {
+         health_ = 0;
+         hazards_.clear();
++        tongueLen_ = 0.f;
+         vx_ = 0.f;
+         stunned_ = false;
+         deathCueTimer_ = 0.f;
+@@ -109,6 +111,7 @@ bool Boss::takeHit(const Hit& hit) {
+         phase_ = next;
+         attackIdx_ = 0; // each phase starts its pattern from the top
+         hazards_.clear();
++        tongueLen_ = 0.f;
+         vx_ = 0.f;
+         stunned_ = false;
+         cues_.push_back(Cue{Cue::Type::Roar, center()});
+@@ -126,10 +129,12 @@ std::vector<DamageZone> Boss::damageZones() const {
+         zones.push_back({bodyBox(), def_->contactDamage});
+         break;
+     case State::Active: {
+-        // Rain is thrown from a standing boss, so its body only does contact damage.
+-        const int dmg =
+-            (attack_ && attack_->type != AttackType::Rain) ? attack_->damage : def_->contactDamage;
+-        zones.push_back({bodyBox(), dmg});
++        // Rain and tongue come from a standing boss, so its body only does contact damage.
++        const bool bodyAttack =
++            attack_ && attack_->type != AttackType::Rain && attack_->type != AttackType::Tongue;
++        zones.push_back({bodyBox(), bodyAttack ? attack_->damage : def_->contactDamage});
++        if (const auto tongue = tongueRect())
++            zones.push_back({*tongue, attack_->damage, x_});
+         break;
+     }
+     default:
+@@ -140,6 +145,20 @@ std::vector<DamageZone> Boss::damageZones() const {
+     return zones;
+ }
+ 
++SDL_FRect Boss::tongueBox(float length) const {
++    const float mouthX = x_ + static_cast<float>(facing_) * def_->width * 0.5f;
++    return {facing_ > 0 ? mouthX : mouthX - length,
++            y_ - attack_->tongueHeight - attack_->tongueThickness * 0.5f, length,
++            attack_->tongueThickness};
++}
++
++std::optional<SDL_FRect> Boss::tongueRect() const {
++    if (state_ != State::Active || !attack_ || attack_->type != AttackType::Tongue ||
++        tongueLen_ <= 0.f)
++        return std::nullopt;
++    return tongueBox(tongueLen_);
++}
++
+ // ---------------------------------------------------------------------------
+ // Behavior
+ // ---------------------------------------------------------------------------
+@@ -202,7 +221,7 @@ void Boss::update(float dt, const Level& level, const SDL_FRect& pb) {
+     const bool hitWall = moveX(level, vx_ * dt);
+     moveY(level, vy_ * dt);
+     if (state_ == State::Active)
+-        afterMove(hitWall);
++        afterMove(level, hitWall);
+     updateHazards(dt, level);
+ }
+ 
+@@ -227,7 +246,8 @@ void Boss::beginActive() {
+     case AttackType::Charge:
+         vx_ = static_cast<float>(facing_) * attack_->speed * s;
+         break;
+-    case AttackType::Slam: {
++    case AttackType::Slam:
++    case AttackType::Leap: {
+         const float airTime = 2.f * attack_->leapSpeedY / kGravity;
+         const float vMax = attack_->leapSpeedX * s;
+         vx_ = std::clamp((markX_ - x_) / airTime, -vMax, vMax);
+@@ -240,12 +260,44 @@ void Boss::beginActive() {
+     case AttackType::Rain:
+         rainSpawned_ = 0;
+         break;
++    case AttackType::Tongue:
++        tongueLen_ = 0.f;
++        cues_.push_back(Cue{Cue::Type::Tongue, center()});
++        break;
+     }
+ }
+ 
+-void Boss::afterMove(bool hitWall) {
++void Boss::extendTongue(const Level& level) {
++    const float s = scale();
++    const float extend = attack_->extendTime / s;
++    const float hold = attack_->holdTime / s;
++    const float retract = attack_->retractTime / s;
++
++    float out = 1.f; // fraction of full reach
++    if (stateTime_ < extend)
++        out = stateTime_ / extend;
++    else if (stateTime_ > extend + hold)
++        out = std::max(0.f, 1.f - (stateTime_ - extend - hold) / retract);
++
++    // Stop at the arena edge and at anything solid.
++    const float mouthX = x_ + static_cast<float>(facing_) * def_->width * 0.5f;
++    const float room = facing_ > 0 ? arena_.x + arena_.w - mouthX : mouthX - arena_.x;
++    float length = std::clamp(attack_->tongueReach * out, 0.f, std::max(0.f, room));
++    while (length > 0.f && level.overlapsSolid(tongueBox(length)))
++        length = std::max(0.f, length - 4.f);
++    tongueLen_ = length;
++
++    if (stateTime_ >= extend + hold + retract) {
++        tongueLen_ = 0.f;
++        stunned_ = true; // tired out: the opening to punish it
++        enter(State::Recover, attack_->recovery);
++    }
++}
++
++void Boss::afterMove(const Level& level, bool hitWall) {
+     if (stateTime_ > kActiveTimeout) { // watchdog: never get stuck mid-attack
+         vx_ = 0.f;
++        tongueLen_ = 0.f;
+         enter(State::Recover, 0.5f);
+         return;
+     }
+@@ -264,6 +316,7 @@ void Boss::afterMove(bool hitWall) {
+         break;
+ 
+     case AttackType::Slam:
++    case AttackType::Leap:
+         if (!grounded_) {
+             airborne_ = true;
+         } else if (airborne_) { // just landed
+@@ -286,6 +339,10 @@ void Boss::afterMove(bool hitWall) {
+             enter(State::Recover, attack_->recovery);
+         break;
+     }
++
++    case AttackType::Tongue:
++        extendTongue(level);
++        break;
+     }
+ }
+ 
+@@ -418,7 +475,9 @@ void Boss::drawTelegraph(Renderer& r, const Camera& cam) const {
+         drawLanes(r, cam, static_cast<std::size_t>(rainSpawned_), red); // lanes still to fall
+         return;
+     }
+-    if (state_ != State::Telegraph)
++    // A leap keeps its landing mark up while airborne: it is the thing to get away from.
++    const bool leaping = state_ == State::Active && attack_->type == AttackType::Leap;
++    if (state_ != State::Telegraph && !leaping)
+         return;
+ 
+     switch (attack_->type) {
+@@ -429,11 +488,98 @@ void Boss::drawTelegraph(Renderer& r, const Camera& cam) const {
+         break;
+     }
+     case AttackType::Slam:
++    case AttackType::Leap:
+         r.fillRect({markX_ - def_->width * 0.5f, home_.y - 8.f, def_->width, 8.f}, red, cam);
+         break;
+     case AttackType::Rain:
+         drawLanes(r, cam, 0, red);
+         break;
++    case AttackType::Tongue: { // the strip the tongue is about to cross
++        const float room = facing_ > 0 ? arena_.x + arena_.w - (x_ + def_->width * 0.5f)
++                                       : (x_ - def_->width * 0.5f) - arena_.x;
++        r.fillRect(tongueBox(std::clamp(attack_->tongueReach, 0.f, std::max(0.f, room))), red, cam);
++        break;
++    }
++    }
++}
++
++void Boss::drawWarden(Renderer& r, const Camera& cam, SDL_Color body) const {
++    const SDL_FRect b = bodyBox();
++    r.fillRect(b, body, cam);
++    r.fillRect({b.x + 4.f, b.y + b.h * 0.45f, b.w - 8.f, 6.f}, scaled(body, 0.7f),
++               cam); // armor bands
++    r.fillRect({b.x + 4.f, b.y + b.h * 0.72f, b.w - 8.f, 6.f}, scaled(body, 0.7f), cam);
++
++    for (const int side : {-1, 1}) { // bamboo horns
++        const float hx = b.x + b.w * 0.5f + static_cast<float>(side) * 14.f - 3.f;
++        r.fillRect({hx, b.y - 22.f, 6.f, 24.f}, {120, 170, 90, 255}, cam);
++        r.fillRect({hx, b.y - 14.f, 6.f, 2.f}, {70, 100, 50, 255}, cam);
++    }
++
++    const bool angry = state_ == State::Telegraph || state_ == State::Active;
++    const float ex = facing_ > 0 ? b.x + b.w - 18.f : b.x + 6.f;
++    r.fillRect({ex, b.y + 10.f, 12.f, 8.f},
++               angry ? SDL_Color{230, 60, 50, 255} : SDL_Color{255, 255, 255, 255}, cam);
++    r.fillRect({ex + (facing_ > 0 ? 6.f : 2.f), b.y + 12.f, 4.f, 4.f}, {30, 20, 20, 255}, cam);
++}
++
++// The drawing squashes and stretches, but the hitbox stays bodyBox().
++void Boss::drawFrog(Renderer& r, const Camera& cam, SDL_Color body) const {
++    const SDL_FRect b = bodyBox();
++    const bool airborne = !grounded_ && state_ == State::Active;
++    const bool crouching = state_ == State::Telegraph;
++    float squash = 0.f; // pixels the top of the body drops
++    if (crouching)
++        squash = 8.f * std::min(1.f, stateTime_ / 0.25f);
++    else if (airborne)
++        squash = -6.f;
++    else if (state_ == State::Rest || state_ == State::Dormant)
++        squash = 1.5f + 1.5f * std::sin(stateTime_ * 3.f); // breathing
++
++    const float top = b.y + 10.f + squash;
++    const float bottom = b.y + b.h;
++    const SDL_Color dark = scaled(body, 0.7f);
++    const SDL_Color belly{214, 222, 150, 255};
++
++    // Body and belly
++    r.fillRect({b.x + 4.f, top, b.w - 8.f, bottom - top - 4.f}, body, cam);
++    r.fillRect({b.x + 14.f, top + 18.f, b.w - 28.f, std::max(0.f, bottom - top - 24.f)}, belly,
++               cam);
++
++    // Legs: tucked at its sides, trailing below while airborne
++    for (const int side : {-1, 1}) {
++        const float lx = side < 0 ? b.x : b.x + b.w - 14.f;
++        r.fillRect({lx, bottom - (airborne ? 10.f : 18.f), 14.f, airborne ? 20.f : 14.f}, dark,
++                   cam);
++        r.fillRect({lx - (side < 0 ? 4.f : 0.f), bottom - (airborne ? -10.f : 5.f), 18.f, 5.f},
++                   dark, cam);
++    }
++
++    // Eyes on stalks above the head
++    const bool angry = state_ == State::Telegraph || state_ == State::Active;
++    for (const int side : {-1, 1}) {
++        const float ex = b.x + b.w * 0.5f + static_cast<float>(side) * 17.f - 9.f;
++        r.fillRect({ex, top - 12.f, 18.f, 16.f}, body, cam);
++        r.fillRect({ex + 3.f, top - 9.f, 12.f, 10.f},
++                   angry ? SDL_Color{230, 60, 50, 255} : SDL_Color{255, 240, 150, 255}, cam);
++        r.fillRect({ex + (facing_ > 0 ? 9.f : 5.f), top - 7.f, 4.f, 6.f}, {30, 20, 20, 255}, cam);
++    }
++
++    // Mouth: wide when the tongue is out; the throat puffs up as a warning before it
++    const bool tongueAttack = attack_ && attack_->type == AttackType::Tongue;
++    const float mouthW = b.w * 0.6f;
++    const float mouthX = facing_ > 0 ? b.x + b.w - mouthW - 4.f : b.x + 4.f;
++    r.fillRect({mouthX, top + 12.f, mouthW, tongueRect() ? 12.f : 3.f}, {60, 30, 30, 255}, cam);
++    if (crouching && tongueAttack) {
++        const float puff = 6.f + 3.f * std::sin(stateTime_ * 14.f);
++        const float px = facing_ > 0 ? b.x + b.w - 14.f : b.x + 14.f - 12.f - puff;
++        r.fillRect({px, top + 18.f, 12.f + puff, 10.f + puff}, {240, 190, 160, 255}, cam);
++    }
++
++    if (const auto t = tongueRect()) {
++        r.fillRect(*t, {225, 90, 120, 255}, cam);
++        const float tip = facing_ > 0 ? t->x + t->w - 10.f : t->x;
++        r.fillRect({tip, t->y - 3.f, 10.f, t->h + 6.f}, {245, 130, 160, 255}, cam);
+     }
+ }
+ 
+@@ -471,22 +617,10 @@ void Boss::render(Renderer& r, const Camera& cam) const {
+         body = {110, 130, 180, 255}; // dazed
+     }
+ 
+-    r.fillRect(b, body, cam);
+-    r.fillRect({b.x + 4.f, b.y + b.h * 0.45f, b.w - 8.f, 6.f}, scaled(body, 0.7f),
+-               cam); // armor bands
+-    r.fillRect({b.x + 4.f, b.y + b.h * 0.72f, b.w - 8.f, 6.f}, scaled(body, 0.7f), cam);
+-
+-    for (const int side : {-1, 1}) { // bamboo horns
+-        const float hx = b.x + b.w * 0.5f + static_cast<float>(side) * 14.f - 3.f;
+-        r.fillRect({hx, b.y - 22.f, 6.f, 24.f}, {120, 170, 90, 255}, cam);
+-        r.fillRect({hx, b.y - 14.f, 6.f, 2.f}, {70, 100, 50, 255}, cam);
+-    }
+-
+-    const bool angry = state_ == State::Telegraph || state_ == State::Active;
+-    const float ex = facing_ > 0 ? b.x + b.w - 18.f : b.x + 6.f;
+-    r.fillRect({ex, b.y + 10.f, 12.f, 8.f},
+-               angry ? SDL_Color{230, 60, 50, 255} : SDL_Color{255, 255, 255, 255}, cam);
+-    r.fillRect({ex + (facing_ > 0 ? 6.f : 2.f), b.y + 12.f, 4.f, 4.f}, {30, 20, 20, 255}, cam);
++    if (def_->look == BossLook::Frog)
++        drawFrog(r, cam, body);
++    else
++        drawWarden(r, cam, body);
+ 
+     if (state_ == State::Telegraph)
+         drawExclaim(r, cam, x_, b.y - 40.f, {230, 50, 40, 255});
+diff --git a/src/gameplay/Boss.hpp b/src/gameplay/Boss.hpp
+index ab5a94b..e1c6a43 100644
+--- a/src/gameplay/Boss.hpp
++++ b/src/gameplay/Boss.hpp
+@@ -5,6 +5,7 @@
+ #include "render/Renderer.hpp"
+ 
+ #include <cstdint>
++#include <optional>
+ #include <random>
+ #include <utility>
+ #include <vector>
+@@ -17,6 +18,7 @@ class Level;
+ struct DamageZone {
+     SDL_FRect rect;
+     int damage;
++    std::optional<float> sourceX{}; // knock the player away from here, not from the rect's middle
+ };
+ 
+ // A multi-phase boss driven entirely by its BossDef. Position is the
+@@ -27,7 +29,7 @@ class Boss final : public Hurtable {
+ 
+     // Things that happened this tick, for the session's particles, shake and (later) audio.
+     struct Cue {
+-        enum class Type { Roar, Land, WallHit, SpikeLand, Death };
++        enum class Type { Roar, Land, WallHit, SpikeLand, Tongue, Death };
+         Type type;
+         SDL_FPoint pos;
+     };
+@@ -62,6 +64,17 @@ class Boss final : public Hurtable {
+     int phase() const {
+         return phase_;
+     }
++    // The attack being telegraphed, performed or recovered from; nullptr otherwise.
++    const BossAttackDef* currentAttack() const {
++        const bool busy =
++            state_ == State::Telegraph || state_ == State::Active || state_ == State::Recover;
++        return busy ? attack_ : nullptr;
++    }
++    // The tongue's current hitbox while it is out.
++    std::optional<SDL_FRect> tongueRect() const;
++    int facing() const {
++        return facing_;
++    }
+     float barReveal() const; // 0..1: how much of the health bar has "filled in"
+ 
+     std::vector<DamageZone> damageZones() const;
+@@ -103,7 +116,9 @@ class Boss final : public Hurtable {
+ 
+     void beginAttack(float playerX);
+     void beginActive();
+-    void afterMove(bool hitWall);
++    void afterMove(const Level& level, bool hitWall);
++    void extendTongue(const Level& level);
++    SDL_FRect tongueBox(float length) const;
+     void chooseRainLanes(float playerX);
+     void spawnWaves();
+     void spawnSpike(float x);
+@@ -111,6 +126,8 @@ class Boss final : public Hurtable {
+     bool moveX(const Level& level, float dx); // true if it hit a wall or the arena edge
+     void moveY(const Level& level, float dy);
+ 
++    void drawWarden(Renderer& r, const Camera& cam, SDL_Color body) const;
++    void drawFrog(Renderer& r, const Camera& cam, SDL_Color body) const;
+     void drawTelegraph(Renderer& r, const Camera& cam) const;
+     void drawLanes(Renderer& r, const Camera& cam, std::size_t from, SDL_Color color) const;
+ 
+@@ -121,7 +138,7 @@ class Boss final : public Hurtable {
+     float vx_ = 0.f, vy_ = 0.f;
+     int facing_ = -1;
+     bool grounded_ = false;
+-    bool airborne_ = false; // slam: has left the ground
++    bool airborne_ = false; // slam / leap: has left the ground
+     bool stunned_ = false;  // dazed after a charge into a wall
+ 
+     State state_ = State::Dormant;
+@@ -131,7 +148,8 @@ class Boss final : public Hurtable {
+     int phase_ = 0;
+     int attackIdx_ = 0;
+     const BossAttackDef* attack_ = nullptr;
+-    float markX_ = 0.f;         // slam landing spot
++    float markX_ = 0.f; // slam / leap landing spot
++    float tongueLen_ = 0.f;
+     std::vector<float> rainXs_; // spike lanes
+     int rainSpawned_ = 0;
+     float flash_ = 0.f;
+diff --git a/src/gameplay/BossDef.cpp b/src/gameplay/BossDef.cpp
+index e964216..511e178 100644
+--- a/src/gameplay/BossDef.cpp
++++ b/src/gameplay/BossDef.cpp
+@@ -16,7 +16,20 @@ AttackType parseType(const std::string& s, const std::string& where) {
+         return AttackType::Slam;
+     if (s == "rain")
+         return AttackType::Rain;
+-    throw std::runtime_error(where + ": unknown attack type '" + s + "' (charge, slam or rain)");
++    if (s == "leap")
++        return AttackType::Leap;
++    if (s == "tongue")
++        return AttackType::Tongue;
++    throw std::runtime_error(where + ": unknown attack type '" + s +
++                             "' (charge, slam, rain, leap or tongue)");
++}
++
++BossLook parseLook(const std::string& s, const std::string& where) {
++    if (s == "warden")
++        return BossLook::Warden;
++    if (s == "frog")
++        return BossLook::Frog;
++    throw std::runtime_error(where + ": unknown look '" + s + "' (warden or frog)");
+ }
+ 
+ void validateAttack(const BossAttackDef& a, const std::string& where) {
+@@ -26,6 +39,7 @@ void validateAttack(const BossAttackDef& a, const std::string& where) {
+         ok = ok && a.speed > 0.f && a.wallStun >= 0.f && a.maxTime > 0.f;
+         break;
+     case AttackType::Slam:
++    case AttackType::Leap: // same jump and shockwave, so the same fields
+         ok = ok && a.leapSpeedX > 0.f && a.leapSpeedY > 0.f && a.waveSpeed > 0.f &&
+              a.waveHeight > 0.f && a.waveWidth > 0.f && a.waveDamage >= 0 && a.waveLife > 0.f;
+         break;
+@@ -33,6 +47,12 @@ void validateAttack(const BossAttackDef& a, const std::string& where) {
+         ok = ok && a.count >= 1 && a.stagger >= 0.f && a.fallSpeed > 0.f && a.spikeWidth > 0.f &&
+              a.spikeHeight > 0.f;
+         break;
++    case AttackType::Tongue:
++        ok = ok && a.tongueReach > 0.f && a.tongueThickness > 0.f &&
++             a.tongueHeight >= a.tongueThickness * 0.5f && a.extendTime > 0.f &&
++             a.holdTime >= 0.f && a.retractTime > 0.f &&
++             a.extendTime + a.holdTime + a.retractTime <= 3.f;
++        break;
+     }
+     if (!ok)
+         throw std::runtime_error(where + " has an invalid value");
+@@ -64,6 +84,7 @@ BossDatabase BossDatabase::load(const std::filesystem::path& file) {
+             BossDef d;
+             d.id = id;
+             d.name = b.value("name", id);
++            d.look = parseLook(b.value("look", std::string("warden")), bw);
+             d.maxHealth = b.value("maxHealth", d.maxHealth);
+             d.width = b.value("width", d.width);
+             d.height = b.value("height", d.height);
+@@ -104,6 +125,12 @@ BossDatabase BossDatabase::load(const std::filesystem::path& file) {
+                 ad.fallSpeed = a.value("fallSpeed", ad.fallSpeed);
+                 ad.spikeWidth = a.value("spikeWidth", ad.spikeWidth);
+                 ad.spikeHeight = a.value("spikeHeight", ad.spikeHeight);
++                ad.tongueReach = a.value("tongueReach", ad.tongueReach);
++                ad.tongueThickness = a.value("tongueThickness", ad.tongueThickness);
++                ad.tongueHeight = a.value("tongueHeight", ad.tongueHeight);
++                ad.extendTime = a.value("extendTime", ad.extendTime);
++                ad.holdTime = a.value("holdTime", ad.holdTime);
++                ad.retractTime = a.value("retractTime", ad.retractTime);
+                 validateAttack(ad, bw + ", attack '" + key + "'");
+                 d.attacks.emplace(key, ad);
+             }
+diff --git a/src/gameplay/BossDef.hpp b/src/gameplay/BossDef.hpp
+index 470de9c..52f0aa0 100644
+--- a/src/gameplay/BossDef.hpp
++++ b/src/gameplay/BossDef.hpp
+@@ -6,7 +6,10 @@
+ 
+ namespace pp {
+ 
+-enum class AttackType { Charge, Slam, Rain };
++enum class AttackType { Charge, Slam, Rain, Leap, Tongue };
++
++// How the boss is drawn (placeholder art, chosen per boss in bosses.json).
++enum class BossLook { Warden, Frog };
+ 
+ // One boss attack. Times in seconds, distances in pixels. Only the fields of
+ // the attack's own type are used.
+@@ -21,7 +24,7 @@ struct BossAttackDef {
+     float wallStun = 1.4f; // stunned (and vulnerable) after hitting a wall
+     float maxTime = 1.8f;
+ 
+-    // slam
++    // slam and leap
+     float leapSpeedX = 300.f; // top horizontal speed of the leap
+     float leapSpeedY = 540.f; // launch speed (up)
+     float waveSpeed = 220.f;
+@@ -36,6 +39,14 @@ struct BossAttackDef {
+     float fallSpeed = 400.f;
+     float spikeWidth = 16.f;
+     float spikeHeight = 36.f;
++
++    // tongue
++    float tongueReach = 260.f; // full length, measured from the front of the body
++    float tongueThickness = 12.f;
++    float tongueHeight = 28.f; // center line above the boss's feet
++    float extendTime = 0.18f;
++    float holdTime = 0.15f;
++    float retractTime = 0.20f;
+ };
+ 
+ struct BossPhaseDef {
+@@ -48,6 +59,7 @@ struct BossPhaseDef {
+ struct BossDef {
+     std::string id;
+     std::string name;
++    BossLook look = BossLook::Warden;
+     int maxHealth = 200;
+     float width = 56.f;
+     float height = 56.f;
+diff --git a/src/world/LevelSession.cpp b/src/world/LevelSession.cpp
+index 8a352c8..da42895 100644
+--- a/src/world/LevelSession.cpp
++++ b/src/world/LevelSession.cpp
+@@ -609,6 +609,9 @@ void LevelSession::applyCue(const Boss::Cue& cue) {
+       sfx_.push_back(Sfx::BossSpike);
+       particles_.burst(cue.pos, 5, {170, 210, 120, 255}, 100.f, 0.3f);
+       break;
++    case Boss::Cue::Type::Tongue:
++      sfx_.push_back(Sfx::EnemyShoot);
++      break;
+     case Boss::Cue::Type::Death:
+       sfx_.push_back(Sfx::BossDeath);
+       shake_ = std::max(shake_, 4.f);
+@@ -765,7 +768,8 @@ void LevelSession::resolvePlayerDamage() {
+   for (const Boss& b : bosses_) {
+     for (const DamageZone& z : b.damageZones()) {
+       if (!SDL_HasRectIntersectionFloat(&pb, &z.rect)) continue;
+-      damagePlayer(z.damage, pcx >= z.rect.x + z.rect.w * 0.5f ? 1.f : -1.f);
++      const float from = z.sourceX.value_or(z.rect.x + z.rect.w * 0.5f);
++      damagePlayer(z.damage, pcx >= from ? 1.f : -1.f);
+       return;
+     }
+   }
+diff --git a/tests/integration/gameplay/FrogBossTest.cpp b/tests/integration/gameplay/FrogBossTest.cpp
+new file mode 100644
+index 0000000..79ed9b6
+--- /dev/null
++++ b/tests/integration/gameplay/FrogBossTest.cpp
+@@ -0,0 +1,156 @@
++// The shipped frog boss fighting on a real level floor (level 5's arena).
++#include "Headless.hpp"
++#include "TestLevels.hpp"
++#include "gameplay/Boss.hpp"
++#include "world/Level.hpp"
++
++#include <cmath>
++#include <gtest/gtest.h>
++#include <memory>
++#include <vector>
++
++namespace pp {
++namespace {
++
++constexpr SDL_FRect kArena{256.f, 32.f, 640.f, 352.f};
++constexpr float kFloor = 384.f;
++
++class FrogBoss : public test::HeadlessTest {
++  protected:
++    void SetUp() override {
++        physics = std::make_unique<PhysicsWorld>();
++        level = std::make_unique<Level>(
++            *physics, renderer(), test::derivedLevel(dir, "levels/bamboo_forest/level_05.tmj", {}));
++        boss = std::make_unique<Boss>(*db.find("frog_boss"), kArena, SDL_FPoint{720.f, kFloor});
++    }
++    void TearDown() override { // before the renderer (suite teardown)
++        boss.reset();
++        level.reset();
++        physics.reset();
++    }
++
++    static SDL_FRect playerAt(float x) {
++        return {x - 10.f, kFloor - 28.f, 20.f, 28.f};
++    }
++    float bossX() const {
++        const SDL_FRect b = boss->hurtbox();
++        return b.x + b.w * 0.5f;
++    }
++    void tick(float playerX) {
++        boss->update(test::kDt, *level, playerAt(playerX));
++    }
++
++    // Runs until the boss is in `state`; false after 20 simulated seconds.
++    bool runUntil(Boss::State state, float playerX) {
++        for (int i = 0; i < 1200; ++i) {
++            if (boss->state() == state)
++                return true;
++            tick(playerX);
++        }
++        return false;
++    }
++    // The next attack to be telegraphed, then finished.
++    AttackType nextAttack(float playerX) {
++        EXPECT_TRUE(runUntil(Boss::State::Telegraph, playerX));
++        const AttackType type = boss->currentAttack()->type;
++        EXPECT_TRUE(runUntil(Boss::State::Rest, playerX));
++        return type;
++    }
++    void hit(int damage) {
++        ASSERT_TRUE(boss->takeHit(Hit{damage, {}, nextAttackId++}));
++    }
++
++    test::TempDir dir;
++    BossDatabase db = BossDatabase::load(test::assetPath("data/bosses.json"));
++    std::unique_ptr<PhysicsWorld> physics;
++    std::unique_ptr<Level> level;
++    std::unique_ptr<Boss> boss;
++    std::uint32_t nextAttackId = 1;
++};
++
++TEST_F(FrogBoss, FirstPhaseAlternatesTongueAndLeap) {
++    boss->start();
++    EXPECT_EQ(nextAttack(400.f), AttackType::Tongue);
++    EXPECT_EQ(nextAttack(400.f), AttackType::Leap);
++    EXPECT_EQ(nextAttack(400.f), AttackType::Tongue);
++}
++
++TEST_F(FrogBoss, LosingHealthAdvancesThePhaseAndRestartsItsPattern) {
++    boss->start();
++    ASSERT_TRUE(runUntil(Boss::State::Rest, 400.f));
++    hit(90); // 150 / 240 is below 0.66
++    EXPECT_EQ(boss->phase(), 1);
++    EXPECT_EQ(boss->state(), Boss::State::Transition);
++    EXPECT_EQ(nextAttack(400.f), AttackType::Leap);
++    hit(80); // 70 / 240 is below 0.33
++    EXPECT_EQ(boss->phase(), 2);
++    EXPECT_EQ(nextAttack(400.f), AttackType::Tongue);
++}
++
++TEST_F(FrogBoss, TongueIsWarnedExtendsTowardThePlayerThenLeavesAnOpening) {
++    boss->start();
++    ASSERT_TRUE(runUntil(Boss::State::Telegraph, 400.f));
++    int warning = 0;
++    while (boss->state() == Boss::State::Telegraph) {
++        EXPECT_FALSE(boss->tongueRect());
++        tick(400.f);
++        ++warning;
++    }
++    EXPECT_GE(static_cast<float>(warning) * test::kDt, 0.45f);
++
++    float longest = 0.f;
++    while (boss->state() == Boss::State::Active) {
++        if (const auto t = boss->tongueRect()) {
++            longest = std::max(longest, t->w);
++            EXPECT_LT(t->x, bossX()); // the player is to the left
++            EXPECT_GE(t->x, kArena.x);
++        }
++        tick(400.f);
++    }
++    EXPECT_NEAR(longest, 280.f, 1.f);
++    EXPECT_EQ(boss->state(), Boss::State::Recover);
++    EXPECT_FALSE(boss->tongueRect());
++    EXPECT_TRUE(boss->takeHit(Hit{10, {}, 1}));
++}
++
++TEST_F(FrogBoss, TongueCanBeJumpedOrDucked) {
++    boss->start();
++    ASSERT_TRUE(runUntil(Boss::State::Active, 400.f));
++    while (!boss->tongueRect())
++        tick(400.f);
++    const SDL_FRect t = *boss->tongueRect();
++    EXPECT_LT(t.y + t.h, kFloor - 20.f); // clear of a crouching player (20 px tall)
++    EXPECT_GT(t.y + t.h, kFloor - 28.f); // but not of a standing one
++    EXPECT_GT(t.y, kFloor - 60.f);       // well under the ~100 px jump
++}
++
++TEST_F(FrogBoss, LeapLandsOnThePlayersSpotAndSendsOutAShockwave) {
++    boss->start();
++    nextAttack(400.f); // tongue
++    ASSERT_TRUE(runUntil(Boss::State::Telegraph, 320.f));
++    ASSERT_EQ(boss->currentAttack()->type, AttackType::Leap);
++    boss->takeCues();
++    ASSERT_TRUE(runUntil(Boss::State::Recover, 700.f)); // player has since moved away
++    EXPECT_NEAR(bossX(), 320.f, 12.f);
++    EXPECT_GE(boss->damageZones().size(), 3u); // body and two waves
++    bool landed = false;
++    for (const Boss::Cue& c : boss->takeCues())
++        landed = landed || c.type == Boss::Cue::Type::Land;
++    EXPECT_TRUE(landed);
++}
++
++TEST_F(FrogBoss, DyingOrResettingMidTongueRemovesTheTongue) {
++    boss->start();
++    ASSERT_TRUE(runUntil(Boss::State::Active, 400.f));
++    tick(400.f);
++    ASSERT_TRUE(boss->tongueRect());
++    hit(1000);
++    EXPECT_FALSE(boss->tongueRect());
++    EXPECT_TRUE(boss->damageZones().empty());
++    boss->reset();
++    EXPECT_FALSE(boss->tongueRect());
++    EXPECT_EQ(boss->currentAttack(), nullptr);
++}
++
++} // namespace
++} // namespace pp
+diff --git a/tests/unit/gameplay/BossDefTest.cpp b/tests/unit/gameplay/BossDefTest.cpp
+new file mode 100644
+index 0000000..a25b6a2
+--- /dev/null
++++ b/tests/unit/gameplay/BossDefTest.cpp
+@@ -0,0 +1,78 @@
++#include "gameplay/BossDef.hpp"
++
++#include "TestSupport.hpp"
++
++#include <gtest/gtest.h>
++#include <nlohmann/json.hpp>
++#include <stdexcept>
++
++namespace pp {
++namespace {
++
++using nlohmann::json;
++
++json validBoss() {
++    return json::parse(R"({
++      "look": "frog",
++      "attacks": { "tongue": { "type": "tongue" }, "leap": { "type": "leap" } },
++      "phases": [ { "attacks": ["tongue", "leap"] } ]
++    })");
++}
++
++BossDatabase loadBoss(const json& boss) {
++    test::TempDir dir;
++    return BossDatabase::load(dir.write("bosses.json", json{{"bosses", {{"b", boss}}}}.dump()));
++}
++
++TEST(BossDef, ParsesLookTongueAndLeap) {
++    const BossDatabase db = loadBoss(validBoss());
++    const BossDef* d = db.find("b");
++    ASSERT_NE(d, nullptr);
++    EXPECT_EQ(d->look, BossLook::Frog);
++    EXPECT_EQ(d->attacks.at("tongue").type, AttackType::Tongue);
++    EXPECT_EQ(d->attacks.at("leap").type, AttackType::Leap);
++}
++
++TEST(BossDef, LookDefaultsToWarden) {
++    json b = validBoss();
++    b.erase("look");
++    EXPECT_EQ(loadBoss(b).find("b")->look, BossLook::Warden);
++}
++
++TEST(BossDef, RejectsUnknownLookAndAttackType) {
++    json b = validBoss();
++    b["look"] = "toad";
++    EXPECT_THROW((void)loadBoss(b), std::runtime_error);
++    b = validBoss();
++    b["attacks"]["leap"]["type"] = "hop";
++    EXPECT_THROW((void)loadBoss(b), std::runtime_error);
++}
++
++TEST(BossDef, RejectsInvalidTongueAndLeapValues) {
++    const std::pair<const char*, double> tongue[] = {
++        {"tongueReach", 0}, {"tongueThickness", 0}, {"tongueHeight", 1}, {"extendTime", 0},
++        {"holdTime", -0.1}, {"retractTime", 0},     {"holdTime", 5}};
++    for (const auto& [key, value] : tongue) {
++        json b = validBoss();
++        b["attacks"]["tongue"][key] = value;
++        EXPECT_THROW((void)loadBoss(b), std::runtime_error) << key << " = " << value;
++    }
++    for (const char* key : {"leapSpeedX", "leapSpeedY", "waveSpeed"}) {
++        json b = validBoss();
++        b["attacks"]["leap"][key] = 0;
++        EXPECT_THROW((void)loadBoss(b), std::runtime_error) << key;
++    }
++}
++
++TEST(BossDef, ShippedFrogBossUsesBothNewAttacks) {
++    const auto db = BossDatabase::load(test::assetPath("data/bosses.json"));
++    const BossDef* frog = db.find("frog_boss");
++    ASSERT_NE(frog, nullptr);
++    EXPECT_EQ(frog->look, BossLook::Frog);
++    EXPECT_EQ(frog->phases.size(), 3u);
++    EXPECT_EQ(frog->attacks.at("tongue").type, AttackType::Tongue);
++    EXPECT_EQ(frog->attacks.at("leap").type, AttackType::Leap);
++}
++
++} // namespace
++} // namespace pp
+diff --git a/tools/make_sample_content.py b/tools/make_sample_content.py
+index 0189f72..3699418 100644
+--- a/tools/make_sample_content.py
++++ b/tools/make_sample_content.py
+@@ -425,6 +425,6 @@ def level_05():
+     for r in range(1, 12):           # right wall of the arena
+         g.fill(r, 28, 28)
+     extra = [
+-        point_obj(3, "boss", "Boss", 22 * TILE + 16, 12 * TILE, {"boss": "bamboo_warden"}),
++        point_obj(3, "boss", "Boss", 22 * TILE + 16, 12 * TILE, {"boss": "frog_boss"}),
+         # 20x11 tiles = 640x352: exactly one screen, so the camera holds still.
+         rect_obj(4, "arena", "BossArena", 8 * TILE, 1 * TILE, 20 * TILE, 11 * TILE),
+         rect_obj(5, "seal", "ArenaSeal", 7 * TILE, 1 * TILE, TILE, 11 * TILE),

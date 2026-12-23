@@ -609,6 +609,9 @@ void LevelSession::applyCue(const Boss::Cue& cue) {
       sfx_.push_back(Sfx::BossSpike);
       particles_.burst(cue.pos, 5, {170, 210, 120, 255}, 100.f, 0.3f);
       break;
+    case Boss::Cue::Type::Tongue:
+      sfx_.push_back(Sfx::EnemyShoot);
+      break;
     case Boss::Cue::Type::Death:
       sfx_.push_back(Sfx::BossDeath);
       shake_ = std::max(shake_, 4.f);
@@ -765,7 +768,8 @@ void LevelSession::resolvePlayerDamage() {
   for (const Boss& b : bosses_) {
     for (const DamageZone& z : b.damageZones()) {
       if (!SDL_HasRectIntersectionFloat(&pb, &z.rect)) continue;
-      damagePlayer(z.damage, pcx >= z.rect.x + z.rect.w * 0.5f ? 1.f : -1.f);
+      const float from = z.sourceX.value_or(z.rect.x + z.rect.w * 0.5f);
+      damagePlayer(z.damage, pcx >= from ? 1.f : -1.f);
       return;
     }
   }

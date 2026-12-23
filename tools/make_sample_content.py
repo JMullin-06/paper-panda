@@ -425,7 +425,7 @@ def level_05():
     for r in range(1, 12):           # right wall of the arena
         g.fill(r, 28, 28)
     extra = [
-        point_obj(3, "boss", "Boss", 22 * TILE + 16, 12 * TILE, {"boss": "bamboo_warden"}),
+        point_obj(3, "boss", "Boss", 22 * TILE + 16, 12 * TILE, {"boss": "frog_boss"}),
         # 20x11 tiles = 640x352: exactly one screen, so the camera holds still.
         rect_obj(4, "arena", "BossArena", 8 * TILE, 1 * TILE, 20 * TILE, 11 * TILE),
         rect_obj(5, "seal", "ArenaSeal", 7 * TILE, 1 * TILE, TILE, 11 * TILE),

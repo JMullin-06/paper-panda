@@ -1,5 +1,25 @@
 {
   "bosses": {
+    "frog_boss": {
+      "name": "FROG KING", "look": "frog",
+      "maxHealth": 240, "width": 68, "height": 52,
+      "color": [104, 168, 72],
+      "contactDamage": 1, "introTime": 2.0, "deathTime": 2.2,
+      "attacks": {
+        "tongue": { "type": "tongue", "telegraph": 0.8, "damage": 1,
+                    "tongueReach": 280, "tongueThickness": 12, "tongueHeight": 28,
+                    "extendTime": 0.18, "holdTime": 0.15, "retractTime": 0.2, "recovery": 1.2 },
+        "leap":   { "type": "leap", "telegraph": 0.7, "damage": 2,
+                    "leapSpeedX": 800, "leapSpeedY": 660,
+                    "waveSpeed": 220, "waveHeight": 14, "waveWidth": 22,
+                    "waveDamage": 1, "waveLife": 2.0, "recovery": 0.9 }
+      },
+      "phases": [
+        { "fromHealthFraction": 1.0,  "speedScale": 1.0,  "rest": 1.4, "attacks": ["tongue", "leap"] },
+        { "fromHealthFraction": 0.66, "speedScale": 1.12, "rest": 1.1, "attacks": ["leap", "leap", "tongue"] },
+        { "fromHealthFraction": 0.33, "speedScale": 1.25, "rest": 0.8, "attacks": ["tongue", "leap", "tongue", "leap", "leap"] }
+      ]
+    },
     "bamboo_warden": {
       "name": "BAMBOO WARDEN",
       "maxHealth": 240, "width": 56, "height": 56,

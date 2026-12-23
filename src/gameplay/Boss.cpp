@@ -43,6 +43,7 @@ void Boss::reset() {
     attackIdx_ = 0;
     attack_ = nullptr;
     markX_ = home_.x;
+    tongueLen_ = 0.f;
     rainXs_.clear();
     rainSpawned_ = 0;
     flash_ = deathCueTimer_ = 0.f;
@@ -96,6 +97,7 @@ bool Boss::takeHit(const Hit& hit) {
     if (health_ <= 0) {
         health_ = 0;
         hazards_.clear();
+        tongueLen_ = 0.f;
         vx_ = 0.f;
         stunned_ = false;
         deathCueTimer_ = 0.f;
@@ -109,6 +111,7 @@ bool Boss::takeHit(const Hit& hit) {
         phase_ = next;
         attackIdx_ = 0; // each phase starts its pattern from the top
         hazards_.clear();
+        tongueLen_ = 0.f;
         vx_ = 0.f;
         stunned_ = false;
         cues_.push_back(Cue{Cue::Type::Roar, center()});
@@ -126,10 +129,12 @@ std::vector<DamageZone> Boss::damageZones() const {
         zones.push_back({bodyBox(), def_->contactDamage});
         break;
     case State::Active: {
-        // Rain is thrown from a standing boss, so its body only does contact damage.
-        const int dmg =
-            (attack_ && attack_->type != AttackType::Rain) ? attack_->damage : def_->contactDamage;
-        zones.push_back({bodyBox(), dmg});
+        // Rain and tongue come from a standing boss, so its body only does contact damage.
+        const bool bodyAttack =
+            attack_ && attack_->type != AttackType::Rain && attack_->type != AttackType::Tongue;
+        zones.push_back({bodyBox(), bodyAttack ? attack_->damage : def_->contactDamage});
+        if (const auto tongue = tongueRect())
+            zones.push_back({*tongue, attack_->damage, x_});
         break;
     }
     default:
@@ -138,6 +143,20 @@ std::vector<DamageZone> Boss::damageZones() const {
     for (const Hazard& h : hazards_)
         zones.push_back({h.rect, h.damage});
     return zones;
+}
+
+SDL_FRect Boss::tongueBox(float length) const {
+    const float mouthX = x_ + static_cast<float>(facing_) * def_->width * 0.5f;
+    return {facing_ > 0 ? mouthX : mouthX - length,
+            y_ - attack_->tongueHeight - attack_->tongueThickness * 0.5f, length,
+            attack_->tongueThickness};
+}
+
+std::optional<SDL_FRect> Boss::tongueRect() const {
+    if (state_ != State::Active || !attack_ || attack_->type != AttackType::Tongue ||
+        tongueLen_ <= 0.f)
+        return std::nullopt;
+    return tongueBox(tongueLen_);
 }
 
 // ---------------------------------------------------------------------------
@@ -202,7 +221,7 @@ void Boss::update(float dt, const Level& level, const SDL_FRect& pb) {
     const bool hitWall = moveX(level, vx_ * dt);
     moveY(level, vy_ * dt);
     if (state_ == State::Active)
-        afterMove(hitWall);
+        afterMove(level, hitWall);
     updateHazards(dt, level);
 }
 
@@ -227,7 +246,8 @@ void Boss::beginActive() {
     case AttackType::Charge:
         vx_ = static_cast<float>(facing_) * attack_->speed * s;
         break;
-    case AttackType::Slam: {
+    case AttackType::Slam:
+    case AttackType::Leap: {
         const float airTime = 2.f * attack_->leapSpeedY / kGravity;
         const float vMax = attack_->leapSpeedX * s;
         vx_ = std::clamp((markX_ - x_) / airTime, -vMax, vMax);
@@ -240,12 +260,44 @@ void Boss::beginActive() {
     case AttackType::Rain:
         rainSpawned_ = 0;
         break;
+    case AttackType::Tongue:
+        tongueLen_ = 0.f;
+        cues_.push_back(Cue{Cue::Type::Tongue, center()});
+        break;
     }
 }
 
-void Boss::afterMove(bool hitWall) {
+void Boss::extendTongue(const Level& level) {
+    const float s = scale();
+    const float extend = attack_->extendTime / s;
+    const float hold = attack_->holdTime / s;
+    const float retract = attack_->retractTime / s;
+
+    float out = 1.f; // fraction of full reach
+    if (stateTime_ < extend)
+        out = stateTime_ / extend;
+    else if (stateTime_ > extend + hold)
+        out = std::max(0.f, 1.f - (stateTime_ - extend - hold) / retract);
+
+    // Stop at the arena edge and at anything solid.
+    const float mouthX = x_ + static_cast<float>(facing_) * def_->width * 0.5f;
+    const float room = facing_ > 0 ? arena_.x + arena_.w - mouthX : mouthX - arena_.x;
+    float length = std::clamp(attack_->tongueReach * out, 0.f, std::max(0.f, room));
+    while (length > 0.f && level.overlapsSolid(tongueBox(length)))
+        length = std::max(0.f, length - 4.f);
+    tongueLen_ = length;
+
+    if (stateTime_ >= extend + hold + retract) {
+        tongueLen_ = 0.f;
+        stunned_ = true; // tired out: the opening to punish it
+        enter(State::Recover, attack_->recovery);
+    }
+}
+
+void Boss::afterMove(const Level& level, bool hitWall) {
     if (stateTime_ > kActiveTimeout) { // watchdog: never get stuck mid-attack
         vx_ = 0.f;
+        tongueLen_ = 0.f;
         enter(State::Recover, 0.5f);
         return;
     }
@@ -264,6 +316,7 @@ void Boss::afterMove(bool hitWall) {
         break;
 
     case AttackType::Slam:
+    case AttackType::Leap:
         if (!grounded_) {
             airborne_ = true;
         } else if (airborne_) { // just landed
@@ -286,6 +339,10 @@ void Boss::afterMove(bool hitWall) {
             enter(State::Recover, attack_->recovery);
         break;
     }
+
+    case AttackType::Tongue:
+        extendTongue(level);
+        break;
     }
 }
 
@@ -418,7 +475,9 @@ void Boss::drawTelegraph(Renderer& r, const Camera& cam) const {
         drawLanes(r, cam, static_cast<std::size_t>(rainSpawned_), red); // lanes still to fall
         return;
     }
-    if (state_ != State::Telegraph)
+    // A leap keeps its landing mark up while airborne: it is the thing to get away from.
+    const bool leaping = state_ == State::Active && attack_->type == AttackType::Leap;
+    if (state_ != State::Telegraph && !leaping)
         return;
 
     switch (attack_->type) {
@@ -429,11 +488,98 @@ void Boss::drawTelegraph(Renderer& r, const Camera& cam) const {
         break;
     }
     case AttackType::Slam:
+    case AttackType::Leap:
         r.fillRect({markX_ - def_->width * 0.5f, home_.y - 8.f, def_->width, 8.f}, red, cam);
         break;
     case AttackType::Rain:
         drawLanes(r, cam, 0, red);
         break;
+    case AttackType::Tongue: { // the strip the tongue is about to cross
+        const float room = facing_ > 0 ? arena_.x + arena_.w - (x_ + def_->width * 0.5f)
+                                       : (x_ - def_->width * 0.5f) - arena_.x;
+        r.fillRect(tongueBox(std::clamp(attack_->tongueReach, 0.f, std::max(0.f, room))), red, cam);
+        break;
+    }
+    }
+}
+
+void Boss::drawWarden(Renderer& r, const Camera& cam, SDL_Color body) const {
+    const SDL_FRect b = bodyBox();
+    r.fillRect(b, body, cam);
+    r.fillRect({b.x + 4.f, b.y + b.h * 0.45f, b.w - 8.f, 6.f}, scaled(body, 0.7f),
+               cam); // armor bands
+    r.fillRect({b.x + 4.f, b.y + b.h * 0.72f, b.w - 8.f, 6.f}, scaled(body, 0.7f), cam);
+
+    for (const int side : {-1, 1}) { // bamboo horns
+        const float hx = b.x + b.w * 0.5f + static_cast<float>(side) * 14.f - 3.f;
+        r.fillRect({hx, b.y - 22.f, 6.f, 24.f}, {120, 170, 90, 255}, cam);
+        r.fillRect({hx, b.y - 14.f, 6.f, 2.f}, {70, 100, 50, 255}, cam);
+    }
+
+    const bool angry = state_ == State::Telegraph || state_ == State::Active;
+    const float ex = facing_ > 0 ? b.x + b.w - 18.f : b.x + 6.f;
+    r.fillRect({ex, b.y + 10.f, 12.f, 8.f},
+               angry ? SDL_Color{230, 60, 50, 255} : SDL_Color{255, 255, 255, 255}, cam);
+    r.fillRect({ex + (facing_ > 0 ? 6.f : 2.f), b.y + 12.f, 4.f, 4.f}, {30, 20, 20, 255}, cam);
+}
+
+// The drawing squashes and stretches, but the hitbox stays bodyBox().
+void Boss::drawFrog(Renderer& r, const Camera& cam, SDL_Color body) const {
+    const SDL_FRect b = bodyBox();
+    const bool airborne = !grounded_ && state_ == State::Active;
+    const bool crouching = state_ == State::Telegraph;
+    float squash = 0.f; // pixels the top of the body drops
+    if (crouching)
+        squash = 8.f * std::min(1.f, stateTime_ / 0.25f);
+    else if (airborne)
+        squash = -6.f;
+    else if (state_ == State::Rest || state_ == State::Dormant)
+        squash = 1.5f + 1.5f * std::sin(stateTime_ * 3.f); // breathing
+
+    const float top = b.y + 10.f + squash;
+    const float bottom = b.y + b.h;
+    const SDL_Color dark = scaled(body, 0.7f);
+    const SDL_Color belly{214, 222, 150, 255};
+
+    // Body and belly
+    r.fillRect({b.x + 4.f, top, b.w - 8.f, bottom - top - 4.f}, body, cam);
+    r.fillRect({b.x + 14.f, top + 18.f, b.w - 28.f, std::max(0.f, bottom - top - 24.f)}, belly,
+               cam);
+
+    // Legs: tucked at its sides, trailing below while airborne
+    for (const int side : {-1, 1}) {
+        const float lx = side < 0 ? b.x : b.x + b.w - 14.f;
+        r.fillRect({lx, bottom - (airborne ? 10.f : 18.f), 14.f, airborne ? 20.f : 14.f}, dark,
+                   cam);
+        r.fillRect({lx - (side < 0 ? 4.f : 0.f), bottom - (airborne ? -10.f : 5.f), 18.f, 5.f},
+                   dark, cam);
+    }
+
+    // Eyes on stalks above the head
+    const bool angry = state_ == State::Telegraph || state_ == State::Active;
+    for (const int side : {-1, 1}) {
+        const float ex = b.x + b.w * 0.5f + static_cast<float>(side) * 17.f - 9.f;
+        r.fillRect({ex, top - 12.f, 18.f, 16.f}, body, cam);
+        r.fillRect({ex + 3.f, top - 9.f, 12.f, 10.f},
+                   angry ? SDL_Color{230, 60, 50, 255} : SDL_Color{255, 240, 150, 255}, cam);
+        r.fillRect({ex + (facing_ > 0 ? 9.f : 5.f), top - 7.f, 4.f, 6.f}, {30, 20, 20, 255}, cam);
+    }
+
+    // Mouth: wide when the tongue is out; the throat puffs up as a warning before it
+    const bool tongueAttack = attack_ && attack_->type == AttackType::Tongue;
+    const float mouthW = b.w * 0.6f;
+    const float mouthX = facing_ > 0 ? b.x + b.w - mouthW - 4.f : b.x + 4.f;
+    r.fillRect({mouthX, top + 12.f, mouthW, tongueRect() ? 12.f : 3.f}, {60, 30, 30, 255}, cam);
+    if (crouching && tongueAttack) {
+        const float puff = 6.f + 3.f * std::sin(stateTime_ * 14.f);
+        const float px = facing_ > 0 ? b.x + b.w - 14.f : b.x + 14.f - 12.f - puff;
+        r.fillRect({px, top + 18.f, 12.f + puff, 10.f + puff}, {240, 190, 160, 255}, cam);
+    }
+
+    if (const auto t = tongueRect()) {
+        r.fillRect(*t, {225, 90, 120, 255}, cam);
+        const float tip = facing_ > 0 ? t->x + t->w - 10.f : t->x;
+        r.fillRect({tip, t->y - 3.f, 10.f, t->h + 6.f}, {245, 130, 160, 255}, cam);
     }
 }
 
@@ -471,22 +617,10 @@ void Boss::render(Renderer& r, const Camera& cam) const {
         body = {110, 130, 180, 255}; // dazed
     }
 
-    r.fillRect(b, body, cam);
-    r.fillRect({b.x + 4.f, b.y + b.h * 0.45f, b.w - 8.f, 6.f}, scaled(body, 0.7f),
-               cam); // armor bands
-    r.fillRect({b.x + 4.f, b.y + b.h * 0.72f, b.w - 8.f, 6.f}, scaled(body, 0.7f), cam);
-
-    for (const int side : {-1, 1}) { // bamboo horns
-        const float hx = b.x + b.w * 0.5f + static_cast<float>(side) * 14.f - 3.f;
-        r.fillRect({hx, b.y - 22.f, 6.f, 24.f}, {120, 170, 90, 255}, cam);
-        r.fillRect({hx, b.y - 14.f, 6.f, 2.f}, {70, 100, 50, 255}, cam);
-    }
-
-    const bool angry = state_ == State::Telegraph || state_ == State::Active;
-    const float ex = facing_ > 0 ? b.x + b.w - 18.f : b.x + 6.f;
-    r.fillRect({ex, b.y + 10.f, 12.f, 8.f},
-               angry ? SDL_Color{230, 60, 50, 255} : SDL_Color{255, 255, 255, 255}, cam);
-    r.fillRect({ex + (facing_ > 0 ? 6.f : 2.f), b.y + 12.f, 4.f, 4.f}, {30, 20, 20, 255}, cam);
+    if (def_->look == BossLook::Frog)
+        drawFrog(r, cam, body);
+    else
+        drawWarden(r, cam, body);
 
     if (state_ == State::Telegraph)
         drawExclaim(r, cam, x_, b.y - 40.f, {230, 50, 40, 255});

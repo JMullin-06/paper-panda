@@ -567,7 +567,7 @@
       {
        "name": "boss",
        "type": "string",
-       "value": "bamboo_warden"
+       "value": "frog_boss"
       }
      ]
     },
