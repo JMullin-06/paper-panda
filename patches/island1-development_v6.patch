@@ -1,0 +1,225 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 01e924d..0d6dc01 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -122,6 +122,7 @@ add_library(paperpanda_core STATIC
+   src/progress/ProgressState.cpp
+   src/gameplay/Coin.cpp
+   src/ui/Menu.cpp
++  src/ui/SelectMenus.cpp
+   src/gameplay/BossDef.cpp
+   src/gameplay/Boss.cpp
+   src/gameplay/Projectile.cpp
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index 42e9df1..e79086a 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -1,5 +1,6 @@
+ #include "core/Game.hpp"
+ #include "ui/Hud.hpp"
++#include "ui/SelectMenus.hpp"
+ #include <algorithm>
+ #include <array>
+ #include <climits>
+@@ -32,12 +33,6 @@ constexpr float kShakeDuration = 0.12f;
+ constexpr float kRespawnDelay = 0.8f;     // death screen shows its prompt after this
+ constexpr float kDeathFadeTime = 0.6f;
+ 
+-std::string levelLabel(int n) {
+-  char buf[16];
+-  std::snprintf(buf, sizeof buf, "Level %02d", n);
+-  return buf;
+-}
+-
+ // Order must match the Action enum.
+ constexpr std::array<const char*, kActionCount> kActionLabels = {
+     "Move left", "Move right", "Move up", "Move down", "Jump",
+@@ -684,32 +679,12 @@ void Game::enterMenu(State menuState, int selected) {
+       break;
+ 
+     case State::WorldSelect:
+-      for (std::size_t i = 0; i < worlds_.worlds().size(); ++i) {
+-        const WorldDef& w = worlds_.worlds()[i];
+-        const bool unlocked = progress_.worldUnlocked(worlds_, i);
+-        const bool playable = std::filesystem::exists(w.levelPath(1));
+-        std::string status;
+-        if (!unlocked) status = "LOCKED";
+-        else if (!playable) status = "COMING SOON";
+-        else status = std::to_string(progress_.completedCount(w)) + "/" + std::to_string(w.levelCount);
+-        items.push_back({w.name, status, unlocked && playable});
+-      }
++      items = worldSelectItems(worlds_, progress_);
+       break;
+ 
+-    case State::LevelSelect: {
+-      const WorldDef& w = worlds_.worlds()[worldIndex_];
+-      for (int n = 1; n <= w.levelCount; ++n) {
+-        const bool exists = std::filesystem::exists(w.levelPath(n));
+-        const bool unlocked = progress_.levelUnlocked(w, n);
+-        std::string status;
+-        if (progress_.levelComplete(w.id, n)) status = "DONE";
+-        else if (!exists) status = "COMING SOON";
+-        else if (!unlocked) status = "LOCKED";
+-        else status = "NEW";
+-        items.push_back({levelLabel(n), status, exists && unlocked});
+-      }
++    case State::LevelSelect:
++      items = levelSelectItems(worlds_.worlds()[worldIndex_], progress_);
+       break;
+-    }
+     default:
+       break;
+   }
+diff --git a/src/ui/Menu.cpp b/src/ui/Menu.cpp
+index 8311a7d..4b41b05 100644
+--- a/src/ui/Menu.cpp
++++ b/src/ui/Menu.cpp
+@@ -42,7 +42,7 @@ void drawMenu(Renderer& r, int logicalW, int logicalH, const std::string& title,
+     const float w = static_cast<float>(logicalW);
+     const float h = static_cast<float>(logicalH);
+     const Camera screen{w, h};
+-    constexpr float kColW = 320.f;
++    constexpr float kColW = 352.f; // fits the longest island name plus its status
+     constexpr float kRow = 16.f;
+     const float x0 = (w - kColW) * 0.5f;
+ 
+diff --git a/src/ui/SelectMenus.cpp b/src/ui/SelectMenus.cpp
+new file mode 100644
+index 0000000..6f7839c
+--- /dev/null
++++ b/src/ui/SelectMenus.cpp
+@@ -0,0 +1,51 @@
++#include "ui/SelectMenus.hpp"
++
++#include <filesystem>
++#include <string>
++
++namespace pp {
++
++std::vector<MenuItem> worldSelectItems(const WorldDatabase& db, const ProgressState& progress) {
++    std::vector<MenuItem> items;
++    for (std::size_t i = 0; i < db.worlds().size(); ++i) {
++        const WorldDef& w = db.worlds()[i];
++        const bool unlocked = progress.worldUnlocked(db, i);
++        const bool playable = std::filesystem::exists(w.levelPath(1));
++        std::string status;
++        if (!unlocked) {
++            // Only the next island in line says what opens it; later ones are just locked.
++            const bool next =
++                progress.worldUnlocked(db, i - 1) && !db.worlds()[i - 1].mapPiece.empty();
++            status = next ? "MAP PIECE REQUIRED" : "LOCKED";
++        } else if (!playable) {
++            status = "COMING SOON";
++        } else {
++            status =
++                std::to_string(progress.completedCount(w)) + "/" + std::to_string(w.levelCount);
++        }
++        items.push_back({w.name, status, unlocked && playable});
++    }
++    return items;
++}
++
++std::vector<MenuItem> levelSelectItems(const WorldDef& world, const ProgressState& progress) {
++    std::vector<MenuItem> items;
++    for (int n = 1; n <= world.levelCount; ++n) {
++        const bool exists = std::filesystem::exists(world.levelPath(n));
++        const bool unlocked = progress.levelUnlocked(world, n);
++        std::string status;
++        if (progress.levelComplete(world.id, n))
++            status = "DONE";
++        else if (!exists)
++            status = "COMING SOON";
++        else if (!unlocked)
++            status = "LOCKED";
++        else
++            status = "NEW";
++        const std::string label = (n < 10 ? "Level 0" : "Level ") + std::to_string(n);
++        items.push_back({label, status, exists && unlocked});
++    }
++    return items;
++}
++
++} // namespace pp
+diff --git a/src/ui/SelectMenus.hpp b/src/ui/SelectMenus.hpp
+new file mode 100644
+index 0000000..12c6d45
+--- /dev/null
++++ b/src/ui/SelectMenus.hpp
+@@ -0,0 +1,15 @@
++#pragma once
++#include "progress/ProgressState.hpp"
++#include "ui/Menu.hpp"
++#include "world/WorldDatabase.hpp"
++
++#include <vector>
++
++namespace pp {
++
++// Rows of the island and level select screens. A row's index is the island index,
++// or the level number minus one.
++std::vector<MenuItem> worldSelectItems(const WorldDatabase& db, const ProgressState& progress);
++std::vector<MenuItem> levelSelectItems(const WorldDef& world, const ProgressState& progress);
++
++} // namespace pp
+diff --git a/tests/unit/progress/SelectMenusTest.cpp b/tests/unit/progress/SelectMenusTest.cpp
+new file mode 100644
+index 0000000..fcf723b
+--- /dev/null
++++ b/tests/unit/progress/SelectMenusTest.cpp
+@@ -0,0 +1,56 @@
++#include "ui/SelectMenus.hpp"
++
++#include "TestSupport.hpp"
++
++#include <gtest/gtest.h>
++
++namespace pp {
++namespace {
++
++class SelectMenus : public ::testing::Test {
++  protected:
++    WorldDatabase db = WorldDatabase::load(test::assetPath("data/worlds.json"));
++    ProgressState progress;
++
++    // Level paths in the shipped data are relative to the game folder.
++    static WorldDef shipped(WorldDef w) {
++        w.levelPattern =
++            (test::assetPath("").parent_path().parent_path() / w.levelPattern).string();
++        return w;
++    }
++};
++
++TEST_F(SelectMenus, OnlyTheNextIslandAsksForTheMapPiece) {
++    const auto items = worldSelectItems(db, progress);
++    ASSERT_EQ(items.size(), db.worlds().size());
++    EXPECT_EQ(items[1].status, "MAP PIECE REQUIRED");
++    EXPECT_FALSE(items[1].enabled);
++    EXPECT_EQ(items[2].status, "LOCKED");
++}
++
++TEST_F(SelectMenus, ClaimingTheMapPieceMovesTheRequirementAlong) {
++    progress.claimMapPiece("bamboo_forest", 5, "map_bamboo_forest");
++    const auto items = worldSelectItems(db, progress);
++    EXPECT_EQ(items[1].status, "COMING SOON"); // open, but it has no levels yet
++    EXPECT_EQ(items[2].status, "MAP PIECE REQUIRED");
++    EXPECT_EQ(items[3].status, "LOCKED");
++}
++
++TEST_F(SelectMenus, LevelSelectShowsFiveRowsAndMarksCompletedOnes) {
++    const WorldDef bamboo = shipped(db.worlds().front());
++    progress.markLevelComplete("bamboo_forest", 1);
++    const auto items = levelSelectItems(bamboo, progress);
++    ASSERT_EQ(items.size(), 5u);
++    EXPECT_EQ(items[0].status, "DONE");
++    EXPECT_EQ(items[1].status, "NEW");
++    EXPECT_EQ(items[2].status, "LOCKED");
++    EXPECT_EQ(items[4].label, "Level 05");
++}
++
++TEST_F(SelectMenus, ClaimingTheMapPieceMarksTheBossLevelDone) {
++    progress.claimMapPiece("bamboo_forest", 5, "map_bamboo_forest");
++    EXPECT_EQ(levelSelectItems(shipped(db.worlds().front()), progress)[4].status, "DONE");
++}
++
++} // namespace
++} // namespace pp

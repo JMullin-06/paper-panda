@@ -42,7 +42,7 @@ void drawMenu(Renderer& r, int logicalW, int logicalH, const std::string& title,
     const float w = static_cast<float>(logicalW);
     const float h = static_cast<float>(logicalH);
     const Camera screen{w, h};
-    constexpr float kColW = 320.f;
+    constexpr float kColW = 352.f; // fits the longest island name plus its status
     constexpr float kRow = 16.f;
     const float x0 = (w - kColW) * 0.5f;
 

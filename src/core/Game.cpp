@@ -1,5 +1,6 @@
 #include "core/Game.hpp"
 #include "ui/Hud.hpp"
+#include "ui/SelectMenus.hpp"
 #include <algorithm>
 #include <array>
 #include <climits>
@@ -31,12 +32,6 @@ constexpr float kIntroPanelDelay = 0.6f;  // the tutorial panel appears after th
 constexpr float kShakeDuration = 0.12f;
 constexpr float kRespawnDelay = 0.8f;     // death screen shows its prompt after this
 constexpr float kDeathFadeTime = 0.6f;
-
-std::string levelLabel(int n) {
-  char buf[16];
-  std::snprintf(buf, sizeof buf, "Level %02d", n);
-  return buf;
-}
 
 // Order must match the Action enum.
 constexpr std::array<const char*, kActionCount> kActionLabels = {
@@ -684,32 +679,12 @@ void Game::enterMenu(State menuState, int selected) {
       break;
 
     case State::WorldSelect:
-      for (std::size_t i = 0; i < worlds_.worlds().size(); ++i) {
-        const WorldDef& w = worlds_.worlds()[i];
-        const bool unlocked = progress_.worldUnlocked(worlds_, i);
-        const bool playable = std::filesystem::exists(w.levelPath(1));
-        std::string status;
-        if (!unlocked) status = "LOCKED";
-        else if (!playable) status = "COMING SOON";
-        else status = std::to_string(progress_.completedCount(w)) + "/" + std::to_string(w.levelCount);
-        items.push_back({w.name, status, unlocked && playable});
-      }
+      items = worldSelectItems(worlds_, progress_);
       break;
 
-    case State::LevelSelect: {
-      const WorldDef& w = worlds_.worlds()[worldIndex_];
-      for (int n = 1; n <= w.levelCount; ++n) {
-        const bool exists = std::filesystem::exists(w.levelPath(n));
-        const bool unlocked = progress_.levelUnlocked(w, n);
-        std::string status;
-        if (progress_.levelComplete(w.id, n)) status = "DONE";
-        else if (!exists) status = "COMING SOON";
-        else if (!unlocked) status = "LOCKED";
-        else status = "NEW";
-        items.push_back({levelLabel(n), status, exists && unlocked});
-      }
+    case State::LevelSelect:
+      items = levelSelectItems(worlds_.worlds()[worldIndex_], progress_);
       break;
-    }
     default:
       break;
   }
