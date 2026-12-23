@@ -118,6 +118,10 @@ Coverage (gcovr, `src/`, throw/unreachable branches excluded): **32.7 % lines (1
 
 These totals are far below the Stage-17 targets (≥ 90 % line / ≥ 85 % branch on critical logic). They are not claimed to be met.
 
+## Level checks
+
+`tests/unit/data/IslandProgressionTest.cpp` checks that each Island 1 level can be finished with the abilities earned so far, that abilities are picked up before they are needed, and that only level 5 has a boss. It uses `tests/helpers/Reachability.hpp`, a generous tile-grid approximation: a failure means a gap or ledge is very likely impossible, while a pass does not show that a jump is comfortable. It ignores hazards, treats gates as open and does not model moving or collapsing platforms (the test fails if a level adds one).
+
 ## Coverage matrix (planned vs. actual)
 
 | Component | Unit | White-box | Integration | System |
