@@ -99,6 +99,7 @@ endif()
 add_library(paperpanda_core STATIC
   src/core/Game.cpp
   src/input/InputManager.cpp
+  src/input/AttackInput.cpp
   src/render/Renderer.cpp
   src/render/AnimationSet.cpp
   src/render/Particles.cpp

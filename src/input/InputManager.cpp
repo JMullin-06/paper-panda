@@ -18,6 +18,10 @@ void InputManager::resetToDefaults() {
     bindings_[idx(Action::BoomerangThrow)] = {B::mouse(SDL_BUTTON_RIGHT)};
     bindings_[idx(Action::Interact)] = {B::key(SDL_SCANCODE_E)};
     bindings_[idx(Action::Pause)] = {B::key(SDL_SCANCODE_ESCAPE)};
+    bindings_[idx(Action::AttackUp)] = {B::key(SDL_SCANCODE_UP)};
+    bindings_[idx(Action::AttackDown)] = {B::key(SDL_SCANCODE_DOWN)};
+    bindings_[idx(Action::AttackLeft)] = {B::key(SDL_SCANCODE_LEFT)};
+    bindings_[idx(Action::AttackRight)] = {B::key(SDL_SCANCODE_RIGHT)};
 }
 
 void InputManager::setBindings(Action a, std::vector<Binding> bindings) {

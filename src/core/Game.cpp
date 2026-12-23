@@ -36,7 +36,8 @@ constexpr float kDeathFadeTime = 0.6f;
 // Order must match the Action enum.
 constexpr std::array<const char*, kActionCount> kActionLabels = {
     "Move left", "Move right", "Move up", "Move down", "Jump",
-    "Sprint", "Sword attack", "Boomerang", "Interact", "Pause"};
+    "Sprint", "Sword attack", "Boomerang", "Interact", "Pause",
+    "Attack up", "Attack down", "Attack left", "Attack right"};
 
 constexpr std::array<std::pair<int, int>, 4> kWindowSizes = {
     {{960, 540}, {1280, 720}, {1600, 900}, {1920, 1080}}};

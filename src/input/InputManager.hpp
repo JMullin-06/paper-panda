@@ -17,6 +17,10 @@ enum class Action : std::size_t {
     BoomerangThrow,
     Interact,
     Pause,
+    AttackUp,
+    AttackDown,
+    AttackLeft,
+    AttackRight,
     Count
 };
 constexpr std::size_t kActionCount = static_cast<std::size_t>(Action::Count);
@@ -24,7 +28,8 @@ constexpr std::size_t kActionCount = static_cast<std::size_t>(Action::Count);
 // Stable ids used in the save file (never reorder or rename these).
 inline constexpr std::array<const char*, kActionCount> kActionIds = {
     "moveLeft", "moveRight", "moveUp",   "moveDown",       "jump",
-    "sprint",   "swordAttack", "boomerangThrow", "interact", "pause"};
+    "sprint",   "swordAttack", "boomerangThrow", "interact", "pause",
+    "attackUp", "attackDown", "attackLeft", "attackRight"};
 
 // A single physical input: a keyboard scancode or a mouse button.
 struct Binding {
