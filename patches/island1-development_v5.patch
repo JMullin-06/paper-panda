@@ -1,0 +1,567 @@
+From 4d7e1a51221143502853e8ac26b6b33076157f1e Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 15:40:20 +0000
+Subject: [PATCH] Boss victory: killing-blow sting, map piece drop, reward
+ panel, island completion
+
+---
+ CMakeLists.txt                                |   1 +
+ src/core/Game.cpp                             |  54 +++++++-
+ src/core/Game.hpp                             |   2 +
+ src/gameplay/Boss.hpp                         |   5 +
+ src/gameplay/MapPiecePickup.cpp               |  40 ++++++
+ src/gameplay/MapPiecePickup.hpp               |  32 +++++
+ src/progress/ProgressState.cpp                |   5 +
+ src/progress/ProgressState.hpp                |   2 +
+ src/world/LevelSession.cpp                    |  42 ++++++-
+ src/world/LevelSession.hpp                    |  20 ++-
+ .../gameplay/MapPieceRewardTest.cpp           | 117 ++++++++++++++++++
+ 11 files changed, 314 insertions(+), 6 deletions(-)
+ create mode 100644 src/gameplay/MapPiecePickup.cpp
+ create mode 100644 src/gameplay/MapPiecePickup.hpp
+ create mode 100644 tests/integration/gameplay/MapPieceRewardTest.cpp
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index f220fcf..01e924d 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -106,6 +106,7 @@ add_library(paperpanda_core STATIC
+   src/gameplay/Player.cpp
+   src/gameplay/SwordConfig.cpp
+   src/gameplay/AbilityPickup.cpp
++  src/gameplay/MapPiecePickup.cpp
+   src/gameplay/TrainingDummy.cpp
+   src/world/TiledMap.cpp
+   src/world/Hint.cpp
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index fe65694..42e9df1 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -103,6 +103,7 @@ float hitStopFor(Sfx s) {
+     case Sfx::WallBreak: return 0.09f;
+     case Sfx::Hurt: return 0.08f;
+     case Sfx::Death: return 0.15f;
++    case Sfx::BossDefeated: return 0.45f;  // the killing blow on a boss
+     default: return 0.f;
+   }
+ }
+@@ -203,7 +204,8 @@ void Game::updateAudio() {
+ 
+   // Quieter music whenever something overlays the game.
+   const bool ducked = state_ == State::Paused || state_ == State::Dead ||
+-                      state_ == State::AbilityIntro || (session_ && isMenu(state_));
++                      state_ == State::AbilityIntro ||
++                      state_ == State::MapPieceReward || (session_ && isMenu(state_));
+   if (ducked != musicDucked_) {
+     musicDucked_ = ducked;
+     audio_.setDucked(ducked);
+@@ -884,6 +886,15 @@ void Game::loadLevel(std::size_t worldIndex, int levelNumber) {
+   saveDirty_ = true;
+   toastTime_ = 0.f;
+ 
++  // The island's last level owes its boss's map piece until you have picked it up.
++  if (levelNumber == world.levelCount && !world.mapPiece.empty() && !progress_.ownsMapPiece(world.mapPiece)) {
++    session_->setMapPieceReward(world.mapPiece);
++    if (progress_.levelProgress(world.id, levelNumber).bossDefeated) {
++      toastMessage_ = "THE MAP PIECE IS WAITING IN THE ARENA";
++      toastTime_ = 4.f;
++    }
++  }
++
+   camera_.setBounds(session_->level().widthPx(), session_->level().heightPx());
+   const SDL_FPoint c = session_->player().renderCenter(0.f);
+   camera_.snapTo(c.x, c.y);
+@@ -1055,6 +1066,13 @@ void Game::update(float dt) {
+         state_ = State::Playing;
+       }
+       return;
++    case State::MapPieceReward:
++      introTime_ += dt;
++      session_->updateEffects(dt);
++      if (introTime_ >= kIntroPanelDelay && input_.pressed(Action::Interact)) {
++        state_ = State::Playing;
++      }
++      return;
+     case State::Dead:
+       deadTime_ += dt;
+       session_->updateEffects(dt);
+@@ -1146,12 +1164,18 @@ void Game::update(float dt) {
+       saveGame();
+       break;
+     case LevelSession::Event::BossDefeated:
+-      audio_.play(Sfx::BossDefeated);
+-      toastMessage_ = "BOSS DEFEATED!";
++      toastMessage_ = session_->mapPiecePending() ? "BOSS DEFEATED! TAKE THE MAP PIECE" : "BOSS DEFEATED!";
+       toastTime_ = 3.5f;
+       progress_.markBossDefeated(world.id, levelNumber_);
+       saveGame();
+       break;
++    case LevelSession::Event::MapPieceCollected:
++      progress_.claimMapPiece(world.id, levelNumber_, session_->mapPieceId());  // permanent
++      state_ = State::MapPieceReward;
++      introTime_ = 0.f;
++      toastTime_ = 0.f;
++      saveGame();
++      break;
+     case LevelSession::Event::SecretFound:
+       toastMessage_ = "SECRET FOUND!  (" + std::to_string(session_->secretsFound()) + "/" +
+                       std::to_string(session_->secretsTotal()) + ")";
+@@ -1220,6 +1244,29 @@ void Game::drawAbilityIntro(Renderer& r, float alpha) {
+   drawPanel(r, lines);
+ }
+ 
++void Game::drawMapPieceReward(Renderer& r, float alpha) {
++  const SDL_FPoint c = session_->player().renderCenter(alpha);
++  const float rise = std::min(introTime_ / kIntroRiseTime, 1.f);
++  drawMapPieceIcon(r, camera_, {c.x, c.y - 30.f - rise * 22.f}, introTime_);
++  if (introTime_ < kIntroPanelDelay) return;
++
++  std::vector<std::string> lines{"MAP PIECE FOUND!", ""};
++  if (const MapPieceDef* piece = items_.mapPiece(session_->mapPieceId())) {
++    lines.push_back(piece->name);
++    for (const std::string& line : wrapText(piece->description, 56)) lines.push_back(line);
++    lines.emplace_back();
++  }
++  lines.emplace_back("Island complete!");
++  if (worldIndex_ + 1 < worlds_.worlds().size()) {
++    const WorldDef& next = worlds_.worlds()[worldIndex_ + 1];
++    lines.push_back(std::filesystem::exists(next.levelPath(1)) ? next.name + " is now open."
++                                                                : "Next island unlocked: coming soon.");
++  }
++  lines.emplace_back();
++  lines.emplace_back("Press " + keyName(Action::Interact) + " to continue");
++  drawPanel(r, lines);
++}
++
+ void Game::drawDeathScreen(Renderer& r) {
+   const Camera screen{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
+   const float fade = std::min(deadTime_ / kDeathFadeTime, 1.f);
+@@ -1341,6 +1388,7 @@ void Game::render(float alpha) {
+   }
+ 
+   if (state_ == State::AbilityIntro) drawAbilityIntro(r, alpha);
++  if (state_ == State::MapPieceReward) drawMapPieceReward(r, alpha);
+   if (state_ == State::Dead) drawDeathScreen(r);
+   if (state_ == State::Paused) {
+     drawMenu(r, kLogicalW, kLogicalH, "PAUSED", menu_, "Esc: resume", MenuStyle::Panel);
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index ff03ab5..73d2cb6 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -54,6 +54,7 @@ class Game {
+         Playing,
+         Paused,
+         AbilityIntro,
++        MapPieceReward,
+         LevelComplete,
+         Dead
+     };
+@@ -70,6 +71,7 @@ class Game {
+     void drawPanel(Renderer& r, const std::vector<std::string>& lines);
+     void drawAbilityIntro(Renderer& r, float alpha);
+     void drawDeathScreen(Renderer& r);
++    void drawMapPieceReward(Renderer& r, float alpha);
+ 
+     // Menus
+     void enterMenu(State menuState, int selected = 0);
+diff --git a/src/gameplay/Boss.hpp b/src/gameplay/Boss.hpp
+index e1c6a43..b10ae28 100644
+--- a/src/gameplay/Boss.hpp
++++ b/src/gameplay/Boss.hpp
+@@ -42,6 +42,11 @@ class Boss final : public Hurtable {
+     void update(float dt, const Level& level, const SDL_FRect& playerBounds);
+     void render(Renderer& r, const Camera& cam) const;
+ 
++    // Where the body is, even after death (hurtbox() is empty then).
++    SDL_FRect lastBody() const {
++        return bodyBox();
++    }
++
+     // Hurtable. Hits only land while the boss is in a fightable state.
+     SDL_FRect hurtbox() const override;
+     bool takeHit(const Hit& hit) override;
+diff --git a/src/gameplay/MapPiecePickup.cpp b/src/gameplay/MapPiecePickup.cpp
+new file mode 100644
+index 0000000..928e636
+--- /dev/null
++++ b/src/gameplay/MapPiecePickup.cpp
+@@ -0,0 +1,40 @@
++#include "gameplay/MapPiecePickup.hpp"
++
++#include "world/Level.hpp"
++
++#include <algorithm>
++#include <cmath>
++
++namespace pp {
++
++void drawMapPieceIcon(Renderer& r, const Camera& cam, SDL_FPoint c, float time) {
++    const float pulse = 0.5f + 0.5f * std::sin(time * 5.f);
++    r.fillRect({c.x - 17.f, c.y - 15.f, 34.f, 30.f},
++               {255, 225, 120, static_cast<Uint8>(40.f + pulse * 70.f)}, cam);
++    r.fillRect({c.x - 12.f, c.y - 10.f, 24.f, 20.f}, {120, 90, 55, 255}, cam);  // edge
++    r.fillRect({c.x - 10.f, c.y - 8.f, 20.f, 16.f}, {238, 220, 175, 255}, cam); // parchment
++    for (int i = 0; i < 4; ++i) {                                               // the route
++        const float fi = static_cast<float>(i);
++        r.fillRect({c.x - 8.f + fi * 4.f, c.y + 3.f - fi * 3.f, 2.f, 2.f}, {150, 60, 45, 255}, cam);
++    }
++    r.fillRect({c.x + 6.f, c.y - 6.f, 3.f, 3.f}, {190, 50, 40, 255}, cam);
++}
++
++void MapPiecePickup::update(float dt, const Level& level) {
++    time_ += dt;
++    vy_ = std::min(vy_ + 900.f * dt, 500.f);
++    const float next = feet_.y + vy_ * dt;
++    if (vy_ > 0.f && level.overlapsSolid({feet_.x - 10.f, next - 20.f, 20.f, 20.f})) {
++        feet_.y = std::floor(next / level.tileH()) * level.tileH(); // rest on top of the tile
++        vy_ = 0.f;
++    } else {
++        feet_.y = next;
++    }
++}
++
++void MapPiecePickup::render(Renderer& r, const Camera& cam) const {
++    const float bob = vy_ == 0.f ? std::sin(time_ * 3.f) * 3.f - 3.f : 0.f;
++    drawMapPieceIcon(r, cam, {feet_.x, feet_.y - 15.f + bob}, time_);
++}
++
++} // namespace pp
+diff --git a/src/gameplay/MapPiecePickup.hpp b/src/gameplay/MapPiecePickup.hpp
+new file mode 100644
+index 0000000..115a369
+--- /dev/null
++++ b/src/gameplay/MapPiecePickup.hpp
+@@ -0,0 +1,32 @@
++#pragma once
++#include "core/Camera.hpp"
++#include "render/Renderer.hpp"
++
++#include <SDL3/SDL.h>
++
++namespace pp {
++
++class Level;
++
++// Placeholder icon (a torn parchment with a dotted route). Also used by the reward panel.
++void drawMapPieceIcon(Renderer& r, const Camera& cam, SDL_FPoint center, float time);
++
++// The map piece an island boss drops: it pops up, falls to the ground and waits to be collected.
++class MapPiecePickup {
++  public:
++    explicit MapPiecePickup(SDL_FPoint feet) : feet_(feet) {}
++
++    void update(float dt, const Level& level);
++    // Not collectable for a moment, so the drop is seen even if you are standing on the boss.
++    bool ready() const { return time_ >= 0.6f; }
++    SDL_FPoint feet() const { return feet_; }
++    SDL_FRect bounds() const { return {feet_.x - 14.f, feet_.y - 30.f, 28.f, 30.f}; }
++    void render(Renderer& r, const Camera& cam) const;
++
++  private:
++    SDL_FPoint feet_;
++    float vy_ = -260.f;
++    float time_ = 0.f;
++};
++
++} // namespace pp
+diff --git a/src/progress/ProgressState.cpp b/src/progress/ProgressState.cpp
+index 3004759..ba021aa 100644
+--- a/src/progress/ProgressState.cpp
++++ b/src/progress/ProgressState.cpp
+@@ -16,6 +16,11 @@ void ProgressState::markLevelComplete(const std::string& worldId, int levelNumbe
+   r.checkpoint = -1;  // a replay starts from the beginning
+ }
+ 
++bool ProgressState::claimMapPiece(const std::string& worldId, int levelNumber, const std::string& pieceId) {
++  markLevelComplete(worldId, levelNumber);
++  return addMapPiece(pieceId);
++}
++
+ bool ProgressState::levelComplete(const std::string& worldId, int levelNumber) const {
+   const auto it = levels_.find(levelKey(worldId, levelNumber));
+   return it != levels_.end() && it->second.complete;
+diff --git a/src/progress/ProgressState.hpp b/src/progress/ProgressState.hpp
+index 3b97228..e534c37 100644
+--- a/src/progress/ProgressState.hpp
++++ b/src/progress/ProgressState.hpp
+@@ -73,6 +73,8 @@ public:
+   bool addMapPiece(const std::string& id) { return mapPieces_.insert(id).second; }
+   bool ownsMapPiece(const std::string& id) const { return mapPieces_.count(id) > 0; }
+   const std::set<std::string>& mapPieces() const { return mapPieces_; }
++  // Picking up a boss's piece: owns it and completes the boss level (false if already owned).
++  bool claimMapPiece(const std::string& worldId, int levelNumber, const std::string& pieceId);
+ 
+   // Save migration: forget a world's per-level records (its levels were redesigned) but keep
+   // the heart containers found there, since those are permanent upgrades.
+diff --git a/src/world/LevelSession.cpp b/src/world/LevelSession.cpp
+index da42895..7087da5 100644
+--- a/src/world/LevelSession.cpp
++++ b/src/world/LevelSession.cpp
+@@ -258,6 +258,7 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
+   }
+ 
+   // --- Boss encounter: one Boss + one BossArena (+ optional ArenaSeal) ---
++  bossBeatenBefore_ = record.bossDefeated;
+   const auto bossObjs = level_.objectsOfType("Boss");
+   const auto arenaObjs = level_.objectsOfType("BossArena");
+   if (!bossObjs.empty() && !record.bossDefeated) {
+@@ -373,6 +374,15 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
+   player_.setSolidQuery([this](const SDL_FRect& r) { return level_.overlapsSolid(r); });
+ }
+ 
++void LevelSession::setMapPieceReward(std::string id) {
++  const auto bossObjs = level_.objectsOfType("Boss");
++  if (id.empty() || bossObjs.empty()) return;  // nothing could ever drop it: don't lock the exit
++  if (bosses_.empty() && !bossBeatenBefore_) return;  // the boss failed to load
++  mapPieceId_ = std::move(id);
++  level_.setExitActive(false);
++  if (bosses_.empty()) mapPiece_.emplace(feetOf(*bossObjs.front()));
++}
++
+ void LevelSession::respawnPlayer() {
+   player_.revive(respawnFeet_);
+   player_.resetBoomerang();
+@@ -381,6 +391,7 @@ void LevelSession::respawnPlayer() {
+   if (!bosses_.empty() && !bossHandled_) {  // dying mid-fight resets the whole encounter
+     bosses_.front().reset();
+     fightStarted_ = false;
++    bossKillCued_ = false;
+     for (const int id : sealBlockers_) level_.setBlockerOpen(id, true);
+   }
+   projectiles_.clear();
+@@ -482,6 +493,21 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
+ 
+   if (bossDefeatedNow) return Event::BossDefeated;
+ 
++  if (mapPiece_) {
++    mapPiece_->update(dt, level_);
++    const SDL_FRect mb = mapPiece_->bounds();
++    if (mapPiece_->ready() && SDL_HasRectIntersectionFloat(&playerBox, &mb)) {
++      particles_.burst({mb.x + mb.w * 0.5f, mb.y + mb.h * 0.5f}, 40, {255, 225, 130, 255}, 220.f, 0.8f,
++                       {0.f, -80.f});
++      shake_ = std::max(shake_, 2.f);
++      sfx_.push_back(Sfx::AbilityUnlock);
++      mapPiece_.reset();
++      mapPieceTaken_ = true;
++      level_.setExitActive(true);
++      return Event::MapPieceCollected;
++    }
++  }
++
+   bool itemFoundNow = false;
+   for (Collectible& c : collectibles_) {
+     c.update(dt);
+@@ -551,7 +577,7 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
+   if (secretFoundNow) return Event::SecretFound;
+ 
+   // A "needsEnemiesDefeated" exit opens once nothing is left alive (boss levels use the boss).
+-  if (exitNeedsClear_ && bosses_.empty()) level_.setExitActive(!exitWaitingForEnemies());
++  if (exitNeedsClear_ && bosses_.empty() && !mapPiecePending()) level_.setExitActive(!exitWaitingForEnemies());
+   if (const auto& exit = level_.exitRect(); exit && level_.exitActive()) {
+     if (SDL_HasRectIntersectionFloat(&playerBox, &*exit)) return Event::ReachedExit;
+   }
+@@ -579,10 +605,21 @@ bool LevelSession::updateBoss(float dt, const SDL_FRect& playerBox) {
+   boss.update(dt, level_, playerBox);
+   for (const Boss::Cue& c : boss.takeCues()) applyCue(c);
+ 
++  // The killing blow: one sting (Game also freezes the world on it) before the death plays out.
++  if (boss.dead() && !bossKillCued_) {
++    bossKillCued_ = true;
++    sfx_.push_back(Sfx::BossDefeated);
++    shake_ = std::max(shake_, 8.f);
++  }
++
+   if (boss.defeated() && !bossHandled_) {
+     bossHandled_ = true;
+     for (const int id : sealBlockers_) level_.setBlockerOpen(id, true);
+-    level_.setExitActive(true);
++    level_.setExitActive(!mapPiecePending());
++    if (mapPiecePending()) {  // drop it where the boss fell
++      const SDL_FRect body = boss.lastBody();
++      mapPiece_.emplace(SDL_FPoint{body.x + body.w * 0.5f, body.y + body.h});
++    }
+     return true;
+   }
+   return false;
+@@ -807,6 +844,7 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
+     for (const SDL_FRect& s : sealRects_) drawGate(r, cam, s, 0.f);  // sealed behind you
+   }
+   for (const Boss& b : bosses_) b.render(r, cam);
++  if (mapPiece_) mapPiece_->render(r, cam);
+ 
+   if (!player_.blinkHidden()) {
+     const SDL_FPoint sp = player_.spritePosition(alpha);
+diff --git a/src/world/LevelSession.hpp b/src/world/LevelSession.hpp
+index dbc67cd..00ee8f6 100644
+--- a/src/world/LevelSession.hpp
++++ b/src/world/LevelSession.hpp
+@@ -7,6 +7,7 @@
+ #include "gameplay/Breakable.hpp"
+ #include "gameplay/Collectible.hpp"
+ #include "gameplay/Loadout.hpp"
++#include "gameplay/MapPiecePickup.hpp"
+ #include "gameplay/Checkpoint.hpp"
+ #include "gameplay/Enemy.hpp"
+ #include "gameplay/EnemyDef.hpp"
+@@ -41,11 +42,23 @@ namespace pp {
+ class LevelSession {
+ public:
+   enum class Event { None, Respawned, ReachedExit, AbilityUnlocked, PlayerDied, CheckpointReached,
+-                     BossDefeated, SecretFound, ItemFound };
++                     BossDefeated, SecretFound, ItemFound,
++                     MapPieceCollected };
+   // `data` and `enemyDefs` must outlive the session.
+   LevelSession(Renderer& renderer, const std::filesystem::path& mapFile, const PlayerData& data,
+                const EnemyDatabase& enemyDefs, const BossDatabase& bossDefs,
+                const Loadout& loadout, const LevelRecord& record);
++  // The island boss of this level still owes the player a map piece. It drops when the boss
++  // falls (or is already waiting, if the boss was beaten earlier but the piece was left behind).
++  // The exit stays shut until it is collected. Call once, right after construction.
++  void setMapPieceReward(std::string id);
++  bool mapPiecePending() const { return !mapPieceId_.empty() && !mapPieceTaken_; }
++  const std::string& mapPieceId() const { return mapPieceId_; }
++  // Where the dropped piece is, while it is lying in the level.
++  std::optional<SDL_FPoint> mapPiecePosition() const {
++    if (!mapPiece_) return std::nullopt;
++    return mapPiece_->feet();
++  }
+   // One fixed step: player -> physics -> objects -> combat -> rule checks.
+   Event update(const InputManager& input, float dt);
+   // Cosmetic-only step, used while gameplay is frozen (intro panel, death, level complete).
+@@ -138,6 +151,11 @@ private:
+   void applyCue(const Boss::Cue& cue);
+ 
+   std::vector<Boss> bosses_;  // zero or one
++  std::string mapPieceId_;                 // empty: no reward in this session
++  std::optional<MapPiecePickup> mapPiece_;  // present once dropped, until collected
++  bool mapPieceTaken_ = false;
++  bool bossBeatenBefore_ = false;  // from the save record
++  bool bossKillCued_ = false;      // the killing-blow sting has played
+   SDL_FRect arena_{};
+   std::vector<int> sealBlockers_;
+   std::vector<SDL_FRect> sealRects_;
+diff --git a/tests/integration/gameplay/MapPieceRewardTest.cpp b/tests/integration/gameplay/MapPieceRewardTest.cpp
+new file mode 100644
+index 0000000..236656b
+--- /dev/null
++++ b/tests/integration/gameplay/MapPieceRewardTest.cpp
+@@ -0,0 +1,117 @@
++// Integration: beating Level 5's boss drops the map piece; collecting it completes the island
++// and unlocks the next one. Uses the shipped level with a one-hit-kill sword.
++#include "progress/ProgressState.hpp"
++#include "world/LevelSession.hpp"
++#include "world/TiledMap.hpp"
++
++#include "GameData.hpp"
++#include "Headless.hpp"
++#include "TestLevels.hpp"
++
++using namespace pp;
++using test::kDt;
++
++namespace {
++const char* kLevel5 = "levels/bamboo_forest/level_05.tmj";
++constexpr float kFloor = 640.f;
++constexpr float kBossX = 6160.f;  // Level 5's boss spawn
++}  // namespace
++
++class MapPieceReward : public test::HeadlessTest {
++  protected:
++    void TearDown() override { session.reset(); }  // before the renderer (suite teardown)
++
++    void open(const LevelRecord& record = {}, const std::string& reward = "map_bamboo_forest") {
++        Loadout loadout;
++        loadout.abilities.sword = true;
++        loadout.maxHealth = 1000;
++        loadout.swordDamageBonus = 10000;
++        session = std::make_unique<LevelSession>(renderer(), test::assetPath(kLevel5), data.player, data.enemies,
++                                                 data.bosses, loadout, record);
++        if (!reward.empty()) session->setMapPieceReward(reward);
++    }
++    void tick() {
++        const auto e = session->update(keys.input(), kDt);
++        if (e != LevelSession::Event::None) events.push_back(e);
++        for (Sfx s : session->takeSfx())
++            if (s == Sfx::BossDefeated) ++stings;
++        keys.endTick();
++    }
++    void wait(int ticks) {
++        for (int i = 0; i < ticks; ++i) tick();
++    }
++    bool saw(LevelSession::Event e) const { return std::count(events.begin(), events.end(), e) > 0; }
++    void stand(float x) {
++        session->player().teleportToFeet({x, kFloor});
++        wait(2);
++    }
++    void killBoss() {
++        stand(kBossX - 60.f);
++        keys.press(SDL_SCANCODE_D);  // face the boss
++        wait(2);
++        keys.release(SDL_SCANCODE_D);
++        wait(150);  // intro: it cannot be hurt yet
++        stand(kBossX - 55.f);
++        for (int i = 0; i < 40 && stings == 0; ++i) {
++            keys.click(SDL_BUTTON_LEFT, true);
++            tick();
++            keys.click(SDL_BUTTON_LEFT, false);
++            wait(20);
++        }
++    }
++
++    test::GameData data;
++    test::ScriptedInput keys;
++    std::unique_ptr<LevelSession> session;
++    std::vector<LevelSession::Event> events;
++    int stings = 0;
++};
++
++TEST_F(MapPieceReward, BossDropsThePieceAndCollectingItOpensTheExit) {
++    open();
++    killBoss();
++    ASSERT_EQ(stings, 1) << "the sting plays on the killing blow";
++    EXPECT_FALSE(session->mapPiecePosition()) << "not before the death animation ends";
++    stand(kBossX - 250.f);
++    wait(240);
++    EXPECT_EQ(stings, 1);
++    ASSERT_TRUE(saw(LevelSession::Event::BossDefeated));
++    ASSERT_TRUE(session->mapPiecePosition());
++    EXPECT_FLOAT_EQ(session->mapPiecePosition()->y, kFloor) << "resting on the arena floor";
++    EXPECT_FALSE(session->level().exitActive()) << "no leaving without the piece";
++
++    stand(session->mapPiecePosition()->x);
++    ASSERT_TRUE(saw(LevelSession::Event::MapPieceCollected));
++    EXPECT_FALSE(session->mapPiecePending());
++    EXPECT_FALSE(session->mapPiecePosition());
++    EXPECT_TRUE(session->level().exitActive());
++
++    WorldDatabase worlds = WorldDatabase::load(test::assetPath("data/worlds.json"));
++    ProgressState progress;
++    ASSERT_FALSE(progress.worldUnlocked(worlds, 1));
++    progress.claimMapPiece("bamboo_forest", 5, session->mapPieceId());
++    EXPECT_TRUE(progress.levelComplete("bamboo_forest", 5));
++    EXPECT_TRUE(progress.worldUnlocked(worlds, 1));
++}
++
++TEST_F(MapPieceReward, APieceLeftBehindIsWaitingOnTheNextVisit) {
++    LevelRecord beaten;
++    beaten.bossDefeated = true;
++    open(beaten);
++    ASSERT_TRUE(session->mapPiecePosition());
++    wait(120);
++    EXPECT_FALSE(session->level().exitActive());
++    EXPECT_FALSE(session->bossStatus()) << "no second fight";
++    stand(session->mapPiecePosition()->x);
++    EXPECT_TRUE(saw(LevelSession::Event::MapPieceCollected));
++    EXPECT_TRUE(session->level().exitActive());
++}
++
++TEST_F(MapPieceReward, AReplayAfterCollectingItHasNoPieceAndAnOpenExit) {
++    LevelRecord beaten;
++    beaten.bossDefeated = true;
++    open(beaten, "");
++    wait(5);
++    EXPECT_FALSE(session->mapPiecePosition());
++    EXPECT_TRUE(session->level().exitActive());
++}
+-- 
+2.43.0
