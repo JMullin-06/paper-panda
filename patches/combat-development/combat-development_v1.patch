@@ -1,0 +1,258 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 0d6dc01..368b5ba 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -99,6 +99,7 @@ endif()
+ add_library(paperpanda_core STATIC
+   src/core/Game.cpp
+   src/input/InputManager.cpp
++  src/input/AttackInput.cpp
+   src/render/Renderer.cpp
+   src/render/AnimationSet.cpp
+   src/render/Particles.cpp
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index e79086a..3c1bb7e 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -36,7 +36,8 @@ constexpr float kDeathFadeTime = 0.6f;
+ // Order must match the Action enum.
+ constexpr std::array<const char*, kActionCount> kActionLabels = {
+     "Move left", "Move right", "Move up", "Move down", "Jump",
+-    "Sprint", "Sword attack", "Boomerang", "Interact", "Pause"};
++    "Sprint", "Sword attack", "Boomerang", "Interact", "Pause",
++    "Attack up", "Attack down", "Attack left", "Attack right"};
+ 
+ constexpr std::array<std::pair<int, int>, 4> kWindowSizes = {
+     {{960, 540}, {1280, 720}, {1600, 900}, {1920, 1080}}};
+diff --git a/src/input/AttackInput.cpp b/src/input/AttackInput.cpp
+new file mode 100644
+index 0000000..a14f0f9
+--- /dev/null
++++ b/src/input/AttackInput.cpp
+@@ -0,0 +1,38 @@
++#include "input/AttackInput.hpp"
++
++#include <cmath>
++
++namespace pp {
++
++SDL_FPoint Aim::direction() const {
++    const float fx = static_cast<float>(x);
++    const float fy = static_cast<float>(y);
++    const float length = std::sqrt(fx * fx + fy * fy);
++    if (length == 0.f)
++        return {0.f, 0.f};
++    return {fx / length, fy / length};
++}
++
++namespace {
++// -1, 0 or +1 for one axis. `last` remembers which side was pressed most recently.
++int resolve(bool negative, bool positive, int last) {
++    if (negative && positive)
++        return last;
++    return (positive ? 1 : 0) - (negative ? 1 : 0);
++}
++} // namespace
++
++void AttackInput::update(const InputManager& in) {
++    const bool left = in.pressed(Action::AttackLeft), right = in.pressed(Action::AttackRight);
++    const bool up = in.pressed(Action::AttackUp), down = in.pressed(Action::AttackDown);
++    if (left != right)
++        lastX_ = right ? 1 : -1;
++    if (up != down)
++        lastY_ = down ? 1 : -1;
++
++    pressed_ = {resolve(left, right, lastX_), resolve(up, down, lastY_)};
++    held_ = {resolve(in.down(Action::AttackLeft), in.down(Action::AttackRight), lastX_),
++             resolve(in.down(Action::AttackUp), in.down(Action::AttackDown), lastY_)};
++}
++
++} // namespace pp
+diff --git a/src/input/AttackInput.hpp b/src/input/AttackInput.hpp
+new file mode 100644
+index 0000000..e0511b3
+--- /dev/null
++++ b/src/input/AttackInput.hpp
+@@ -0,0 +1,54 @@
++#pragma once
++#include "input/InputManager.hpp"
++
++#include <SDL3/SDL.h>
++
++namespace pp {
++
++// Which way an attack points, one step per axis: x -1 left / +1 right, y -1 up / +1 down.
++struct Aim {
++    int x = 0;
++    int y = 0;
++
++    bool any() const {
++        return x != 0 || y != 0;
++    }
++    // Takes over every axis `newer` points along, keeping the other. This is how two arrow
++    // presses a few ticks apart become one diagonal.
++    void merge(Aim newer) {
++        if (newer.x != 0)
++            x = newer.x;
++        if (newer.y != 0)
++            y = newer.y;
++    }
++    // Unit length (diagonals included), or {0, 0} when not aiming.
++    SDL_FPoint direction() const;
++    bool operator==(const Aim&) const = default;
++};
++
++// Turns the four attack actions into an Aim. Holding opposite keys, the last one pressed wins.
++class AttackInput {
++  public:
++    // Call once per tick, before asking for held() or pressed().
++    void update(const InputManager& in);
++
++    Aim held() const {
++        return held_;
++    }
++    // Axes pressed this tick. any() is true only for a fresh press, so holding never repeats.
++    Aim pressed() const {
++        return pressed_;
++    }
++    // The aim of an attack starting now: what was just pressed, completed by what is held.
++    Aim aim() const {
++        Aim a = held_;
++        a.merge(pressed_);
++        return a;
++    }
++
++  private:
++    Aim held_, pressed_;
++    int lastX_ = 1, lastY_ = -1;
++};
++
++} // namespace pp
+diff --git a/src/input/InputManager.cpp b/src/input/InputManager.cpp
+index 7c355f0..8809d7f 100644
+--- a/src/input/InputManager.cpp
++++ b/src/input/InputManager.cpp
+@@ -18,6 +18,10 @@ void InputManager::resetToDefaults() {
+     bindings_[idx(Action::BoomerangThrow)] = {B::mouse(SDL_BUTTON_RIGHT)};
+     bindings_[idx(Action::Interact)] = {B::key(SDL_SCANCODE_E)};
+     bindings_[idx(Action::Pause)] = {B::key(SDL_SCANCODE_ESCAPE)};
++    bindings_[idx(Action::AttackUp)] = {B::key(SDL_SCANCODE_UP)};
++    bindings_[idx(Action::AttackDown)] = {B::key(SDL_SCANCODE_DOWN)};
++    bindings_[idx(Action::AttackLeft)] = {B::key(SDL_SCANCODE_LEFT)};
++    bindings_[idx(Action::AttackRight)] = {B::key(SDL_SCANCODE_RIGHT)};
+ }
+ 
+ void InputManager::setBindings(Action a, std::vector<Binding> bindings) {
+diff --git a/src/input/InputManager.hpp b/src/input/InputManager.hpp
+index 4842bcb..77d1df1 100644
+--- a/src/input/InputManager.hpp
++++ b/src/input/InputManager.hpp
+@@ -17,6 +17,10 @@ enum class Action : std::size_t {
+     BoomerangThrow,
+     Interact,
+     Pause,
++    AttackUp,
++    AttackDown,
++    AttackLeft,
++    AttackRight,
+     Count
+ };
+ constexpr std::size_t kActionCount = static_cast<std::size_t>(Action::Count);
+@@ -24,7 +28,8 @@ constexpr std::size_t kActionCount = static_cast<std::size_t>(Action::Count);
+ // Stable ids used in the save file (never reorder or rename these).
+ inline constexpr std::array<const char*, kActionCount> kActionIds = {
+     "moveLeft", "moveRight", "moveUp",   "moveDown",       "jump",
+-    "sprint",   "swordAttack", "boomerangThrow", "interact", "pause"};
++    "sprint",   "swordAttack", "boomerangThrow", "interact", "pause",
++    "attackUp", "attackDown", "attackLeft", "attackRight"};
+ 
+ // A single physical input: a keyboard scancode or a mouse button.
+ struct Binding {
+diff --git a/tests/unit/gameplay/AttackInputTest.cpp b/tests/unit/gameplay/AttackInputTest.cpp
+new file mode 100644
+index 0000000..ce50f7c
+--- /dev/null
++++ b/tests/unit/gameplay/AttackInputTest.cpp
+@@ -0,0 +1,82 @@
++#include "input/AttackInput.hpp"
++
++#include <gtest/gtest.h>
++
++#include <cmath>
++
++namespace pp {
++namespace {
++
++class AttackInputTest : public ::testing::Test {
++  protected:
++    void key(SDL_Scancode sc, bool down) {
++        SDL_Event e{};
++        e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
++        e.key.scancode = sc;
++        keys.processEvent(e);
++    }
++    void tick() {
++        attack.update(keys);
++        keys.endTick();
++    }
++
++    InputManager keys;
++    AttackInput attack;
++};
++
++TEST_F(AttackInputTest, ArrowsAimAllEightWaysAtUnitLength) {
++    for (int x = -1; x <= 1; ++x) {
++        for (int y = -1; y <= 1; ++y) {
++            if (x == 0 && y == 0)
++                continue;
++            const SDL_FPoint d = Aim{x, y}.direction();
++            EXPECT_NEAR(std::hypot(d.x, d.y), 1.f, 1e-5f) << x << "," << y;
++        }
++    }
++    key(SDL_SCANCODE_UP, true);
++    key(SDL_SCANCODE_LEFT, true);
++    tick();
++    EXPECT_EQ(attack.aim(), (Aim{-1, -1}));
++}
++
++TEST_F(AttackInputTest, HoldingDoesNotCountAsANewPress) {
++    key(SDL_SCANCODE_RIGHT, true);
++    tick();
++    EXPECT_TRUE(attack.pressed().any());
++    tick();
++    EXPECT_FALSE(attack.pressed().any());
++    EXPECT_EQ(attack.held(), (Aim{1, 0}));
++}
++
++TEST_F(AttackInputTest, TheLastOfTwoOppositeKeysWins) {
++    key(SDL_SCANCODE_LEFT, true);
++    tick();
++    key(SDL_SCANCODE_RIGHT, true);
++    tick();
++    EXPECT_EQ(attack.held(), (Aim{1, 0}));
++    key(SDL_SCANCODE_RIGHT, false);
++    tick();
++    EXPECT_EQ(attack.held(), (Aim{-1, 0})); // still holding the first
++}
++
++TEST_F(AttackInputTest, PressesAFewTicksApartMergeIntoADiagonal) {
++    key(SDL_SCANCODE_UP, true);
++    tick();
++    Aim chord = attack.aim();
++    key(SDL_SCANCODE_UP, false); // a quick tap still counts
++    tick();
++    key(SDL_SCANCODE_RIGHT, true);
++    tick();
++    chord.merge(attack.pressed());
++    EXPECT_EQ(chord, (Aim{1, -1}));
++}
++
++TEST_F(AttackInputTest, ATapShorterThanATickIsNotLost) {
++    key(SDL_SCANCODE_DOWN, true);
++    key(SDL_SCANCODE_DOWN, false);
++    tick();
++    EXPECT_EQ(attack.aim(), (Aim{0, 1}));
++}
++
++} // namespace
++} // namespace pp
