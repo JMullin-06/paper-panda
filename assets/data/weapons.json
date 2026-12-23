@@ -1,4 +1,8 @@
 {
+  "catalog": [
+    { "id": "sword", "name": "Sword", "slot": "melee", "ability": "sword" },
+    { "id": "boomerang", "name": "Boomerang", "slot": "ranged", "ability": "boomerang" }
+  ],
   "sword": {
     "comboWindow": 0.30,
     "cooldown": 0.35,

@@ -1,0 +1,756 @@
+From a7fae4dc13d6f4648c147636add5ee4e24f5114f Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 16:45:20 +0000
+Subject: [PATCH] C2 weapon slots: melee/ranged/magic on 1/2/3, saved
+ equipment, HUD slots, scrolling menus
+
+---
+ CMakeLists.txt                                |  1 +
+ assets/data/weapons.json                      |  4 +
+ src/core/Game.cpp                             |  4 +-
+ src/gameplay/Loadout.hpp                      |  2 +
+ src/gameplay/Player.cpp                       | 20 +++++
+ src/gameplay/Player.hpp                       | 10 +++
+ src/gameplay/PlayerData.hpp                   |  2 +
+ src/gameplay/WeaponInventory.cpp              | 79 +++++++++++++++++++
+ src/gameplay/WeaponInventory.hpp              | 68 ++++++++++++++++
+ src/input/InputManager.cpp                    |  3 +
+ src/input/InputManager.hpp                    |  6 +-
+ src/progress/ProgressState.cpp                |  1 +
+ src/progress/ProgressState.hpp                |  7 ++
+ src/save/SaveFile.cpp                         |  9 +++
+ src/ui/Hud.cpp                                | 36 +++++----
+ src/ui/Menu.cpp                               | 16 +++-
+ src/ui/Menu.hpp                               |  3 +
+ src/world/LevelSession.cpp                    |  1 +
+ src/world/LevelSession.hpp                    |  1 +
+ tests/helpers/GameData.hpp                    |  1 +
+ .../integration/gameplay/WeaponSwitchTest.cpp | 75 ++++++++++++++++++
+ tests/unit/gameplay/WeaponInventoryTest.cpp   | 69 ++++++++++++++++
+ 22 files changed, 400 insertions(+), 18 deletions(-)
+ create mode 100644 src/gameplay/WeaponInventory.cpp
+ create mode 100644 src/gameplay/WeaponInventory.hpp
+ create mode 100644 tests/integration/gameplay/WeaponSwitchTest.cpp
+ create mode 100644 tests/unit/gameplay/WeaponInventoryTest.cpp
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 368b5ba..84a9c4a 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -100,6 +100,7 @@ add_library(paperpanda_core STATIC
+   src/core/Game.cpp
+   src/input/InputManager.cpp
+   src/input/AttackInput.cpp
++  src/gameplay/WeaponInventory.cpp
+   src/render/Renderer.cpp
+   src/render/AnimationSet.cpp
+   src/render/Particles.cpp
+diff --git a/assets/data/weapons.json b/assets/data/weapons.json
+index e3aa976..f5abe5b 100644
+--- a/assets/data/weapons.json
++++ b/assets/data/weapons.json
+@@ -1,4 +1,8 @@
+ {
++  "catalog": [
++    { "id": "sword", "name": "Sword", "slot": "melee", "ability": "sword" },
++    { "id": "boomerang", "name": "Boomerang", "slot": "ranged", "ability": "boomerang" }
++  ],
+   "sword": {
+     "comboWindow": 0.30,
+     "cooldown": 0.35,
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index 3c1bb7e..c0073ca 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -37,7 +37,8 @@ constexpr float kDeathFadeTime = 0.6f;
+ constexpr std::array<const char*, kActionCount> kActionLabels = {
+     "Move left", "Move right", "Move up", "Move down", "Jump",
+     "Sprint", "Sword attack", "Boomerang", "Interact", "Pause",
+-    "Attack up", "Attack down", "Attack left", "Attack right"};
++    "Attack up", "Attack down", "Attack left", "Attack right",
++    "Melee weapon", "Ranged weapon", "Magic weapon"};
+ 
+ constexpr std::array<std::pair<int, int>, 4> kWindowSizes = {
+     {{960, 540}, {1280, 720}, {1600, 900}, {1920, 1080}}};
+@@ -119,6 +120,7 @@ Game::Game() {
+   playerData_.animations = AnimationSet::load(kAnimationsPath);
+   playerData_.sword = SwordConfig::load(kWeaponsPath);
+   playerData_.boomerang = BoomerangConfig::load(kWeaponsPath);
++  playerData_.weapons = WeaponCatalog::load(kWeaponsPath);
+   enemies_ = EnemyDatabase::load(kEnemiesPath);
+   bosses_ = BossDatabase::load(kBossesPath);
+   themes_ = ThemeDatabase::load(kThemesPath);
+diff --git a/src/gameplay/Loadout.hpp b/src/gameplay/Loadout.hpp
+index 3bfe428..720c3c7 100644
+--- a/src/gameplay/Loadout.hpp
++++ b/src/gameplay/Loadout.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ #include "gameplay/Abilities.hpp"
++#include "gameplay/WeaponInventory.hpp"
+ #include <set>
+ #include <string>
+ 
+@@ -8,6 +9,7 @@ namespace pp {
+ // Everything the player brings into a level: what they can do and how strong they are.
+ struct Loadout {
+   Abilities abilities;
++  EquippedWeapons equippedWeapons = defaultEquippedWeapons();
+   int maxHealth = 5;
+   int swordDamageBonus = 0;      // added to every sword hit
+   int boomerangDamageBonus = 0;  // added to every boomerang hit
+diff --git a/src/gameplay/Player.cpp b/src/gameplay/Player.cpp
+index 1996012..12646fc 100644
+--- a/src/gameplay/Player.cpp
++++ b/src/gameplay/Player.cpp
+@@ -91,6 +91,23 @@ bool Player::touchingGround() const {
+ // Health
+ // ---------------------------------------------------------------------------
+ 
++void Player::updateWeaponSwitch(const InputManager& in) {
++  static constexpr Action kActions[kWeaponSlots] = {Action::WeaponMelee, Action::WeaponRanged, Action::WeaponMagic};
++  weapons_.settle(data_.weapons, abilities_);
++  for (std::size_t i = 0; i < kWeaponSlots; ++i) {
++    if (in.pressed(kActions[i]) && weapons_.select(data_.weapons, static_cast<WeaponSlot>(i), abilities_)) {
++      sfx_.push_back(Sfx::MenuMove);
++    }
++  }
++}
++
++void Player::selectWeaponFor(std::string_view abilityId) {
++  for (std::size_t i = 0; i < kWeaponSlots; ++i) {
++    const auto slot = static_cast<WeaponSlot>(i);
++    if (const WeaponDef* w = weapon(slot); w && w->ability == abilityId) weapons_.select(data_.weapons, slot, abilities_);
++  }
++}
++
+ bool Player::takeDamage(int amount, float knockDir, bool ignoreInvuln) {
+   if (dead_ || amount <= 0 || (invuln_ > 0.f && !ignoreInvuln)) return false;
+   health_ = std::max(0, health_ - amount);
+@@ -131,6 +148,9 @@ void Player::update(const InputManager& in, float dt) {
+   float vx = v.x * kPpm;
+   float vy = v.y * kPpm;
+ 
++  // Switching only changes which slot is active: swings, throws and movement carry on.
++  updateWeaponSwitch(in);
++
+   // --- State and timers ----------------------------------------------------
+   invuln_ = std::max(0.f, invuln_ - dt);
+   const bool stunned = dead_ || hurtTimer_ > 0.f;  // no control this tick
+diff --git a/src/gameplay/Player.hpp b/src/gameplay/Player.hpp
+index 9e1c0d0..4bf7142 100644
+--- a/src/gameplay/Player.hpp
++++ b/src/gameplay/Player.hpp
+@@ -13,6 +13,7 @@
+ #include <cstdint>
+ #include <functional>
+ #include <optional>
++#include <string_view>
+ #include <utility>
+ #include <vector>
+ 
+@@ -86,6 +87,13 @@ public:
+   bool wallSliding() const { return wallSliding_; }
+   // Down-strike bounce. Returns false if this strike already bounced.
+   bool pogo(std::uint32_t attackId);
++  // --- Weapons ---
++  WeaponInventory& weapons() { return weapons_; }
++  WeaponSlot activeSlot() const { return weapons_.active(); }
++  bool weaponAvailable(WeaponSlot slot) const { return weapons_.available(data_.weapons, slot, abilities_); }
++  const WeaponDef* weapon(WeaponSlot slot) const { return weapons_.weapon(data_.weapons, slot); }
++  // A newly found weapon goes straight into your hands (no-op if `abilityId` grants none).
++  void selectWeaponFor(std::string_view abilityId);
+   Abilities& abilities() { return abilities_; }
+   const Abilities& abilities() const { return abilities_; }
+ 
+@@ -142,6 +150,7 @@ private:
+   float throwTimer_ = 0.f;      // > 0 while the throw pose plays
+   std::optional<BoomerangThrow> pendingThrow_;
+ 
++  void updateWeaponSwitch(const InputManager& input);
+   void updateSword(const InputManager& input, float dt, float& vx);
+   void startAttack(int step, const InputManager& input, float& vx);
+   void cancelAttack();
+@@ -151,6 +160,7 @@ private:
+   const PlayerData& data_;
+   const PlayerConfig& cfg_;
+   Abilities abilities_;
++  WeaponInventory weapons_;
+   StateAnims anim_;
+   std::vector<Animation> swordAnims_;  // one per combo step, fps fitted to the step duration
+   b2BodyId body_ = b2_nullBodyId;
+diff --git a/src/gameplay/PlayerData.hpp b/src/gameplay/PlayerData.hpp
+index c224d00..0df87a8 100644
+--- a/src/gameplay/PlayerData.hpp
++++ b/src/gameplay/PlayerData.hpp
+@@ -2,6 +2,7 @@
+ #include "gameplay/BoomerangConfig.hpp"
+ #include "gameplay/PlayerConfig.hpp"
+ #include "gameplay/SwordConfig.hpp"
++#include "gameplay/WeaponInventory.hpp"
+ #include "render/AnimationSet.hpp"
+ 
+ namespace pp {
+@@ -12,6 +13,7 @@ struct PlayerData {
+     PlayerConfig movement;
+     SwordConfig sword;
+     BoomerangConfig boomerang;
++    WeaponCatalog weapons;
+     AnimationSet animations;
+ };
+ 
+diff --git a/src/gameplay/WeaponInventory.cpp b/src/gameplay/WeaponInventory.cpp
+new file mode 100644
+index 0000000..e8dd609
+--- /dev/null
++++ b/src/gameplay/WeaponInventory.cpp
+@@ -0,0 +1,79 @@
++#include "gameplay/WeaponInventory.hpp"
++
++#include <nlohmann/json.hpp>
++
++#include <fstream>
++#include <stdexcept>
++
++namespace pp {
++
++WeaponCatalog WeaponCatalog::load(const std::filesystem::path& file) {
++    std::ifstream in(file);
++    if (!in)
++        throw std::runtime_error("cannot open '" + file.string() + "'");
++    const nlohmann::json root = nlohmann::json::parse(in);
++
++    WeaponCatalog out;
++    for (const nlohmann::json& w : root.at("catalog")) {
++        WeaponDef def;
++        def.id = w.at("id").get<std::string>();
++        def.name = w.at("name").get<std::string>();
++        def.ability = w.at("ability").get<std::string>();
++        const std::string slot = w.at("slot").get<std::string>();
++        std::size_t i = 0;
++        while (i < kWeaponSlots && slot != kWeaponSlotIds[i])
++            ++i;
++        if (i == kWeaponSlots)
++            throw std::runtime_error(file.string() + ": weapon '" + def.id + "' has unknown slot '" + slot + "'");
++        def.slot = static_cast<WeaponSlot>(i);
++        if (!Abilities::isKnown(def.ability))
++            throw std::runtime_error(file.string() + ": weapon '" + def.id + "' needs unknown ability '" +
++                                     def.ability + "'");
++        if (out.find(def.id))
++            throw std::runtime_error(file.string() + ": duplicate weapon '" + def.id + "'");
++        out.weapons_.push_back(std::move(def));
++    }
++    return out;
++}
++
++const WeaponDef* WeaponCatalog::find(std::string_view id) const {
++    for (const WeaponDef& w : weapons_)
++        if (w.id == id)
++            return &w;
++    return nullptr;
++}
++
++const WeaponDef* WeaponCatalog::resolve(WeaponSlot slot, std::string_view id) const {
++    if (const WeaponDef* w = find(id); w && w->slot == slot)
++        return w;
++    for (const WeaponDef& w : weapons_)
++        if (w.slot == slot)
++            return &w;
++    return nullptr;
++}
++
++bool WeaponInventory::available(const WeaponCatalog& catalog, WeaponSlot slot, const Abilities& abilities) const {
++    const WeaponDef* w = weapon(catalog, slot);
++    return w && abilities.has(w->ability);
++}
++
++bool WeaponInventory::select(const WeaponCatalog& catalog, WeaponSlot slot, const Abilities& abilities) {
++    if (slot == active_ || !available(catalog, slot, abilities))
++        return false;
++    active_ = slot;
++    return true;
++}
++
++void WeaponInventory::settle(const WeaponCatalog& catalog, const Abilities& abilities) {
++    if (available(catalog, active_, abilities))
++        return;
++    for (std::size_t i = 0; i < kWeaponSlots; ++i) {
++        const auto slot = static_cast<WeaponSlot>(i);
++        if (available(catalog, slot, abilities)) {
++            active_ = slot;
++            return;
++        }
++    }
++}
++
++} // namespace pp
+diff --git a/src/gameplay/WeaponInventory.hpp b/src/gameplay/WeaponInventory.hpp
+new file mode 100644
+index 0000000..148022c
+--- /dev/null
++++ b/src/gameplay/WeaponInventory.hpp
+@@ -0,0 +1,68 @@
++#pragma once
++#include "gameplay/Abilities.hpp"
++
++#include <array>
++#include <cstddef>
++#include <filesystem>
++#include <string>
++#include <string_view>
++#include <vector>
++
++namespace pp {
++
++enum class WeaponSlot : std::size_t { Melee, Ranged, Magic };
++constexpr std::size_t kWeaponSlots = 3;
++
++// Stable ids used in weapons.json and the save file.
++inline constexpr std::array<const char*, kWeaponSlots> kWeaponSlotIds = {"melee", "ranged", "magic"};
++
++// The equipped weapon id of each slot ("" = nothing).
++using EquippedWeapons = std::array<std::string, kWeaponSlots>;
++inline EquippedWeapons defaultEquippedWeapons() {
++    return {"sword", "boomerang", ""};
++}
++
++struct WeaponDef {
++    std::string id;
++    std::string name;
++    WeaponSlot slot = WeaponSlot::Melee;
++    std::string ability; // owning this ability means owning the weapon
++};
++
++// Every weapon in the game (weapons.json, "catalog").
++class WeaponCatalog {
++  public:
++    static WeaponCatalog load(const std::filesystem::path& file); // throws on a bad file
++
++    const WeaponDef* find(std::string_view id) const;
++    // The weapon `id` if it belongs in `slot`, otherwise the slot's first weapon (or null).
++    const WeaponDef* resolve(WeaponSlot slot, std::string_view id) const;
++
++  private:
++    std::vector<WeaponDef> weapons_;
++};
++
++// What the player carries: one equipped weapon per slot, and which slot is active.
++// Ownership is not stored here; it always comes from the abilities.
++class WeaponInventory {
++  public:
++    EquippedWeapons equipped = defaultEquippedWeapons();
++
++    WeaponSlot active() const {
++        return active_;
++    }
++    const WeaponDef* weapon(const WeaponCatalog& catalog, WeaponSlot slot) const {
++        return catalog.resolve(slot, equipped[static_cast<std::size_t>(slot)]);
++    }
++    // True if the slot holds a weapon the player owns.
++    bool available(const WeaponCatalog& catalog, WeaponSlot slot, const Abilities& abilities) const;
++    // Makes `slot` active. Returns false (and changes nothing) if it is unavailable or already active.
++    bool select(const WeaponCatalog& catalog, WeaponSlot slot, const Abilities& abilities);
++    // If the active slot holds nothing usable, moves to the first one that does.
++    void settle(const WeaponCatalog& catalog, const Abilities& abilities);
++
++  private:
++    WeaponSlot active_ = WeaponSlot::Melee;
++};
++
++} // namespace pp
+diff --git a/src/input/InputManager.cpp b/src/input/InputManager.cpp
+index 8809d7f..bb736f4 100644
+--- a/src/input/InputManager.cpp
++++ b/src/input/InputManager.cpp
+@@ -22,6 +22,9 @@ void InputManager::resetToDefaults() {
+     bindings_[idx(Action::AttackDown)] = {B::key(SDL_SCANCODE_DOWN)};
+     bindings_[idx(Action::AttackLeft)] = {B::key(SDL_SCANCODE_LEFT)};
+     bindings_[idx(Action::AttackRight)] = {B::key(SDL_SCANCODE_RIGHT)};
++    bindings_[idx(Action::WeaponMelee)] = {B::key(SDL_SCANCODE_1)};
++    bindings_[idx(Action::WeaponRanged)] = {B::key(SDL_SCANCODE_2)};
++    bindings_[idx(Action::WeaponMagic)] = {B::key(SDL_SCANCODE_3)};
+ }
+ 
+ void InputManager::setBindings(Action a, std::vector<Binding> bindings) {
+diff --git a/src/input/InputManager.hpp b/src/input/InputManager.hpp
+index 77d1df1..4c35f35 100644
+--- a/src/input/InputManager.hpp
++++ b/src/input/InputManager.hpp
+@@ -21,6 +21,9 @@ enum class Action : std::size_t {
+     AttackDown,
+     AttackLeft,
+     AttackRight,
++    WeaponMelee,
++    WeaponRanged,
++    WeaponMagic,
+     Count
+ };
+ constexpr std::size_t kActionCount = static_cast<std::size_t>(Action::Count);
+@@ -29,7 +32,8 @@ constexpr std::size_t kActionCount = static_cast<std::size_t>(Action::Count);
+ inline constexpr std::array<const char*, kActionCount> kActionIds = {
+     "moveLeft", "moveRight", "moveUp",   "moveDown",       "jump",
+     "sprint",   "swordAttack", "boomerangThrow", "interact", "pause",
+-    "attackUp", "attackDown", "attackLeft", "attackRight"};
++    "attackUp", "attackDown", "attackLeft", "attackRight",
++    "weaponMelee", "weaponRanged", "weaponMagic"};
+ 
+ // A single physical input: a keyboard scancode or a mouse button.
+ struct Binding {
+diff --git a/src/progress/ProgressState.cpp b/src/progress/ProgressState.cpp
+index ba021aa..de874dc 100644
+--- a/src/progress/ProgressState.cpp
++++ b/src/progress/ProgressState.cpp
+@@ -123,6 +123,7 @@ int ProgressState::upgradeLevel(const std::string& id) const {
+ Loadout ProgressState::loadout(int baseMaxHealth, const ItemDatabase& items) const {
+   Loadout l;
+   l.abilities = abilities_;
++  l.equippedWeapons = equippedWeapons_;
+   l.maxHealth = baseMaxHealth + heartCount();
+   l.relics = relics_;
+   for (const UpgradeDef& u : items.upgrades()) {
+diff --git a/src/progress/ProgressState.hpp b/src/progress/ProgressState.hpp
+index e534c37..c7eefc7 100644
+--- a/src/progress/ProgressState.hpp
++++ b/src/progress/ProgressState.hpp
+@@ -22,6 +22,12 @@ public:
+   Abilities& abilities() { return abilities_; }
+   const Abilities& abilities() const { return abilities_; }
+ 
++  // --- Weapons: one equipped per slot (ownership comes from the abilities) ---
++  const EquippedWeapons& equippedWeapons() const { return equippedWeapons_; }
++  void equipWeapon(WeaponSlot slot, std::string id) {
++    equippedWeapons_[static_cast<std::size_t>(slot)] = std::move(id);
++  }
++
+   // --- Completion ---
+   void markLevelComplete(const std::string& worldId, int levelNumber);  // also clears the checkpoint
+   bool levelComplete(const std::string& worldId, int levelNumber) const;
+@@ -97,6 +103,7 @@ public:
+ 
+ private:
+   Abilities abilities_;
++  EquippedWeapons equippedWeapons_ = defaultEquippedWeapons();
+   std::map<std::string, LevelRecord> levels_;
+   int coins_ = 0;
+   std::string lastPlayed_;
+diff --git a/src/save/SaveFile.cpp b/src/save/SaveFile.cpp
+index 0bef7b7..3ce651f 100644
+--- a/src/save/SaveFile.cpp
++++ b/src/save/SaveFile.cpp
+@@ -40,6 +40,9 @@ json toJson(const SaveData& d) {
+   progress["coins"] = d.progress.coins();
+   progress["lastPlayed"] = d.progress.lastPlayedKey();
+   progress["abilities"] = abilities;
++  json weapons = json::object();
++  for (std::size_t i = 0; i < kWeaponSlots; ++i) weapons[kWeaponSlotIds[i]] = d.progress.equippedWeapons()[i];
++  progress["weapons"] = weapons;
+   progress["levels"] = levels;
+   json relics = json::array();
+   for (const std::string& id : d.progress.relics()) relics.push_back(id);
+@@ -113,6 +116,12 @@ SaveData fromJson(const json& root) {
+         if (p["abilities"].value(id, false)) d.progress.abilities().unlock(id);
+       }
+     }
++    if (p.contains("weapons")) {  // absent in older saves: the defaults stay
++      for (std::size_t i = 0; i < kWeaponSlots; ++i) {
++        const auto slot = static_cast<WeaponSlot>(i);
++        d.progress.equipWeapon(slot, p["weapons"].value(kWeaponSlotIds[i], d.progress.equippedWeapons()[i]));
++      }
++    }
+     if (p.contains("levels")) {
+       for (const auto& [key, r] : p["levels"].items()) {
+         LevelRecord rec;
+diff --git a/src/ui/Hud.cpp b/src/ui/Hud.cpp
+index 1cfd1e2..bca569d 100644
+--- a/src/ui/Hud.cpp
++++ b/src/ui/Hud.cpp
+@@ -56,26 +56,32 @@ void drawHud(Renderer& r, const Player& player, int coins, int logicalW, int log
+     r.fillRect({cx - 18.f, kPad, 12.f, 14.f}, {120, 80, 20, 255}, screen);
+     r.fillRect({cx - 17.f, kPad + 1.f, 10.f, 12.f}, {250, 205, 60, 255}, screen);
+ 
+-    struct Slot {
+-        std::string_view id;
+-        SDL_Color tint;
+-    };
+-    static constexpr Slot kSlots[] = {
+-        {"sword", {255, 220, 110, 255}},
+-        {"doubleJump", {110, 220, 255, 255}},
+-        {"boomerang", {255, 160, 80, 255}},
+-    };
+-    constexpr float kSlot = 12.f;
++    // Weapon slots 1-3 (the active one is framed), then the jump boots.
++    static constexpr SDL_Color kTints[kWeaponSlots] = {
++        {255, 220, 110, 255}, {255, 160, 80, 255}, {190, 140, 255, 255}};
++    constexpr float kSlot = 16.f;
+     const float y = kPad + kHeart + 8.f;
+     float x = kPad;
+-    for (const Slot& s : kSlots) {
+-        r.fillRect({x - 1.f, y - 1.f, kSlot + 2.f, kSlot + 2.f}, {40, 25, 20, 255}, screen);
+-        SDL_Color fill = player.abilities().has(s.id) ? s.tint : SDL_Color{70, 62, 58, 255};
+-        if (s.id == "boomerang" && player.boomerangInFlight())
++    for (std::size_t i = 0; i < kWeaponSlots; ++i) {
++        const auto slot = static_cast<WeaponSlot>(i);
++        const bool owned = player.weaponAvailable(slot);
++        const bool active = owned && player.activeSlot() == slot;
++        const float frame = active ? 2.f : 1.f;
++        r.fillRect({x - frame, y - frame, kSlot + 2.f * frame, kSlot + 2.f * frame},
++                   active ? SDL_Color{255, 255, 255, 255} : SDL_Color{40, 25, 20, 255}, screen);
++        SDL_Color fill = owned ? kTints[i] : SDL_Color{70, 62, 58, 255};
++        if (slot == WeaponSlot::Ranged && player.boomerangInFlight())
+             fill = SDL_Color{120, 90, 60, 255};
+         r.fillRect({x, y, kSlot, kSlot}, fill, screen);
+-        x += kSlot + kGap;
++        r.drawDebugText(x + 4.f, y + 4.f, std::to_string(i + 1), {40, 25, 20, 255});
++        x += kSlot + kGap + 2.f;
+     }
++    r.fillRect({x + 3.f, y + 1.f, 14.f, 14.f}, {40, 25, 20, 255}, screen);
++    r.fillRect({x + 4.f, y + 2.f, 12.f, 12.f},
++               player.abilities().doubleJump ? SDL_Color{110, 220, 255, 255} : SDL_Color{70, 62, 58, 255}, screen);
++
++    if (player.weaponAvailable(player.activeSlot()))
++        r.drawLabel(kPad, y + kSlot + 6.f, player.weapon(player.activeSlot())->name);
+ }
+ 
+ void drawHint(Renderer& r, const std::string& text, int logicalW, int logicalH) {
+diff --git a/src/ui/Menu.cpp b/src/ui/Menu.cpp
+index 4b41b05..11206b3 100644
+--- a/src/ui/Menu.cpp
++++ b/src/ui/Menu.cpp
+@@ -35,6 +35,12 @@ void MenuList::move(int delta) {
+     }
+ }
+ 
++int firstVisibleRow(int count, int selected, int capacity) {
++    if (capacity <= 0 || count <= capacity)
++        return 0;
++    return std::clamp(selected - capacity / 2, 0, count - capacity);
++}
++
+ void drawMenu(Renderer& r, int logicalW, int logicalH, const std::string& title,
+               const MenuList& menu, const std::string& footer, MenuStyle style,
+               const std::vector<std::string>& detail) {
+@@ -68,7 +74,15 @@ void drawMenu(Renderer& r, int logicalW, int logicalH, const std::string& title,
+     const SDL_Color dim{150, 140, 130, 255};
+     float y = itemsY;
+     const auto& items = menu.items();
+-    for (std::size_t i = 0; i < items.size(); ++i) {
++    const int count = static_cast<int>(items.size());
++    const int capacity = style == MenuStyle::Page ? static_cast<int>((footerY - 8.f - itemsY) / kRow) : count;
++    const int first = firstVisibleRow(count, menu.selected(), capacity);
++    const int last = std::min(count, first + capacity);
++    if (first > 0)
++        r.drawDebugText(x0 + kColW + 10.f, itemsY, "^", normal);
++    if (last < count)
++        r.drawDebugText(x0 + kColW + 10.f, itemsY + static_cast<float>(capacity - 1) * kRow, "v", normal);
++    for (std::size_t i = static_cast<std::size_t>(first); i < static_cast<std::size_t>(last); ++i) {
+         const MenuItem& it = items[i];
+         const bool sel = static_cast<int>(i) == menu.selected();
+         if (sel)
+diff --git a/src/ui/Menu.hpp b/src/ui/Menu.hpp
+index 70fab44..dd126cd 100644
+--- a/src/ui/Menu.hpp
++++ b/src/ui/Menu.hpp
+@@ -36,6 +36,9 @@ enum class MenuStyle {
+     Panel // a centered panel over the dimmed game (pause menu)
+ };
+ 
++// First row to draw when only `capacity` of `count` rows fit, keeping `selected` in view.
++int firstVisibleRow(int count, int selected, int capacity);
++
+ // Draws a menu (screen space).
+ void drawMenu(Renderer& r, int logicalW, int logicalH, const std::string& title,
+               const MenuList& menu, const std::string& footer,
+diff --git a/src/world/LevelSession.cpp b/src/world/LevelSession.cpp
+index 7087da5..ad4e08a 100644
+--- a/src/world/LevelSession.cpp
++++ b/src/world/LevelSession.cpp
+@@ -537,6 +537,7 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
+     if (!SDL_HasRectIntersectionFloat(&playerBox, &pb)) continue;
+     p.collect();
+     if (player_.abilities().unlock(p.abilityId())) {
++      player_.selectWeaponFor(p.abilityId());
+       lastUnlocked_ = findAbilityInfo(p.abilityId());
+       sfx_.push_back(Sfx::AbilityUnlock);
+       particles_.burst({pb.x + pb.w * 0.5f, pb.y + pb.h * 0.5f}, 40, {255, 220, 100, 255}, 220.f,
+diff --git a/src/world/LevelSession.hpp b/src/world/LevelSession.hpp
+index 00ee8f6..7cd5e76 100644
+--- a/src/world/LevelSession.hpp
++++ b/src/world/LevelSession.hpp
+@@ -107,6 +107,7 @@ public:
+   }
+   // Re-applies upgrade bonuses mid-level (after buying in the shop from the pause menu).
+   void applyLoadout(const Loadout& loadout) {
++    player_.weapons().equipped = loadout.equippedWeapons;  // the active slot is kept
+     player_.setDamageBonus(loadout.swordDamageBonus);
+     boomerang_.setDamageBonus(loadout.boomerangDamageBonus);
+   }
+diff --git a/tests/helpers/GameData.hpp b/tests/helpers/GameData.hpp
+index 66fb795..eee0957 100644
+--- a/tests/helpers/GameData.hpp
++++ b/tests/helpers/GameData.hpp
+@@ -16,6 +16,7 @@ struct GameData {
+         player.animations = AnimationSet::load(assetPath("data/panda_animations.json"));
+         player.sword = SwordConfig::load(assetPath("data/weapons.json"));
+         player.boomerang = BoomerangConfig::load(assetPath("data/weapons.json"));
++        player.weapons = WeaponCatalog::load(assetPath("data/weapons.json"));
+         enemies = EnemyDatabase::load(assetPath("data/enemies.json"));
+         bosses = BossDatabase::load(assetPath("data/bosses.json"));
+     }
+diff --git a/tests/integration/gameplay/WeaponSwitchTest.cpp b/tests/integration/gameplay/WeaponSwitchTest.cpp
+new file mode 100644
+index 0000000..bc8d361
+--- /dev/null
++++ b/tests/integration/gameplay/WeaponSwitchTest.cpp
+@@ -0,0 +1,75 @@
++// Integration: switching weapon slots inside a level leaves everything else alone.
++#include "world/LevelSession.hpp"
++
++#include "GameData.hpp"
++#include "Headless.hpp"
++#include "TestLevels.hpp"
++
++using namespace pp;
++using test::kDt;
++
++class WeaponSwitch : public test::HeadlessTest {
++  protected:
++    void TearDown() override { session.reset(); }  // before the renderer (suite teardown)
++
++    void open(bool sword, bool boomerang) {
++        const auto map = test::derivedLevel(dir, "levels/bamboo_forest/level_03.tmj", {}, {"PlayerSpawn"});
++        loadout.abilities.sword = sword;
++        loadout.abilities.boomerang = boomerang;
++        session = std::make_unique<LevelSession>(renderer(), map, data.player, data.enemies, data.bosses, loadout,
++                                                 LevelRecord{});
++        wait(30);
++    }
++    void tick() {
++        session->update(keys.input(), kDt);
++        keys.endTick();
++    }
++    void wait(int ticks) {
++        for (int i = 0; i < ticks; ++i) tick();
++    }
++    void tap(SDL_Scancode sc) {
++        keys.press(sc);
++        tick();
++        keys.release(sc);
++    }
++    WeaponSlot active() const { return session->player().activeSlot(); }
++
++    test::TempDir dir;
++    test::GameData data;
++    test::ScriptedInput keys;
++    Loadout loadout;
++    std::unique_ptr<LevelSession> session;
++};
++
++TEST_F(WeaponSwitch, NumberKeysPickAnOwnedSlot) {
++    open(true, true);
++    EXPECT_EQ(active(), WeaponSlot::Melee);
++    tap(SDL_SCANCODE_2);
++    EXPECT_EQ(active(), WeaponSlot::Ranged);
++    tap(SDL_SCANCODE_3);
++    EXPECT_EQ(active(), WeaponSlot::Ranged) << "no magic weapon yet";
++    tap(SDL_SCANCODE_1);
++    EXPECT_EQ(active(), WeaponSlot::Melee);
++}
++
++TEST_F(WeaponSwitch, SwitchingDoesNotInterruptAThrowOrMovement) {
++    open(true, true);
++    keys.press(SDL_SCANCODE_D);
++    wait(10);
++    keys.click(SDL_BUTTON_RIGHT, true);
++    tick();
++    keys.click(SDL_BUTTON_RIGHT, false);
++    ASSERT_TRUE(session->player().boomerangInFlight());
++    const float x = session->player().feet().x;
++    tap(SDL_SCANCODE_2);
++    tap(SDL_SCANCODE_1);
++    EXPECT_TRUE(session->player().boomerangInFlight());
++    EXPECT_GT(session->player().feet().x, x);
++}
++
++TEST_F(WeaponSwitch, AShopPurchaseKeepsTheActiveSlot) {
++    open(true, true);
++    tap(SDL_SCANCODE_2);
++    session->applyLoadout(loadout);
++    EXPECT_EQ(active(), WeaponSlot::Ranged);
++}
+diff --git a/tests/unit/gameplay/WeaponInventoryTest.cpp b/tests/unit/gameplay/WeaponInventoryTest.cpp
+new file mode 100644
+index 0000000..4c44e79
+--- /dev/null
++++ b/tests/unit/gameplay/WeaponInventoryTest.cpp
+@@ -0,0 +1,69 @@
++#include "gameplay/WeaponInventory.hpp"
++#include "save/SaveFile.hpp"
++#include "ui/Menu.hpp"
++
++#include "TestSupport.hpp"
++
++#include <gtest/gtest.h>
++
++namespace pp {
++namespace {
++
++class WeaponInventoryTest : public ::testing::Test {
++  protected:
++    WeaponCatalog catalog = WeaponCatalog::load(test::assetPath("data/weapons.json"));
++    WeaponInventory inv;
++    Abilities abilities;
++};
++
++TEST_F(WeaponInventoryTest, UnownedAndEmptySlotsCannotBeSelected) {
++    abilities.sword = true;
++    EXPECT_FALSE(inv.select(catalog, WeaponSlot::Ranged, abilities));
++    EXPECT_FALSE(inv.select(catalog, WeaponSlot::Magic, abilities));
++    EXPECT_EQ(inv.active(), WeaponSlot::Melee);
++}
++
++TEST_F(WeaponInventoryTest, SwitchesBetweenOwnedWeapons) {
++    abilities.sword = abilities.boomerang = true;
++    EXPECT_TRUE(inv.select(catalog, WeaponSlot::Ranged, abilities));
++    EXPECT_EQ(inv.weapon(catalog, inv.active())->id, "boomerang");
++    EXPECT_FALSE(inv.select(catalog, WeaponSlot::Ranged, abilities)) << "already active";
++    EXPECT_TRUE(inv.select(catalog, WeaponSlot::Melee, abilities));
++}
++
++TEST_F(WeaponInventoryTest, SettlesOnAWeaponYouActuallyOwn) {
++    abilities.boomerang = true;
++    inv.settle(catalog, abilities);
++    EXPECT_EQ(inv.active(), WeaponSlot::Ranged);
++}
++
++TEST_F(WeaponInventoryTest, AnUnknownOrMisplacedIdFallsBackToTheSlotsOwnWeapon) {
++    inv.equipped = {"boomerang", "no_such_weapon", ""};
++    EXPECT_EQ(inv.weapon(catalog, WeaponSlot::Melee)->id, "sword");
++    EXPECT_EQ(inv.weapon(catalog, WeaponSlot::Ranged)->id, "boomerang");
++}
++
++TEST_F(WeaponInventoryTest, EquippedWeaponsSurviveASaveAndOldSavesGetDefaults) {
++    test::TempDir dir;
++    SaveFile file(dir / "save.json");
++    SaveData data;
++    data.progress.equipWeapon(WeaponSlot::Magic, "future_wand");
++    file.save(data);
++    EXPECT_EQ(file.load().data.progress.equippedWeapons(), (EquippedWeapons{"sword", "boomerang", "future_wand"}));
++
++    dir.write("save.json", R"({"version":2,"progress":{"coins":3}})");
++    EXPECT_EQ(file.load().data.progress.equippedWeapons(), defaultEquippedWeapons());
++}
++
++TEST(MenuScroll, KeepsTheSelectionOnScreen) {
++    EXPECT_EQ(firstVisibleRow(10, 9, 15), 0) << "short lists never scroll";
++    EXPECT_EQ(firstVisibleRow(19, 0, 15), 0);
++    EXPECT_EQ(firstVisibleRow(19, 18, 15), 4);
++    for (int selected = 0; selected < 19; ++selected) {
++        const int first = firstVisibleRow(19, selected, 15);
++        EXPECT_TRUE(selected >= first && selected < first + 15) << selected;
++    }
++}
++
++} // namespace
++} // namespace pp
+-- 
+2.43.0

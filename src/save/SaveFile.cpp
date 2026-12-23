@@ -40,6 +40,9 @@ json toJson(const SaveData& d) {
   progress["coins"] = d.progress.coins();
   progress["lastPlayed"] = d.progress.lastPlayedKey();
   progress["abilities"] = abilities;
+  json weapons = json::object();
+  for (std::size_t i = 0; i < kWeaponSlots; ++i) weapons[kWeaponSlotIds[i]] = d.progress.equippedWeapons()[i];
+  progress["weapons"] = weapons;
   progress["levels"] = levels;
   json relics = json::array();
   for (const std::string& id : d.progress.relics()) relics.push_back(id);
@@ -111,6 +114,12 @@ SaveData fromJson(const json& root) {
     if (p.contains("abilities")) {
       for (const char* id : kAbilityIds) {
         if (p["abilities"].value(id, false)) d.progress.abilities().unlock(id);
+      }
+    }
+    if (p.contains("weapons")) {  // absent in older saves: the defaults stay
+      for (std::size_t i = 0; i < kWeaponSlots; ++i) {
+        const auto slot = static_cast<WeaponSlot>(i);
+        d.progress.equipWeapon(slot, p["weapons"].value(kWeaponSlotIds[i], d.progress.equippedWeapons()[i]));
       }
     }
     if (p.contains("levels")) {

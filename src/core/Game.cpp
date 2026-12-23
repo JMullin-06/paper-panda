@@ -37,7 +37,8 @@ constexpr float kDeathFadeTime = 0.6f;
 constexpr std::array<const char*, kActionCount> kActionLabels = {
     "Move left", "Move right", "Move up", "Move down", "Jump",
     "Sprint", "Sword attack", "Boomerang", "Interact", "Pause",
-    "Attack up", "Attack down", "Attack left", "Attack right"};
+    "Attack up", "Attack down", "Attack left", "Attack right",
+    "Melee weapon", "Ranged weapon", "Magic weapon"};
 
 constexpr std::array<std::pair<int, int>, 4> kWindowSizes = {
     {{960, 540}, {1280, 720}, {1600, 900}, {1920, 1080}}};
@@ -119,6 +120,7 @@ Game::Game() {
   playerData_.animations = AnimationSet::load(kAnimationsPath);
   playerData_.sword = SwordConfig::load(kWeaponsPath);
   playerData_.boomerang = BoomerangConfig::load(kWeaponsPath);
+  playerData_.weapons = WeaponCatalog::load(kWeaponsPath);
   enemies_ = EnemyDatabase::load(kEnemiesPath);
   bosses_ = BossDatabase::load(kBossesPath);
   themes_ = ThemeDatabase::load(kThemesPath);

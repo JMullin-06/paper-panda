@@ -21,6 +21,9 @@ enum class Action : std::size_t {
     AttackDown,
     AttackLeft,
     AttackRight,
+    WeaponMelee,
+    WeaponRanged,
+    WeaponMagic,
     Count
 };
 constexpr std::size_t kActionCount = static_cast<std::size_t>(Action::Count);
@@ -29,7 +32,8 @@ constexpr std::size_t kActionCount = static_cast<std::size_t>(Action::Count);
 inline constexpr std::array<const char*, kActionCount> kActionIds = {
     "moveLeft", "moveRight", "moveUp",   "moveDown",       "jump",
     "sprint",   "swordAttack", "boomerangThrow", "interact", "pause",
-    "attackUp", "attackDown", "attackLeft", "attackRight"};
+    "attackUp", "attackDown", "attackLeft", "attackRight",
+    "weaponMelee", "weaponRanged", "weaponMagic"};
 
 // A single physical input: a keyboard scancode or a mouse button.
 struct Binding {

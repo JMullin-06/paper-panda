@@ -35,6 +35,12 @@ void MenuList::move(int delta) {
     }
 }
 
+int firstVisibleRow(int count, int selected, int capacity) {
+    if (capacity <= 0 || count <= capacity)
+        return 0;
+    return std::clamp(selected - capacity / 2, 0, count - capacity);
+}
+
 void drawMenu(Renderer& r, int logicalW, int logicalH, const std::string& title,
               const MenuList& menu, const std::string& footer, MenuStyle style,
               const std::vector<std::string>& detail) {
@@ -68,7 +74,15 @@ void drawMenu(Renderer& r, int logicalW, int logicalH, const std::string& title,
     const SDL_Color dim{150, 140, 130, 255};
     float y = itemsY;
     const auto& items = menu.items();
-    for (std::size_t i = 0; i < items.size(); ++i) {
+    const int count = static_cast<int>(items.size());
+    const int capacity = style == MenuStyle::Page ? static_cast<int>((footerY - 8.f - itemsY) / kRow) : count;
+    const int first = firstVisibleRow(count, menu.selected(), capacity);
+    const int last = std::min(count, first + capacity);
+    if (first > 0)
+        r.drawDebugText(x0 + kColW + 10.f, itemsY, "^", normal);
+    if (last < count)
+        r.drawDebugText(x0 + kColW + 10.f, itemsY + static_cast<float>(capacity - 1) * kRow, "v", normal);
+    for (std::size_t i = static_cast<std::size_t>(first); i < static_cast<std::size_t>(last); ++i) {
         const MenuItem& it = items[i];
         const bool sel = static_cast<int>(i) == menu.selected();
         if (sel)

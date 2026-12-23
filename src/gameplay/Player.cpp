@@ -91,6 +91,23 @@ bool Player::touchingGround() const {
 // Health
 // ---------------------------------------------------------------------------
 
+void Player::updateWeaponSwitch(const InputManager& in) {
+  static constexpr Action kActions[kWeaponSlots] = {Action::WeaponMelee, Action::WeaponRanged, Action::WeaponMagic};
+  weapons_.settle(data_.weapons, abilities_);
+  for (std::size_t i = 0; i < kWeaponSlots; ++i) {
+    if (in.pressed(kActions[i]) && weapons_.select(data_.weapons, static_cast<WeaponSlot>(i), abilities_)) {
+      sfx_.push_back(Sfx::MenuMove);
+    }
+  }
+}
+
+void Player::selectWeaponFor(std::string_view abilityId) {
+  for (std::size_t i = 0; i < kWeaponSlots; ++i) {
+    const auto slot = static_cast<WeaponSlot>(i);
+    if (const WeaponDef* w = weapon(slot); w && w->ability == abilityId) weapons_.select(data_.weapons, slot, abilities_);
+  }
+}
+
 bool Player::takeDamage(int amount, float knockDir, bool ignoreInvuln) {
   if (dead_ || amount <= 0 || (invuln_ > 0.f && !ignoreInvuln)) return false;
   health_ = std::max(0, health_ - amount);
@@ -130,6 +147,9 @@ void Player::update(const InputManager& in, float dt) {
   const b2Vec2 v = b2Body_GetLinearVelocity(body_);
   float vx = v.x * kPpm;
   float vy = v.y * kPpm;
+
+  // Switching only changes which slot is active: swings, throws and movement carry on.
+  updateWeaponSwitch(in);
 
   // --- State and timers ----------------------------------------------------
   invuln_ = std::max(0.f, invuln_ - dt);

@@ -56,26 +56,32 @@ void drawHud(Renderer& r, const Player& player, int coins, int logicalW, int log
     r.fillRect({cx - 18.f, kPad, 12.f, 14.f}, {120, 80, 20, 255}, screen);
     r.fillRect({cx - 17.f, kPad + 1.f, 10.f, 12.f}, {250, 205, 60, 255}, screen);
 
-    struct Slot {
-        std::string_view id;
-        SDL_Color tint;
-    };
-    static constexpr Slot kSlots[] = {
-        {"sword", {255, 220, 110, 255}},
-        {"doubleJump", {110, 220, 255, 255}},
-        {"boomerang", {255, 160, 80, 255}},
-    };
-    constexpr float kSlot = 12.f;
+    // Weapon slots 1-3 (the active one is framed), then the jump boots.
+    static constexpr SDL_Color kTints[kWeaponSlots] = {
+        {255, 220, 110, 255}, {255, 160, 80, 255}, {190, 140, 255, 255}};
+    constexpr float kSlot = 16.f;
     const float y = kPad + kHeart + 8.f;
     float x = kPad;
-    for (const Slot& s : kSlots) {
-        r.fillRect({x - 1.f, y - 1.f, kSlot + 2.f, kSlot + 2.f}, {40, 25, 20, 255}, screen);
-        SDL_Color fill = player.abilities().has(s.id) ? s.tint : SDL_Color{70, 62, 58, 255};
-        if (s.id == "boomerang" && player.boomerangInFlight())
+    for (std::size_t i = 0; i < kWeaponSlots; ++i) {
+        const auto slot = static_cast<WeaponSlot>(i);
+        const bool owned = player.weaponAvailable(slot);
+        const bool active = owned && player.activeSlot() == slot;
+        const float frame = active ? 2.f : 1.f;
+        r.fillRect({x - frame, y - frame, kSlot + 2.f * frame, kSlot + 2.f * frame},
+                   active ? SDL_Color{255, 255, 255, 255} : SDL_Color{40, 25, 20, 255}, screen);
+        SDL_Color fill = owned ? kTints[i] : SDL_Color{70, 62, 58, 255};
+        if (slot == WeaponSlot::Ranged && player.boomerangInFlight())
             fill = SDL_Color{120, 90, 60, 255};
         r.fillRect({x, y, kSlot, kSlot}, fill, screen);
-        x += kSlot + kGap;
+        r.drawDebugText(x + 4.f, y + 4.f, std::to_string(i + 1), {40, 25, 20, 255});
+        x += kSlot + kGap + 2.f;
     }
+    r.fillRect({x + 3.f, y + 1.f, 14.f, 14.f}, {40, 25, 20, 255}, screen);
+    r.fillRect({x + 4.f, y + 2.f, 12.f, 12.f},
+               player.abilities().doubleJump ? SDL_Color{110, 220, 255, 255} : SDL_Color{70, 62, 58, 255}, screen);
+
+    if (player.weaponAvailable(player.activeSlot()))
+        r.drawLabel(kPad, y + kSlot + 6.f, player.weapon(player.activeSlot())->name);
 }
 
 void drawHint(Renderer& r, const std::string& text, int logicalW, int logicalH) {

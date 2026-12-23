@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -86,6 +87,13 @@ public:
   bool wallSliding() const { return wallSliding_; }
   // Down-strike bounce. Returns false if this strike already bounced.
   bool pogo(std::uint32_t attackId);
+  // --- Weapons ---
+  WeaponInventory& weapons() { return weapons_; }
+  WeaponSlot activeSlot() const { return weapons_.active(); }
+  bool weaponAvailable(WeaponSlot slot) const { return weapons_.available(data_.weapons, slot, abilities_); }
+  const WeaponDef* weapon(WeaponSlot slot) const { return weapons_.weapon(data_.weapons, slot); }
+  // A newly found weapon goes straight into your hands (no-op if `abilityId` grants none).
+  void selectWeaponFor(std::string_view abilityId);
   Abilities& abilities() { return abilities_; }
   const Abilities& abilities() const { return abilities_; }
 
@@ -142,6 +150,7 @@ private:
   float throwTimer_ = 0.f;      // > 0 while the throw pose plays
   std::optional<BoomerangThrow> pendingThrow_;
 
+  void updateWeaponSwitch(const InputManager& input);
   void updateSword(const InputManager& input, float dt, float& vx);
   void startAttack(int step, const InputManager& input, float& vx);
   void cancelAttack();
@@ -151,6 +160,7 @@ private:
   const PlayerData& data_;
   const PlayerConfig& cfg_;
   Abilities abilities_;
+  WeaponInventory weapons_;
   StateAnims anim_;
   std::vector<Animation> swordAnims_;  // one per combo step, fps fitted to the step duration
   b2BodyId body_ = b2_nullBodyId;

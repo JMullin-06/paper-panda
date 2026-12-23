@@ -537,6 +537,7 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
     if (!SDL_HasRectIntersectionFloat(&playerBox, &pb)) continue;
     p.collect();
     if (player_.abilities().unlock(p.abilityId())) {
+      player_.selectWeaponFor(p.abilityId());
       lastUnlocked_ = findAbilityInfo(p.abilityId());
       sfx_.push_back(Sfx::AbilityUnlock);
       particles_.burst({pb.x + pb.w * 0.5f, pb.y + pb.h * 0.5f}, 40, {255, 220, 100, 255}, 220.f,

@@ -22,6 +22,12 @@ public:
   Abilities& abilities() { return abilities_; }
   const Abilities& abilities() const { return abilities_; }
 
+  // --- Weapons: one equipped per slot (ownership comes from the abilities) ---
+  const EquippedWeapons& equippedWeapons() const { return equippedWeapons_; }
+  void equipWeapon(WeaponSlot slot, std::string id) {
+    equippedWeapons_[static_cast<std::size_t>(slot)] = std::move(id);
+  }
+
   // --- Completion ---
   void markLevelComplete(const std::string& worldId, int levelNumber);  // also clears the checkpoint
   bool levelComplete(const std::string& worldId, int levelNumber) const;
@@ -97,6 +103,7 @@ public:
 
 private:
   Abilities abilities_;
+  EquippedWeapons equippedWeapons_ = defaultEquippedWeapons();
   std::map<std::string, LevelRecord> levels_;
   int coins_ = 0;
   std::string lastPlayed_;
