@@ -419,21 +419,79 @@ def level_04():
 
 
 def level_05():
-    g = Grid(30, 16)
-    for r in range(12, 16):          # floor
-        g.fill(r, 0, 29)
-    for r in range(1, 12):           # right wall of the arena
-        g.fill(r, 28, 28)
+    """Final challenge: every Island 1 skill, then the Frog Boss. Floor is row 20."""
+    g = Grid(200, 22)
+
+    def box(c0, c1, r0, r1):
+        for r in range(r0, r1 + 1):
+            g.fill(r, c0, c1)
+
+    # 1. Opening run: a sprint gap, a ledge that needs the double jump, a longer gap.
+    box(0, 9, 20, 21)                   # pit cols 10-15
+    box(16, 27, 20, 21)                 # pit cols 28-35
+    box(24, 27, 16, 19)                 # ledge, 4 tiles up
+    box(36, 47, 20, 21)
+    # 2. Bamboo shaft: a hanging wall and a plateau 9 tiles up.
+    box(44, 44, 1, 15)
+    box(48, 100, 11, 21)
+    # 3. Switch gate on the plateau. Levers stay low enough to be on screen (the camera does not
+    # look up) and overhang their ledge's left edge, so a throw from below-left is not blocked.
+    box(70, 71, 7, 7)
+    # 4. Mixed combat: islands over pits.
+    box(101, 108, 20, 21)
+    box(115, 119, 20, 21)
+    box(126, 130, 20, 21)
+    box(137, 149, 20, 21)
+    # 5. Final gauntlet: shaft, a gap, then a second lever and gate.
+    box(146, 146, 1, 15)
+    box(150, 156, 13, 21)
+    box(168, 169, 9, 9)
+    box(163, 172, 13, 21)
+    # 6. Approach and boss arena (cols 178-197).
+    box(171, 199, 20, 21)
+    box(177, 177, 1, 8)                 # wall above the arena doorway
+    box(198, 198, 1, 19)
+
+    def hint(oid, name, col, row, cols, text):
+        return rect_obj(oid, name, "Hint", col * TILE, row * TILE, cols * TILE, 5 * TILE, {"text": text})
+
+    def stand(col, row=20):
+        return col * TILE + 16, row * TILE
+
+    def lever(oid, name, col, row, target):
+        return rect_obj(oid, name, "Switch", col * TILE + 22, row * TILE - 44, 20, 44, {"target": target})
+
     extra = [
-        point_obj(3, "boss", "Boss", 22 * TILE + 16, 12 * TILE, {"boss": "frog_boss"}),
+        hint(3, "hint_start", 2, 15, 6, "The last trial of the Bamboo Forest\nUse everything you have learned"),
+        point_obj(4, "checkpoint_a", "Checkpoint", *stand(52, 11)),
+        lever(5, "lever_a", 69, 7, "gate_a"),
+        rect_obj(6, "spikes_a", "Hazard", 60 * TILE, 11 * TILE - 16, 6 * TILE, 16, {"damage": 1}),
+        rect_obj(7, "gate_a", "Gate", 74 * TILE, TILE, TILE, 10 * TILE, {"id": "gate_a"}),
+        hint(8, "hint_lever", 56, 6, 7, "That lever is high up\nJump, hold {moveUp} and press {boomerangThrow}"),
+        point_obj(9, "beetle_a", "Enemy", *stand(84, 11), {"enemy": "moss_beetle"}),
+        point_obj(10, "bat_a", "Enemy", 93 * TILE + 16, 8 * TILE, {"enemy": "paper_bat"}),
+        point_obj(11, "checkpoint_b", "Checkpoint", *stand(103)),
+        point_obj(12, "bat_b", "Enemy", 112 * TILE, 17 * TILE, {"enemy": "paper_bat"}),
+        point_obj(13, "beetle_b", "Enemy", *stand(117), {"enemy": "moss_beetle"}),
+        point_obj(14, "bat_c", "Enemy", 123 * TILE, 17 * TILE, {"enemy": "paper_bat"}),
+        point_obj(15, "beetle_c", "Enemy", *stand(128), {"enemy": "moss_beetle"}),
+        point_obj(16, "checkpoint_c", "Checkpoint", *stand(139)),
+        lever(17, "lever_b", 167, 9, "gate_b"),
+        rect_obj(18, "gate_b", "Gate", 171 * TILE, TILE, TILE, 12 * TILE, {"id": "gate_b"}),
+        hint(19, "hint_final", 163, 8, 7, "One more gate. You know what to do"),
+        point_obj(20, "checkpoint_d", "Checkpoint", *stand(174)),
+        point_obj(21, "boss", "Boss", *stand(192), {"boss": "frog_boss"}),
         # 20x11 tiles = 640x352: exactly one screen, so the camera holds still.
-        rect_obj(4, "arena", "BossArena", 8 * TILE, 1 * TILE, 20 * TILE, 11 * TILE),
-        rect_obj(5, "seal", "ArenaSeal", 7 * TILE, 1 * TILE, TILE, 11 * TILE),
-        point_obj(6, "checkpoint_a", "Checkpoint", 4 * TILE + 16, 12 * TILE),
+        rect_obj(22, "arena", "BossArena", 178 * TILE, 9 * TILE, 20 * TILE, 11 * TILE),
+        rect_obj(23, "seal", "ArenaSeal", 177 * TILE, 9 * TILE, TILE, 11 * TILE),
     ]
+    coins = [(13, 17), (25, 14), (32, 15), (46, 14), (58, 9), (80, 9), (112, 18),
+             (123, 18), (134, 18), (160, 10)]
+    for i, (col, row) in enumerate(coins):
+        extra.append(point_obj(24 + i, f"coin_{i}", "Coin", col * TILE + 16, row * TILE))
     write_map(f"{LEVEL_DIR}/level_05.tmj", g,
-              spawn_feet=(2 * TILE + 16, 12 * TILE),
-              exit_rect=(25 * TILE, 9 * TILE, 2 * TILE, 3 * TILE),
+              spawn_feet=stand(2),
+              exit_rect=(195 * TILE, 17 * TILE, 2 * TILE, 3 * TILE),
               extra_objects=extra)
 
 
@@ -445,4 +503,4 @@ if __name__ == "__main__":
     level_03()
     level_04()
     level_05()
-    print("Wrote tileset and 3 levels under assets/")
+    print("Wrote tileset and 5 levels under assets/")

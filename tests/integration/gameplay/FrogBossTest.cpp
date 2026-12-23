@@ -1,4 +1,4 @@
-// The shipped frog boss fighting on a real level floor (level 5's arena).
+// The shipped frog boss fighting on a real level floor (level 3's, which is flat).
 #include "Headless.hpp"
 #include "TestLevels.hpp"
 #include "gameplay/Boss.hpp"
@@ -12,15 +12,15 @@
 namespace pp {
 namespace {
 
-constexpr SDL_FRect kArena{256.f, 32.f, 640.f, 352.f};
-constexpr float kFloor = 384.f;
+constexpr SDL_FRect kArena{256.f, 288.f, 640.f, 352.f};
+constexpr float kFloor = 640.f;
 
 class FrogBoss : public test::HeadlessTest {
   protected:
     void SetUp() override {
         physics = std::make_unique<PhysicsWorld>();
         level = std::make_unique<Level>(
-            *physics, renderer(), test::derivedLevel(dir, "levels/bamboo_forest/level_05.tmj", {}));
+            *physics, renderer(), test::derivedLevel(dir, "levels/bamboo_forest/level_03.tmj", {}));
         boss = std::make_unique<Boss>(*db.find("frog_boss"), kArena, SDL_FPoint{720.f, kFloor});
     }
     void TearDown() override { // before the renderer (suite teardown)
