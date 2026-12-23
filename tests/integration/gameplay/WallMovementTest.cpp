@@ -1,9 +1,10 @@
 // Integration: wall slide and wall jump are part of the Jump Boots ability.
-// Uses the wall-jump shaft in level 4 (solid columns at x = 768..800 and 896..928, floor at y = 768).
+// Built on a flat floor (feet y = 640) with a tall wall at tile column 10 (its right face is at x = 352).
 #include "world/LevelSession.hpp"
 
 #include "GameData.hpp"
 #include "Headless.hpp"
+#include "TestLevels.hpp"
 
 #include <algorithm>
 
@@ -11,8 +12,7 @@ using namespace pp;
 using test::kDt;
 
 namespace {
-const char* kLevel4 = "levels/bamboo_forest/level_04.tmj";
-constexpr float kLeftWallFace = 800.f;  // right face of the left wall
+constexpr float kWallFace = 352.f;  // right face of the wall in tile column 10
 }  // namespace
 
 class WallMovement : public test::HeadlessTest {
@@ -23,10 +23,12 @@ class WallMovement : public test::HeadlessTest {
         Loadout loadout;
         loadout.abilities.doubleJump = jumpBoots;
         loadout.maxHealth = 1000;
-        session = std::make_unique<LevelSession>(renderer(), test::assetPath(kLevel4), data.player,
-                                                 data.enemies, data.bosses, loadout, LevelRecord{});
-        // Mid-air in the shaft, touching the left wall.
-        session->player().teleportToFeet({kLeftWallFace + 11.f, 560.f});
+        const auto map = test::derivedLevel(dir, "levels/bamboo_forest/level_03.tmj", {},
+                                            {"PlayerSpawn", "LevelExit"}, {{10, 4, 10, 19}});
+        session = std::make_unique<LevelSession>(renderer(), map, data.player, data.enemies, data.bosses,
+                                                 loadout, LevelRecord{});
+        // Mid-air beside the wall, touching it.
+        session->player().teleportToFeet({kWallFace + 11.f, 400.f});
     }
     void tick() {
         session->update(keys.input(), kDt);
@@ -47,6 +49,7 @@ class WallMovement : public test::HeadlessTest {
         return fastest;
     }
 
+    test::TempDir dir;
     test::GameData data;
     test::ScriptedInput keys;
     std::unique_ptr<LevelSession> session;

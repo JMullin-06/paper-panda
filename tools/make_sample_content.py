@@ -335,8 +335,9 @@ def level_03():
               extra_objects=extra)
 
 
-def level_04():
-    """Movement lab: a crouch tunnel, a wall-jump shaft and a pogo pit."""
+def _old_level_04_movement_lab():
+    """Not written any more: the previous level 4 (crouch tunnel, wall-jump shaft, pogo pit).
+    Raw material for later levels."""
     g = Grid(60, 28)
     for r in range(24, 28):                 # floor
         g.fill(r, 0, 59)
@@ -368,6 +369,52 @@ def level_04():
     write_map(f"{LEVEL_DIR}/level_04.tmj", g,
               spawn_feet=(3 * TILE + 16, 24 * TILE),
               exit_rect=(56 * TILE, 21 * TILE, 2 * TILE, 3 * TILE),
+              extra_objects=extra)
+
+
+def level_04():
+    """Jump Boots lab: double-jump practice ledge, a wall-jump shaft, then a shaft whose walls
+    start too high to grab without a double jump."""
+    g = Grid(72, 28)
+    for r in (26, 27):                  # solid floor, no pits: failure here only costs time
+        g.fill(r, 0, 71)
+    g.fill(22, 15, 18)                  # practice ledge, 4 tiles above the floor
+    g.fill(18, 19, 21)                  # secret ledge, 4 tiles above the practice ledge
+    for r in range(19, 26):             # shaft 1: walls at cols 29 and 33, 3 tiles apart
+        g.fill(r, 29, 29)
+        g.fill(r, 33, 33)
+    for r in (24, 25):                  # doorway at the foot of the left wall
+        g.cells[r][29] = 0
+    g.fill(19, 33, 40)                  # ledge at the top of shaft 1 (7 tiles up)
+    for r in range(1, 22):              # shaft 2: left wall hangs from the ceiling...
+        g.fill(r, 46, 46)
+    for r in range(17, 22):             # ...right wall starts 4 tiles above the floor: a single jump
+        g.fill(r, 50, 50)               # cannot get alongside it, a double jump can
+    g.fill(17, 50, 58)                  # exit ledge on top of the right wall
+
+    def hint(oid, name, col, cols, text):
+        return rect_obj(oid, name, "Hint", col * TILE, 21 * TILE, cols * TILE, 5 * TILE, {"text": text})
+
+    extra = [
+        point_obj(3, "boots", "AbilityPickup", 7 * TILE + 16, 26 * TILE, {"ability": "doubleJump"}),
+        hint(4, "hint_pickup", 3, 8, "Jump Boots! Walk into them to pick them up"),
+        hint(5, "hint_double", 11, 9, "Press {jump} again in mid-air to double jump\nReach the ledge above you"),
+        point_obj(6, "coin_a", "Coin", 10 * TILE + 16, 26 * TILE - 24),
+        point_obj(7, "coin_b", "Coin", 16 * TILE, 22 * TILE - 24),
+        point_obj(8, "coin_c", "Coin", 18 * TILE, 22 * TILE - 24),
+        point_obj(9, "relic_seal", "Relic", 20 * TILE + 16, 18 * TILE - 24, {"id": "master_seal"}),
+        point_obj(10, "checkpoint_a", "Checkpoint", 26 * TILE + 16, 26 * TILE),
+        hint(11, "hint_wall", 25, 9, "Push toward a wall to slide down it\nPress {jump} to kick off, then switch walls to climb"),
+        point_obj(12, "coin_d", "Coin", 31 * TILE + 16, 24 * TILE),
+        point_obj(13, "coin_e", "Coin", 36 * TILE + 16, 19 * TILE - 24),
+        point_obj(14, "checkpoint_b", "Checkpoint", 43 * TILE + 16, 26 * TILE),
+        hint(15, "hint_combo", 38, 9, "These walls start too high to reach\nDouble jump to grab one, then wall-jump upward"),
+        point_obj(16, "coin_f", "Coin", 48 * TILE + 16, 17 * TILE),
+        point_obj(17, "coin_g", "Coin", 54 * TILE + 16, 17 * TILE - 24),
+    ]
+    write_map(f"{LEVEL_DIR}/level_04.tmj", g,
+              spawn_feet=(2 * TILE + 16, 26 * TILE),
+              exit_rect=(56 * TILE, 14 * TILE, 2 * TILE, 3 * TILE),
               extra_objects=extra)
 
 

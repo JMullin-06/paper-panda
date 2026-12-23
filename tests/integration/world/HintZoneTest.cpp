@@ -24,7 +24,7 @@ class HintZones : public test::HeadlessTest {
   protected:
     void TearDown() override { session.reset(); }  // before the renderer (suite teardown)
     void open(const std::vector<json>& objects) {
-        session = std::make_unique<LevelSession>(renderer(), test::derivedLevel(dir, "levels/bamboo_forest/level_04.tmj", objects, {"PlayerSpawn", "LevelExit"}), data.player,
+        session = std::make_unique<LevelSession>(renderer(), test::derivedLevel(dir, "levels/bamboo_forest/level_03.tmj", objects, {"PlayerSpawn", "LevelExit"}), data.player,
                                                  data.enemies, data.bosses, Loadout{}, LevelRecord{});
         for (int i = 0; i < 30; ++i) {
             session->update(keys.input(), kDt);
@@ -38,11 +38,11 @@ class HintZones : public test::HeadlessTest {
 };
 
 TEST_F(HintZones, ShowsTheTextWhileThePlayerStandsInsideAndNotElsewhere) {
-    open({hint(100, 64, 700, 100, 80, "Hold {sprint} to run")});  // around the spawn (x 112, floor y 768)
+    open({hint(100, 40, 560, 120, 100, "Hold {sprint} to run")});  // around the spawn (x 80, floor y 640)
     ASSERT_NE(session->activeHint(), nullptr);
     EXPECT_EQ(*session->activeHint(), "Hold {sprint} to run");
 
-    session->player().teleportToFeet({1200.f, 768.f});
+    session->player().teleportToFeet({1200.f, 640.f});
     session->update(keys.input(), kDt);
     EXPECT_EQ(session->activeHint(), nullptr);
 }
@@ -53,8 +53,8 @@ TEST_F(HintZones, NoZonesMeansNoHint) {
 }
 
 TEST_F(HintZones, HintsWithoutTextOrShapeAreIgnoredNotFatal) {
-    json point = hint(101, 112, 768, 0, 0, "x");
+    json point = hint(101, 80, 640, 0, 0, "x");
     point["point"] = true;
-    open({hint(100, 64, 700, 100, 80, ""), point});
+    open({hint(100, 40, 560, 120, 100, ""), point});
     EXPECT_EQ(session->activeHint(), nullptr);
 }
