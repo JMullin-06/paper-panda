@@ -103,6 +103,7 @@ float hitStopFor(Sfx s) {
     case Sfx::WallBreak: return 0.09f;
     case Sfx::Hurt: return 0.08f;
     case Sfx::Death: return 0.15f;
+    case Sfx::BossDefeated: return 0.45f;  // the killing blow on a boss
     default: return 0.f;
   }
 }
@@ -203,7 +204,8 @@ void Game::updateAudio() {
 
   // Quieter music whenever something overlays the game.
   const bool ducked = state_ == State::Paused || state_ == State::Dead ||
-                      state_ == State::AbilityIntro || (session_ && isMenu(state_));
+                      state_ == State::AbilityIntro ||
+                      state_ == State::MapPieceReward || (session_ && isMenu(state_));
   if (ducked != musicDucked_) {
     musicDucked_ = ducked;
     audio_.setDucked(ducked);
@@ -884,6 +886,15 @@ void Game::loadLevel(std::size_t worldIndex, int levelNumber) {
   saveDirty_ = true;
   toastTime_ = 0.f;
 
+  // The island's last level owes its boss's map piece until you have picked it up.
+  if (levelNumber == world.levelCount && !world.mapPiece.empty() && !progress_.ownsMapPiece(world.mapPiece)) {
+    session_->setMapPieceReward(world.mapPiece);
+    if (progress_.levelProgress(world.id, levelNumber).bossDefeated) {
+      toastMessage_ = "THE MAP PIECE IS WAITING IN THE ARENA";
+      toastTime_ = 4.f;
+    }
+  }
+
   camera_.setBounds(session_->level().widthPx(), session_->level().heightPx());
   const SDL_FPoint c = session_->player().renderCenter(0.f);
   camera_.snapTo(c.x, c.y);
@@ -1055,6 +1066,13 @@ void Game::update(float dt) {
         state_ = State::Playing;
       }
       return;
+    case State::MapPieceReward:
+      introTime_ += dt;
+      session_->updateEffects(dt);
+      if (introTime_ >= kIntroPanelDelay && input_.pressed(Action::Interact)) {
+        state_ = State::Playing;
+      }
+      return;
     case State::Dead:
       deadTime_ += dt;
       session_->updateEffects(dt);
@@ -1146,10 +1164,16 @@ void Game::update(float dt) {
       saveGame();
       break;
     case LevelSession::Event::BossDefeated:
-      audio_.play(Sfx::BossDefeated);
-      toastMessage_ = "BOSS DEFEATED!";
+      toastMessage_ = session_->mapPiecePending() ? "BOSS DEFEATED! TAKE THE MAP PIECE" : "BOSS DEFEATED!";
       toastTime_ = 3.5f;
       progress_.markBossDefeated(world.id, levelNumber_);
+      saveGame();
+      break;
+    case LevelSession::Event::MapPieceCollected:
+      progress_.claimMapPiece(world.id, levelNumber_, session_->mapPieceId());  // permanent
+      state_ = State::MapPieceReward;
+      introTime_ = 0.f;
+      toastTime_ = 0.f;
       saveGame();
       break;
     case LevelSession::Event::SecretFound:
@@ -1215,6 +1239,29 @@ void Game::drawAbilityIntro(Renderer& r, float alpha) {
   lines.push_back(std::string(info->name) + " ACQUIRED!");
   lines.emplace_back();
   for (const std::string& line : abilityDetail(std::string(info->id))) lines.push_back(line);
+  lines.emplace_back();
+  lines.emplace_back("Press " + keyName(Action::Interact) + " to continue");
+  drawPanel(r, lines);
+}
+
+void Game::drawMapPieceReward(Renderer& r, float alpha) {
+  const SDL_FPoint c = session_->player().renderCenter(alpha);
+  const float rise = std::min(introTime_ / kIntroRiseTime, 1.f);
+  drawMapPieceIcon(r, camera_, {c.x, c.y - 30.f - rise * 22.f}, introTime_);
+  if (introTime_ < kIntroPanelDelay) return;
+
+  std::vector<std::string> lines{"MAP PIECE FOUND!", ""};
+  if (const MapPieceDef* piece = items_.mapPiece(session_->mapPieceId())) {
+    lines.push_back(piece->name);
+    for (const std::string& line : wrapText(piece->description, 56)) lines.push_back(line);
+    lines.emplace_back();
+  }
+  lines.emplace_back("Island complete!");
+  if (worldIndex_ + 1 < worlds_.worlds().size()) {
+    const WorldDef& next = worlds_.worlds()[worldIndex_ + 1];
+    lines.push_back(std::filesystem::exists(next.levelPath(1)) ? next.name + " is now open."
+                                                                : "Next island unlocked: coming soon.");
+  }
   lines.emplace_back();
   lines.emplace_back("Press " + keyName(Action::Interact) + " to continue");
   drawPanel(r, lines);
@@ -1341,6 +1388,7 @@ void Game::render(float alpha) {
   }
 
   if (state_ == State::AbilityIntro) drawAbilityIntro(r, alpha);
+  if (state_ == State::MapPieceReward) drawMapPieceReward(r, alpha);
   if (state_ == State::Dead) drawDeathScreen(r);
   if (state_ == State::Paused) {
     drawMenu(r, kLogicalW, kLogicalH, "PAUSED", menu_, "Esc: resume", MenuStyle::Panel);

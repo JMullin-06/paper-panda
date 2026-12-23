@@ -42,6 +42,11 @@ class Boss final : public Hurtable {
     void update(float dt, const Level& level, const SDL_FRect& playerBounds);
     void render(Renderer& r, const Camera& cam) const;
 
+    // Where the body is, even after death (hurtbox() is empty then).
+    SDL_FRect lastBody() const {
+        return bodyBox();
+    }
+
     // Hurtable. Hits only land while the boss is in a fightable state.
     SDL_FRect hurtbox() const override;
     bool takeHit(const Hit& hit) override;

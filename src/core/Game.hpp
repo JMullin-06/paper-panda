@@ -54,6 +54,7 @@ class Game {
         Playing,
         Paused,
         AbilityIntro,
+        MapPieceReward,
         LevelComplete,
         Dead
     };
@@ -70,6 +71,7 @@ class Game {
     void drawPanel(Renderer& r, const std::vector<std::string>& lines);
     void drawAbilityIntro(Renderer& r, float alpha);
     void drawDeathScreen(Renderer& r);
+    void drawMapPieceReward(Renderer& r, float alpha);
 
     // Menus
     void enterMenu(State menuState, int selected = 0);

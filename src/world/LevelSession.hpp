@@ -7,6 +7,7 @@
 #include "gameplay/Breakable.hpp"
 #include "gameplay/Collectible.hpp"
 #include "gameplay/Loadout.hpp"
+#include "gameplay/MapPiecePickup.hpp"
 #include "gameplay/Checkpoint.hpp"
 #include "gameplay/Enemy.hpp"
 #include "gameplay/EnemyDef.hpp"
@@ -41,11 +42,23 @@ namespace pp {
 class LevelSession {
 public:
   enum class Event { None, Respawned, ReachedExit, AbilityUnlocked, PlayerDied, CheckpointReached,
-                     BossDefeated, SecretFound, ItemFound };
+                     BossDefeated, SecretFound, ItemFound,
+                     MapPieceCollected };
   // `data` and `enemyDefs` must outlive the session.
   LevelSession(Renderer& renderer, const std::filesystem::path& mapFile, const PlayerData& data,
                const EnemyDatabase& enemyDefs, const BossDatabase& bossDefs,
                const Loadout& loadout, const LevelRecord& record);
+  // The island boss of this level still owes the player a map piece. It drops when the boss
+  // falls (or is already waiting, if the boss was beaten earlier but the piece was left behind).
+  // The exit stays shut until it is collected. Call once, right after construction.
+  void setMapPieceReward(std::string id);
+  bool mapPiecePending() const { return !mapPieceId_.empty() && !mapPieceTaken_; }
+  const std::string& mapPieceId() const { return mapPieceId_; }
+  // Where the dropped piece is, while it is lying in the level.
+  std::optional<SDL_FPoint> mapPiecePosition() const {
+    if (!mapPiece_) return std::nullopt;
+    return mapPiece_->feet();
+  }
   // One fixed step: player -> physics -> objects -> combat -> rule checks.
   Event update(const InputManager& input, float dt);
   // Cosmetic-only step, used while gameplay is frozen (intro panel, death, level complete).
@@ -138,6 +151,11 @@ private:
   void applyCue(const Boss::Cue& cue);
 
   std::vector<Boss> bosses_;  // zero or one
+  std::string mapPieceId_;                 // empty: no reward in this session
+  std::optional<MapPiecePickup> mapPiece_;  // present once dropped, until collected
+  bool mapPieceTaken_ = false;
+  bool bossBeatenBefore_ = false;  // from the save record
+  bool bossKillCued_ = false;      // the killing-blow sting has played
   SDL_FRect arena_{};
   std::vector<int> sealBlockers_;
   std::vector<SDL_FRect> sealRects_;

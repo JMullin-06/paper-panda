@@ -106,6 +106,7 @@ add_library(paperpanda_core STATIC
   src/gameplay/Player.cpp
   src/gameplay/SwordConfig.cpp
   src/gameplay/AbilityPickup.cpp
+  src/gameplay/MapPiecePickup.cpp
   src/gameplay/TrainingDummy.cpp
   src/world/TiledMap.cpp
   src/world/Hint.cpp
