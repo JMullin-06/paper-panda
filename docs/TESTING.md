@@ -113,9 +113,14 @@ Coverage (gcovr, `src/`, throw/unreachable branches excluded): **32.7 % lines (1
 | Player | 49 % | Movement, jump, wall contact, determinism |
 | Enemy | 44 % | Constructed by sessions only; **no state-machine tests yet** |
 | LevelSession | 28 % | Movement only; combat, pickups, checkpoints, boss untested |
-| Game, Boss, Platform, Breakable, Checkpoint, Coin, Collectible, Projectile, AbilityPickup, Menu, Hud, AudioManager, Backdrop | 0 % | **Not yet tested** |
+| Boss | not re-measured | Frog boss behaviour tests added after this measurement |
+| Game, Platform, Breakable, Checkpoint, Coin, Collectible, Projectile, AbilityPickup, Menu, Hud, AudioManager, Backdrop | 0 % | **Not yet tested** |
 
 These totals are far below the Stage-17 targets (≥ 90 % line / ≥ 85 % branch on critical logic). They are not claimed to be met.
+
+## Level checks
+
+`tests/unit/data/IslandProgressionTest.cpp` checks that each Island 1 level can be finished with the abilities earned so far, that abilities are picked up before they are needed, and that only level 5 has a boss. It uses `tests/helpers/Reachability.hpp`, a generous tile-grid approximation: a failure means a gap or ledge is very likely impossible, while a pass does not show that a jump is comfortable. It ignores hazards, treats gates as open and does not model moving or collapsing platforms (the test fails if a level adds one).
 
 ## Coverage matrix (planned vs. actual)
 
@@ -128,7 +133,7 @@ These totals are far below the Stage-17 targets (≥ 90 % line / ≥ 85 % branch
 | Level | via integration | partial | Done (loading, OOB, blockers) | pending |
 | Player | via integration | **pending** (state machine, coyote/buffer timing) | Movement done | pending |
 | Enemy | **pending** | **pending** (Idle/Patrol/Detect/Chase/Attack/Hurt/Dead transitions) | **pending** | pending |
-| Boss | **pending** | **pending** (phases) | **pending** | pending |
+| Boss | Definition validation | Phases, attack cycle, tongue, leap (charge/slam/rain **pending**) | Frog boss on the level 5 floor | pending |
 | Combat (Hit/Hurtable, sword, boomerang) | **pending** | **pending** | **pending** | pending |
 | Projectile, Platform, Breakable, Checkpoint, Coin, Collectible, AbilityPickup, TrainingDummy | **pending** | **pending** | **pending** | pending |
 | LevelSession | n/a | **pending** | Movement only | pending |

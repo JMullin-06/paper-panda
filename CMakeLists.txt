@@ -106,6 +106,7 @@ add_library(paperpanda_core STATIC
   src/gameplay/Player.cpp
   src/gameplay/SwordConfig.cpp
   src/gameplay/AbilityPickup.cpp
+  src/gameplay/MapPiecePickup.cpp
   src/gameplay/TrainingDummy.cpp
   src/world/TiledMap.cpp
   src/world/Hint.cpp
@@ -121,6 +122,7 @@ add_library(paperpanda_core STATIC
   src/progress/ProgressState.cpp
   src/gameplay/Coin.cpp
   src/ui/Menu.cpp
+  src/ui/SelectMenus.cpp
   src/gameplay/BossDef.cpp
   src/gameplay/Boss.cpp
   src/gameplay/Projectile.cpp

@@ -258,6 +258,7 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
   }
 
   // --- Boss encounter: one Boss + one BossArena (+ optional ArenaSeal) ---
+  bossBeatenBefore_ = record.bossDefeated;
   const auto bossObjs = level_.objectsOfType("Boss");
   const auto arenaObjs = level_.objectsOfType("BossArena");
   if (!bossObjs.empty() && !record.bossDefeated) {
@@ -373,6 +374,15 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
   player_.setSolidQuery([this](const SDL_FRect& r) { return level_.overlapsSolid(r); });
 }
 
+void LevelSession::setMapPieceReward(std::string id) {
+  const auto bossObjs = level_.objectsOfType("Boss");
+  if (id.empty() || bossObjs.empty()) return;  // nothing could ever drop it: don't lock the exit
+  if (bosses_.empty() && !bossBeatenBefore_) return;  // the boss failed to load
+  mapPieceId_ = std::move(id);
+  level_.setExitActive(false);
+  if (bosses_.empty()) mapPiece_.emplace(feetOf(*bossObjs.front()));
+}
+
 void LevelSession::respawnPlayer() {
   player_.revive(respawnFeet_);
   player_.resetBoomerang();
@@ -381,6 +391,7 @@ void LevelSession::respawnPlayer() {
   if (!bosses_.empty() && !bossHandled_) {  // dying mid-fight resets the whole encounter
     bosses_.front().reset();
     fightStarted_ = false;
+    bossKillCued_ = false;
     for (const int id : sealBlockers_) level_.setBlockerOpen(id, true);
   }
   projectiles_.clear();
@@ -482,6 +493,21 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
 
   if (bossDefeatedNow) return Event::BossDefeated;
 
+  if (mapPiece_) {
+    mapPiece_->update(dt, level_);
+    const SDL_FRect mb = mapPiece_->bounds();
+    if (mapPiece_->ready() && SDL_HasRectIntersectionFloat(&playerBox, &mb)) {
+      particles_.burst({mb.x + mb.w * 0.5f, mb.y + mb.h * 0.5f}, 40, {255, 225, 130, 255}, 220.f, 0.8f,
+                       {0.f, -80.f});
+      shake_ = std::max(shake_, 2.f);
+      sfx_.push_back(Sfx::AbilityUnlock);
+      mapPiece_.reset();
+      mapPieceTaken_ = true;
+      level_.setExitActive(true);
+      return Event::MapPieceCollected;
+    }
+  }
+
   bool itemFoundNow = false;
   for (Collectible& c : collectibles_) {
     c.update(dt);
@@ -551,7 +577,7 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
   if (secretFoundNow) return Event::SecretFound;
 
   // A "needsEnemiesDefeated" exit opens once nothing is left alive (boss levels use the boss).
-  if (exitNeedsClear_ && bosses_.empty()) level_.setExitActive(!exitWaitingForEnemies());
+  if (exitNeedsClear_ && bosses_.empty() && !mapPiecePending()) level_.setExitActive(!exitWaitingForEnemies());
   if (const auto& exit = level_.exitRect(); exit && level_.exitActive()) {
     if (SDL_HasRectIntersectionFloat(&playerBox, &*exit)) return Event::ReachedExit;
   }
@@ -579,10 +605,21 @@ bool LevelSession::updateBoss(float dt, const SDL_FRect& playerBox) {
   boss.update(dt, level_, playerBox);
   for (const Boss::Cue& c : boss.takeCues()) applyCue(c);
 
+  // The killing blow: one sting (Game also freezes the world on it) before the death plays out.
+  if (boss.dead() && !bossKillCued_) {
+    bossKillCued_ = true;
+    sfx_.push_back(Sfx::BossDefeated);
+    shake_ = std::max(shake_, 8.f);
+  }
+
   if (boss.defeated() && !bossHandled_) {
     bossHandled_ = true;
     for (const int id : sealBlockers_) level_.setBlockerOpen(id, true);
-    level_.setExitActive(true);
+    level_.setExitActive(!mapPiecePending());
+    if (mapPiecePending()) {  // drop it where the boss fell
+      const SDL_FRect body = boss.lastBody();
+      mapPiece_.emplace(SDL_FPoint{body.x + body.w * 0.5f, body.y + body.h});
+    }
     return true;
   }
   return false;
@@ -608,6 +645,9 @@ void LevelSession::applyCue(const Boss::Cue& cue) {
     case Boss::Cue::Type::SpikeLand:
       sfx_.push_back(Sfx::BossSpike);
       particles_.burst(cue.pos, 5, {170, 210, 120, 255}, 100.f, 0.3f);
+      break;
+    case Boss::Cue::Type::Tongue:
+      sfx_.push_back(Sfx::EnemyShoot);
       break;
     case Boss::Cue::Type::Death:
       sfx_.push_back(Sfx::BossDeath);
@@ -765,7 +805,8 @@ void LevelSession::resolvePlayerDamage() {
   for (const Boss& b : bosses_) {
     for (const DamageZone& z : b.damageZones()) {
       if (!SDL_HasRectIntersectionFloat(&pb, &z.rect)) continue;
-      damagePlayer(z.damage, pcx >= z.rect.x + z.rect.w * 0.5f ? 1.f : -1.f);
+      const float from = z.sourceX.value_or(z.rect.x + z.rect.w * 0.5f);
+      damagePlayer(z.damage, pcx >= from ? 1.f : -1.f);
       return;
     }
   }
@@ -803,6 +844,7 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
     for (const SDL_FRect& s : sealRects_) drawGate(r, cam, s, 0.f);  // sealed behind you
   }
   for (const Boss& b : bosses_) b.render(r, cam);
+  if (mapPiece_) mapPiece_->render(r, cam);
 
   if (!player_.blinkHidden()) {
     const SDL_FPoint sp = player_.spritePosition(alpha);

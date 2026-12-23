@@ -16,7 +16,20 @@ AttackType parseType(const std::string& s, const std::string& where) {
         return AttackType::Slam;
     if (s == "rain")
         return AttackType::Rain;
-    throw std::runtime_error(where + ": unknown attack type '" + s + "' (charge, slam or rain)");
+    if (s == "leap")
+        return AttackType::Leap;
+    if (s == "tongue")
+        return AttackType::Tongue;
+    throw std::runtime_error(where + ": unknown attack type '" + s +
+                             "' (charge, slam, rain, leap or tongue)");
+}
+
+BossLook parseLook(const std::string& s, const std::string& where) {
+    if (s == "warden")
+        return BossLook::Warden;
+    if (s == "frog")
+        return BossLook::Frog;
+    throw std::runtime_error(where + ": unknown look '" + s + "' (warden or frog)");
 }
 
 void validateAttack(const BossAttackDef& a, const std::string& where) {
@@ -26,12 +39,19 @@ void validateAttack(const BossAttackDef& a, const std::string& where) {
         ok = ok && a.speed > 0.f && a.wallStun >= 0.f && a.maxTime > 0.f;
         break;
     case AttackType::Slam:
+    case AttackType::Leap: // same jump and shockwave, so the same fields
         ok = ok && a.leapSpeedX > 0.f && a.leapSpeedY > 0.f && a.waveSpeed > 0.f &&
              a.waveHeight > 0.f && a.waveWidth > 0.f && a.waveDamage >= 0 && a.waveLife > 0.f;
         break;
     case AttackType::Rain:
         ok = ok && a.count >= 1 && a.stagger >= 0.f && a.fallSpeed > 0.f && a.spikeWidth > 0.f &&
              a.spikeHeight > 0.f;
+        break;
+    case AttackType::Tongue:
+        ok = ok && a.tongueReach > 0.f && a.tongueThickness > 0.f &&
+             a.tongueHeight >= a.tongueThickness * 0.5f && a.extendTime > 0.f &&
+             a.holdTime >= 0.f && a.retractTime > 0.f &&
+             a.extendTime + a.holdTime + a.retractTime <= 3.f;
         break;
     }
     if (!ok)
@@ -64,6 +84,7 @@ BossDatabase BossDatabase::load(const std::filesystem::path& file) {
             BossDef d;
             d.id = id;
             d.name = b.value("name", id);
+            d.look = parseLook(b.value("look", std::string("warden")), bw);
             d.maxHealth = b.value("maxHealth", d.maxHealth);
             d.width = b.value("width", d.width);
             d.height = b.value("height", d.height);
@@ -104,6 +125,12 @@ BossDatabase BossDatabase::load(const std::filesystem::path& file) {
                 ad.fallSpeed = a.value("fallSpeed", ad.fallSpeed);
                 ad.spikeWidth = a.value("spikeWidth", ad.spikeWidth);
                 ad.spikeHeight = a.value("spikeHeight", ad.spikeHeight);
+                ad.tongueReach = a.value("tongueReach", ad.tongueReach);
+                ad.tongueThickness = a.value("tongueThickness", ad.tongueThickness);
+                ad.tongueHeight = a.value("tongueHeight", ad.tongueHeight);
+                ad.extendTime = a.value("extendTime", ad.extendTime);
+                ad.holdTime = a.value("holdTime", ad.holdTime);
+                ad.retractTime = a.value("retractTime", ad.retractTime);
                 validateAttack(ad, bw + ", attack '" + key + "'");
                 d.attacks.emplace(key, ad);
             }

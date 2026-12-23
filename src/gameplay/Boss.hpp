@@ -5,6 +5,7 @@
 #include "render/Renderer.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <random>
 #include <utility>
 #include <vector>
@@ -17,6 +18,7 @@ class Level;
 struct DamageZone {
     SDL_FRect rect;
     int damage;
+    std::optional<float> sourceX{}; // knock the player away from here, not from the rect's middle
 };
 
 // A multi-phase boss driven entirely by its BossDef. Position is the
@@ -27,7 +29,7 @@ class Boss final : public Hurtable {
 
     // Things that happened this tick, for the session's particles, shake and (later) audio.
     struct Cue {
-        enum class Type { Roar, Land, WallHit, SpikeLand, Death };
+        enum class Type { Roar, Land, WallHit, SpikeLand, Tongue, Death };
         Type type;
         SDL_FPoint pos;
     };
@@ -39,6 +41,11 @@ class Boss final : public Hurtable {
     void reset(); // back to Dormant at the spawn point, full health
     void update(float dt, const Level& level, const SDL_FRect& playerBounds);
     void render(Renderer& r, const Camera& cam) const;
+
+    // Where the body is, even after death (hurtbox() is empty then).
+    SDL_FRect lastBody() const {
+        return bodyBox();
+    }
 
     // Hurtable. Hits only land while the boss is in a fightable state.
     SDL_FRect hurtbox() const override;
@@ -61,6 +68,17 @@ class Boss final : public Hurtable {
     }
     int phase() const {
         return phase_;
+    }
+    // The attack being telegraphed, performed or recovered from; nullptr otherwise.
+    const BossAttackDef* currentAttack() const {
+        const bool busy =
+            state_ == State::Telegraph || state_ == State::Active || state_ == State::Recover;
+        return busy ? attack_ : nullptr;
+    }
+    // The tongue's current hitbox while it is out.
+    std::optional<SDL_FRect> tongueRect() const;
+    int facing() const {
+        return facing_;
     }
     float barReveal() const; // 0..1: how much of the health bar has "filled in"
 
@@ -103,7 +121,9 @@ class Boss final : public Hurtable {
 
     void beginAttack(float playerX);
     void beginActive();
-    void afterMove(bool hitWall);
+    void afterMove(const Level& level, bool hitWall);
+    void extendTongue(const Level& level);
+    SDL_FRect tongueBox(float length) const;
     void chooseRainLanes(float playerX);
     void spawnWaves();
     void spawnSpike(float x);
@@ -111,6 +131,8 @@ class Boss final : public Hurtable {
     bool moveX(const Level& level, float dx); // true if it hit a wall or the arena edge
     void moveY(const Level& level, float dy);
 
+    void drawWarden(Renderer& r, const Camera& cam, SDL_Color body) const;
+    void drawFrog(Renderer& r, const Camera& cam, SDL_Color body) const;
     void drawTelegraph(Renderer& r, const Camera& cam) const;
     void drawLanes(Renderer& r, const Camera& cam, std::size_t from, SDL_Color color) const;
 
@@ -121,7 +143,7 @@ class Boss final : public Hurtable {
     float vx_ = 0.f, vy_ = 0.f;
     int facing_ = -1;
     bool grounded_ = false;
-    bool airborne_ = false; // slam: has left the ground
+    bool airborne_ = false; // slam / leap: has left the ground
     bool stunned_ = false;  // dazed after a charge into a wall
 
     State state_ = State::Dormant;
@@ -131,7 +153,8 @@ class Boss final : public Hurtable {
     int phase_ = 0;
     int attackIdx_ = 0;
     const BossAttackDef* attack_ = nullptr;
-    float markX_ = 0.f;         // slam landing spot
+    float markX_ = 0.f; // slam / leap landing spot
+    float tongueLen_ = 0.f;
     std::vector<float> rainXs_; // spike lanes
     int rainSpawned_ = 0;
     float flash_ = 0.f;

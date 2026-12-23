@@ -16,6 +16,11 @@ void ProgressState::markLevelComplete(const std::string& worldId, int levelNumbe
   r.checkpoint = -1;  // a replay starts from the beginning
 }
 
+bool ProgressState::claimMapPiece(const std::string& worldId, int levelNumber, const std::string& pieceId) {
+  markLevelComplete(worldId, levelNumber);
+  return addMapPiece(pieceId);
+}
+
 bool ProgressState::levelComplete(const std::string& worldId, int levelNumber) const {
   const auto it = levels_.find(levelKey(worldId, levelNumber));
   return it != levels_.end() && it->second.complete;

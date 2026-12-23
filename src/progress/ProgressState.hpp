@@ -73,6 +73,8 @@ public:
   bool addMapPiece(const std::string& id) { return mapPieces_.insert(id).second; }
   bool ownsMapPiece(const std::string& id) const { return mapPieces_.count(id) > 0; }
   const std::set<std::string>& mapPieces() const { return mapPieces_; }
+  // Picking up a boss's piece: owns it and completes the boss level (false if already owned).
+  bool claimMapPiece(const std::string& worldId, int levelNumber, const std::string& pieceId);
 
   // Save migration: forget a world's per-level records (its levels were redesigned) but keep
   // the heart containers found there, since those are permanent upgrades.
