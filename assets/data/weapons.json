@@ -1,4 +1,8 @@
 {
+  "catalog": [
+    { "id": "sword", "name": "Sword", "slot": "melee", "ability": "sword" },
+    { "id": "boomerang", "name": "Boomerang", "slot": "ranged", "ability": "boomerang" }
+  ],
   "sword": {
     "comboWindow": 0.30,
     "cooldown": 0.35,
@@ -17,11 +21,11 @@
   "boomerang": {
     "damage": 8,
     "knockback": [170, -90],
-    "throwSpeed": 420,
-    "outTime": 0.9,
-    "curveAccel": 100,
-    "returnAccel": 1600,
-    "returnMaxSpeed": 460,
+    "throwSpeed": 640,
+    "outTime": 0.6,
+    "returnStartSpeed": 250,
+    "returnAccel": 3000,
+    "returnMaxSpeed": 900,
     "catchRadius": 16,
     "hitSize": 14,
     "cooldown": 0.25,

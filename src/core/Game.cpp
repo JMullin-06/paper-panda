@@ -36,7 +36,9 @@ constexpr float kDeathFadeTime = 0.6f;
 // Order must match the Action enum.
 constexpr std::array<const char*, kActionCount> kActionLabels = {
     "Move left", "Move right", "Move up", "Move down", "Jump",
-    "Sprint", "Sword attack", "Boomerang", "Interact", "Pause"};
+    "Sprint", "Sword attack", "Boomerang", "Interact", "Pause",
+    "Attack up", "Attack down", "Attack left", "Attack right",
+    "Melee weapon", "Ranged weapon", "Magic weapon"};
 
 constexpr std::array<std::pair<int, int>, 4> kWindowSizes = {
     {{960, 540}, {1280, 720}, {1600, 900}, {1920, 1080}}};
@@ -118,6 +120,7 @@ Game::Game() {
   playerData_.animations = AnimationSet::load(kAnimationsPath);
   playerData_.sword = SwordConfig::load(kWeaponsPath);
   playerData_.boomerang = BoomerangConfig::load(kWeaponsPath);
+  playerData_.weapons = WeaponCatalog::load(kWeaponsPath);
   enemies_ = EnemyDatabase::load(kEnemiesPath);
   bosses_ = BossDatabase::load(kBossesPath);
   themes_ = ThemeDatabase::load(kThemesPath);
@@ -436,9 +439,9 @@ std::string Game::keyName(Action a) const {
 std::vector<std::string> Game::abilityDetail(const std::string& id) const {
   const auto keys = [&](Action a) { return bindingList(input_.bindings(a)); };
   if (id == "sword") {
-    return {"Attack: " + keys(Action::SwordAttack) + " (chain up to 3 hits).",
-            "Hold " + keys(Action::MoveUp) + " to strike up, " + keys(Action::MoveDown) +
-                " in midair to strike down.",
+    return {"Strike any of 8 ways: " + keys(Action::AttackUp) + ", " + keys(Action::AttackDown) + ", " +
+                keys(Action::AttackLeft) + ", " + keys(Action::AttackRight) + ".",
+            "Or " + keys(Action::SwordAttack) + " to strike ahead. Chain 3 hits.",
             "A down-strike on an enemy or spikes bounces you up."};
   }
   if (id == "doubleJump") {
@@ -447,7 +450,8 @@ std::vector<std::string> Game::abilityDetail(const std::string& id) const {
             "The extra jump comes back when you land or bounce off something."};
   }
   if (id == "boomerang") {
-    return {"Throw: " + keys(Action::BoomerangThrow) + ". It curves back to you.",
+    return {"Throw 8 ways: press " + keys(Action::WeaponRanged) + ", then the arrows,",
+            "or " + keys(Action::BoomerangThrow) + ". It flies straight back to you.",
             "It hits on the way out and on the way back.",
             "Throw again once it returns. It also trips switches."};
   }

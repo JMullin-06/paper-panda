@@ -123,6 +123,7 @@ int ProgressState::upgradeLevel(const std::string& id) const {
 Loadout ProgressState::loadout(int baseMaxHealth, const ItemDatabase& items) const {
   Loadout l;
   l.abilities = abilities_;
+  l.equippedWeapons = equippedWeapons_;
   l.maxHealth = baseMaxHealth + heartCount();
   l.relics = relics_;
   for (const UpgradeDef& u : items.upgrades()) {

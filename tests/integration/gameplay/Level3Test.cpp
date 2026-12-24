@@ -82,9 +82,10 @@ class Level3Run : public test::HeadlessTest {
                 keys.release(SDL_SCANCODE_D);
             }
             if (atSpikes && !crossing && throwBoomerang && --throwGap <= 0) {
-                keys.click(SDL_BUTTON_RIGHT, true);
-                keys.click(SDL_BUTTON_RIGHT, false);
+                keys.press(SDL_SCANCODE_RIGHT);
                 throwGap = 45;
+            } else if (throwGap == 40) {
+                keys.release(SDL_SCANCODE_RIGHT);
             }
             if (atSpikes && !crossing && out.ticks > 60 * 12) {  // twelve seconds is plenty
                 crossing = true;
@@ -137,10 +138,8 @@ TEST_F(Level3Run, TheBoomerangKillsTheBat) {
     keys.press(SDL_SCANCODE_D);
     bool batDied = false;
     for (int i = 0; i < 60 * 20 && !batDied; ++i) {
-        if (i % 40 == 5) {
-            keys.click(SDL_BUTTON_RIGHT, true);
-            keys.click(SDL_BUTTON_RIGHT, false);
-        }
+        if (i % 40 == 5) keys.press(SDL_SCANCODE_RIGHT);
+        if (i % 40 == 10) keys.release(SDL_SCANCODE_RIGHT);
         session->update(keys.input(), kDt);
         keys.endTick();
         for (Sfx c : session->takeSfx())

@@ -16,6 +16,7 @@ struct GameData {
         player.animations = AnimationSet::load(assetPath("data/panda_animations.json"));
         player.sword = SwordConfig::load(assetPath("data/weapons.json"));
         player.boomerang = BoomerangConfig::load(assetPath("data/weapons.json"));
+        player.weapons = WeaponCatalog::load(assetPath("data/weapons.json"));
         enemies = EnemyDatabase::load(assetPath("data/enemies.json"));
         bosses = BossDatabase::load(assetPath("data/bosses.json"));
     }

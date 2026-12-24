@@ -107,6 +107,7 @@ public:
   }
   // Re-applies upgrade bonuses mid-level (after buying in the shop from the pause menu).
   void applyLoadout(const Loadout& loadout) {
+    player_.weapons().equipped = loadout.equippedWeapons;  // the active slot is kept
     player_.setDamageBonus(loadout.swordDamageBonus);
     boomerang_.setDamageBonus(loadout.boomerangDamageBonus);
   }
@@ -130,6 +131,7 @@ public:
   Level& level() { return level_; }
   const Level& level() const { return level_; }
   Player& player() { return player_; }
+  const Boomerang& boomerang() const { return boomerang_; }
   const Player& player() const { return player_; }
 
 private:

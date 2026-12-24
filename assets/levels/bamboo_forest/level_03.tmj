@@ -1531,7 +1531,7 @@
       {
        "name": "text",
        "type": "string",
-       "value": "Press {boomerangThrow} to throw it. It flies out and comes back\nYou can throw again once you catch it"
+       "value": "Throw: {attackLeft} {attackRight} {attackUp} {attackDown}. Two together go diagonally\nIt flies straight back. Catch it to throw again"
       }
      ]
     },
@@ -1592,7 +1592,7 @@
       {
        "name": "text",
        "type": "string",
-       "value": "A paper bat! The boomerang hits it from afar,\nboth on the way out and on the way back"
+       "value": "A paper bat! Hit it from afar with the boomerang\n{weaponMelee} holds the sword, {weaponRanged} holds the boomerang"
       }
      ]
     },
@@ -1658,7 +1658,7 @@
       {
        "name": "text",
        "type": "string",
-       "value": "Spikes block the way, and a gate blocks the exit\nThrow the boomerang at the lever to open it"
+       "value": "Spikes and a gate block the way\nHold the boomerang ({weaponRanged}) and throw it at the lever"
       }
      ]
     },

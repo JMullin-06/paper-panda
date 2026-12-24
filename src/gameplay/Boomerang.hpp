@@ -11,8 +11,8 @@ namespace pp {
 
 class Level;
 
-// The single in-flight boomerang. It goes out along the throw direction while
-// curving sideways, turns, then homes back onto the player. Each leg has its
+// The single in-flight boomerang. It goes out in a straight line, turns, then
+// flies directly at wherever the player is now, through walls. Each leg has its
 // own attack id, so a target can be hit once going out and once coming back.
 class Boomerang {
   public:
@@ -24,7 +24,7 @@ class Boomerang {
         bonus_ = bonus;
     }
 
-    // `dir` must be normalized; `facing` is +1 / -1 and sets the curve side.
+    // `dir` must be normalized; `facing` is +1 / -1.
     void throwFrom(SDL_FPoint origin, SDL_FPoint dir, int facing);
     // Returns true on the tick it is caught.
     bool update(float dt, const Level& level, SDL_FPoint playerCenter);
@@ -61,7 +61,7 @@ class Boomerang {
     int bonus_ = 0;
     Phase phase_ = Phase::Idle;
     SDL_FPoint pos_{}, prev_{}, vel_{};
-    SDL_FPoint dir_{1.f, 0.f}, perp_{0.f, -1.f};
+    SDL_FPoint dir_{1.f, 0.f};
     int facing_ = 1;
     float time_ = 0.f;
     float returnTime_ = 0.f;

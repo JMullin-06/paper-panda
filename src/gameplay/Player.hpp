@@ -5,6 +5,7 @@
 #include "gameplay/FxCue.hpp"
 #include "gameplay/PlayerConfig.hpp"
 #include "gameplay/PlayerData.hpp"
+#include "input/AttackInput.hpp"
 #include "input/InputManager.hpp"
 #include "physics/PhysicsWorld.hpp"
 #include "render/Animator.hpp"
@@ -13,6 +14,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -20,16 +22,14 @@ namespace pp {
 
 // A live sword hitbox this tick, plus what it delivers.
 struct SwordStrike {
-  SDL_FRect rect;
+  StrikeArea area;
   Hit hit;
-  AttackDir dir = AttackDir::Forward;
+  Aim dir;
 };
 
 // What to draw for the slash effect.
 struct SlashVisual {
-  SDL_FRect rect;
-  AttackDir dir;
-  int facing;      // +1 right, -1 left
+  StrikeArea area;
   float progress;  // 0 at the start of the active window, 1 when fully faded
 };
 
@@ -86,6 +86,13 @@ public:
   bool wallSliding() const { return wallSliding_; }
   // Down-strike bounce. Returns false if this strike already bounced.
   bool pogo(std::uint32_t attackId);
+  // --- Weapons ---
+  WeaponInventory& weapons() { return weapons_; }
+  WeaponSlot activeSlot() const { return weapons_.active(); }
+  bool weaponAvailable(WeaponSlot slot) const { return weapons_.available(data_.weapons, slot, abilities_); }
+  const WeaponDef* weapon(WeaponSlot slot) const { return weapons_.weapon(data_.weapons, slot); }
+  // A newly found weapon goes straight into your hands (no-op if `abilityId` grants none).
+  void selectWeaponFor(std::string_view abilityId);
   Abilities& abilities() { return abilities_; }
   const Abilities& abilities() const { return abilities_; }
 
@@ -138,19 +145,28 @@ private:
 
   // Boomerang state
   bool boomerangBusy_ = false;  // thrown and not yet caught
+  Aim throwAim_;                // arrow throw waiting out its two-press window
+  float throwAimTime_ = 0.f;
+  void startThrow();
   float throwCooldown_ = 0.f;
   float throwTimer_ = 0.f;      // > 0 while the throw pose plays
   std::optional<BoomerangThrow> pendingThrow_;
 
+  void updateWeaponSwitch(const InputManager& input);
   void updateSword(const InputManager& input, float dt, float& vx);
-  void startAttack(int step, const InputManager& input, float& vx);
+  // `arrows` empty: a mouse attack, aimed by facing and the move keys as before.
+  void startAttack(int step, const InputManager& input, Aim arrows, float& vx);
+  void aimAttack(Aim aim);
+  // Arrow attacks may still be re-aimed until the hitbox goes live.
+  bool aimOpen() const { return aimingWithArrows_ && attacking() && attackTime_ < currentStep().windup; }
   void cancelAttack();
-  SDL_FRect swordRectAt(SDL_FPoint center, const SwordStep& step, AttackDir dir, int facing) const;
+  StrikeArea strikeAreaAt(SDL_FPoint center, const SwordStep& step) const;
   SDL_FPoint knockbackFor(const SwordStep& step) const;
 
   const PlayerData& data_;
   const PlayerConfig& cfg_;
   Abilities abilities_;
+  WeaponInventory weapons_;
   StateAnims anim_;
   std::vector<Animation> swordAnims_;  // one per combo step, fps fitted to the step duration
   b2BodyId body_ = b2_nullBodyId;
@@ -183,7 +199,11 @@ private:
   int nextComboStep_ = 0;      // step a click within comboTimer_ will start
   float comboTimer_ = 0.f;
   float swordCooldown_ = 0.f;
-  AttackDir attackDir_ = AttackDir::Forward;
+  Aim attackAim_{1, 0};
+  bool aimingWithArrows_ = false;
+  AttackInput attackInput_;
+  Aim queuedAim_;           // arrows for the queued combo step (empty: it was a mouse click)
+  float queuedAge_ = 0.f;
   int attackFacing_ = 1;
   std::uint32_t attackId_ = 0;
 

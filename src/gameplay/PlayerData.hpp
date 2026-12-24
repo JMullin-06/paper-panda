@@ -2,6 +2,7 @@
 #include "gameplay/BoomerangConfig.hpp"
 #include "gameplay/PlayerConfig.hpp"
 #include "gameplay/SwordConfig.hpp"
+#include "gameplay/WeaponInventory.hpp"
 #include "render/AnimationSet.hpp"
 
 namespace pp {
@@ -12,6 +13,7 @@ struct PlayerData {
     PlayerConfig movement;
     SwordConfig sword;
     BoomerangConfig boomerang;
+    WeaponCatalog weapons;
     AnimationSet animations;
 };
 

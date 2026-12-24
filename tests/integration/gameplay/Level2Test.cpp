@@ -79,9 +79,10 @@ class Level2Run : public test::HeadlessTest {
             }
             if (holdJump > 0 && --holdJump == 0) keys.release(SDL_SCANCODE_SPACE);
             if (fight && p.feet().x >= kFightFromX && --swingGap <= 0) {
-                keys.click(SDL_BUTTON_LEFT, true);
-                keys.click(SDL_BUTTON_LEFT, false);
+                keys.press(SDL_SCANCODE_RIGHT);
                 swingGap = 14;
+            } else if (swingGap == 12) {
+                keys.release(SDL_SCANCODE_RIGHT);
             }
             const auto ev = session->update(keys.input(), kDt);
             keys.endTick();

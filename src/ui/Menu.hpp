@@ -36,6 +36,9 @@ enum class MenuStyle {
     Panel // a centered panel over the dimmed game (pause menu)
 };
 
+// First row to draw when only `capacity` of `count` rows fit, keeping `selected` in view.
+int firstVisibleRow(int count, int selected, int capacity);
+
 // Draws a menu (screen space).
 void drawMenu(Renderer& r, int logicalW, int logicalH, const std::string& title,
               const MenuList& menu, const std::string& footer,
