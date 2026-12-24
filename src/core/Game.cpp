@@ -439,9 +439,9 @@ std::string Game::keyName(Action a) const {
 std::vector<std::string> Game::abilityDetail(const std::string& id) const {
   const auto keys = [&](Action a) { return bindingList(input_.bindings(a)); };
   if (id == "sword") {
-    return {"Attack: " + keys(Action::SwordAttack) + " (chain up to 3 hits).",
-            "Hold " + keys(Action::MoveUp) + " to strike up, " + keys(Action::MoveDown) +
-                " in midair to strike down.",
+    return {"Strike any of 8 ways: " + keys(Action::AttackUp) + ", " + keys(Action::AttackDown) + ", " +
+                keys(Action::AttackLeft) + ", " + keys(Action::AttackRight) + ".",
+            "Or " + keys(Action::SwordAttack) + " to strike ahead. Chain 3 hits.",
             "A down-strike on an enemy or spikes bounces you up."};
   }
   if (id == "doubleJump") {

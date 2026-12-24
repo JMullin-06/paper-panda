@@ -1,30 +1,10 @@
 #pragma once
+#include "combat/Hit.hpp"
 #include "input/InputManager.hpp"
 
 #include <SDL3/SDL.h>
 
 namespace pp {
-
-// Which way an attack points, one step per axis: x -1 left / +1 right, y -1 up / +1 down.
-struct Aim {
-    int x = 0;
-    int y = 0;
-
-    bool any() const {
-        return x != 0 || y != 0;
-    }
-    // Takes over every axis `newer` points along, keeping the other. This is how two arrow
-    // presses a few ticks apart become one diagonal.
-    void merge(Aim newer) {
-        if (newer.x != 0)
-            x = newer.x;
-        if (newer.y != 0)
-            y = newer.y;
-    }
-    // Unit length (diagonals included), or {0, 0} when not aiming.
-    SDL_FPoint direction() const;
-    bool operator==(const Aim&) const = default;
-};
 
 // Turns the four attack actions into an Aim. Holding opposite keys, the last one pressed wins.
 class AttackInput {

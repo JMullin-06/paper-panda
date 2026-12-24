@@ -21,35 +21,24 @@ SDL_FPoint feetOf(const TiledObject& o) {
 // Placeholder slash: a lens of strips that sweeps outward from the body and fades.
 void drawSlash(Renderer& r, const Camera& cam, const SlashVisual& s) {
   constexpr int kStrips = 8;
+  constexpr float kDot = 4.f;
   const float reveal = std::min(1.f, s.progress * 3.f);
   const int shown = std::max(1, static_cast<int>(std::ceil(reveal * kStrips)));
   const Uint8 alpha = static_cast<Uint8>(std::clamp((1.f - s.progress) * 235.f, 0.f, 255.f));
   const SDL_Color color{255, 250, 235, alpha};
-  const SDL_FRect& b = s.rect;
+  const StrikeArea& a = s.area;
+  const float step = (a.to - a.from) / static_cast<float>(kStrips);
 
   for (int i = 0; i < shown; ++i) {
     const float lens =
         std::sin((static_cast<float>(i) + 0.5f) / static_cast<float>(kStrips) * std::numbers::pi_v<float>);
-    const float fi = static_cast<float>(i);
-    switch (s.dir) {
-      case AttackDir::Forward: {
-        const float w = b.w / static_cast<float>(kStrips);
-        const float h = std::max(2.f, b.h * lens);
-        const float x = s.facing > 0 ? b.x + w * fi : b.x + b.w - w * (fi + 1.f);
-        r.fillRect({x, b.y + (b.h - h) * 0.5f, w, h}, color, cam);
-        break;
-      }
-      case AttackDir::Up: {
-        const float h = b.h / static_cast<float>(kStrips);
-        const float w = std::max(2.f, b.w * lens);
-        r.fillRect({b.x + (b.w - w) * 0.5f, b.y + b.h - h * (fi + 1.f), w, h}, color, cam);
-        break;
-      }
-      case AttackDir::Down: {
-        const float h = b.h / static_cast<float>(kStrips);
-        const float w = std::max(2.f, b.w * lens);
-        r.fillRect({b.x + (b.w - w) * 0.5f, b.y + h * fi, w, h}, color, cam);
-        break;
+    const float half = std::max(1.f, a.halfWidth * lens);
+    // Small squares, so the same code draws level, upright and diagonal slashes.
+    for (float along = a.from + step * static_cast<float>(i); along < a.from + step * static_cast<float>(i + 1);
+         along += kDot) {
+      for (float across = -half; across < half; across += kDot) {
+        const SDL_FPoint p = a.at(along + kDot * 0.5f, across + kDot * 0.5f);
+        r.fillRect({p.x - kDot * 0.5f, p.y - kDot * 0.5f, kDot, kDot}, color, cam);
       }
     }
   }
@@ -99,14 +88,25 @@ void drawSwitch(Renderer& r, const Camera& cam, const SDL_FRect& rc, bool on, fl
 
 // Applies one weapon hit (sword strike or boomerang leg) to every living target
 // it overlaps (once per attack id, enforced by each target) and spawns feedback.
-template <class T>
-void hitTargets(std::vector<T>& targets, const SDL_FRect& area, const Hit& hit,
+bool overlaps(const SDL_FRect& area, const SDL_FRect& box) { return SDL_HasRectIntersectionFloat(&area, &box); }
+bool overlaps(const StrikeArea& area, const SDL_FRect& box) { return area.overlaps(box); }
+
+// Where an area and a target meet, for the impact effects.
+SDL_FRect impactRect(const SDL_FRect& area, const SDL_FRect& box) {
+  SDL_FRect out{};
+  SDL_GetRectIntersectionFloat(&area, &box, &out);
+  return out;
+}
+SDL_FRect impactRect(const StrikeArea& area, const SDL_FRect& box) { return impactRect(area.bounds(), box); }
+
+template <class T, class Area>
+void hitTargets(std::vector<T>& targets, const Area& area, const Hit& hit,
                 ParticleSystem& particles, float& shake, std::vector<Sfx>& sfx) {
   for (T& t : targets) {
     if (t.dead()) continue;
     const SDL_FRect box = t.hurtbox();
-    SDL_FRect overlap;
-    if (!SDL_GetRectIntersectionFloat(&area, &box, &overlap)) continue;
+    if (!overlaps(area, box)) continue;
+    const SDL_FRect overlap = impactRect(area, box);
     if (!t.takeHit(hit)) continue;
     if constexpr (std::is_same_v<T, Breakable>) {
       sfx.push_back(t.dead() ? Sfx::WallBreak : Sfx::Hit);
@@ -699,24 +699,25 @@ void LevelSession::resolveSwordHits() {
   const auto strike = player_.activeStrike();
   if (!strike) return;
   const std::size_t sfxBefore = sfx_.size();
-  hitTargets(dummies_, strike->rect, strike->hit, particles_, shake_, sfx_);
-  hitTargets(enemies_, strike->rect, strike->hit, particles_, shake_, sfx_);
-  hitTargets(bosses_, strike->rect, strike->hit, particles_, shake_, sfx_);
-  hitTargets(breakables_, strike->rect, strike->hit, particles_, shake_, sfx_);
+  hitTargets(dummies_, strike->area, strike->hit, particles_, shake_, sfx_);
+  hitTargets(enemies_, strike->area, strike->hit, particles_, shake_, sfx_);
+  hitTargets(bosses_, strike->area, strike->hit, particles_, shake_, sfx_);
+  hitTargets(breakables_, strike->area, strike->hit, particles_, shake_, sfx_);
   for (Projectile& p : projectiles_) {  // slash enemy shots out of the air
     const SDL_FRect pr = p.rect();
-    if (!SDL_HasRectIntersectionFloat(&strike->rect, &pr)) continue;
+    if (!strike->area.overlaps(pr)) continue;
     p.kill();
     sfx_.push_back(Sfx::ProjectileBreak);
     particles_.burst(p.pos(), 6, {250, 220, 120, 255}, 140.f, 0.25f);
   }
 
-  // Down-strike pogo: hitting anything below (a target, a breakable, a shot or spikes) bounces you.
-  if (strike->dir == AttackDir::Down) {
+  // Down-strike pogo: in the air, hitting anything with a downward strike (straight or diagonal)
+  // bounces you: a target, a breakable, a shot or spikes.
+  if (strike->dir.y > 0 && !player_.grounded()) {
     const bool hitSomething = sfx_.size() > sfxBefore;
     bool hitSpikes = false;
     for (const Hazard& h : hazards_) {
-      if (SDL_HasRectIntersectionFloat(&strike->rect, &h.rect)) hitSpikes = true;
+      if (strike->area.overlaps(h.rect)) hitSpikes = true;
     }
     if ((hitSomething || hitSpikes) && player_.pogo(strike->hit.attackId) && !hitSomething) {
       sfx_.push_back(Sfx::Clink);  // spikes are silent otherwise
@@ -879,7 +880,9 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
     for (const Projectile& p : projectiles_) r.strokeRect(p.rect(), {240, 60, 60, 255}, cam);
     for (const Secret& s : secrets_) r.strokeRect(s.rect, {80, 140, 240, 255}, cam);
     if (boomerang_.active()) r.strokeRect(boomerang_.hitbox(), {60, 220, 230, 255}, cam);
-    if (const auto strike = player_.activeStrike()) r.strokeRect(strike->rect, {240, 60, 60, 255}, cam);
+    if (const auto strike = player_.activeStrike()) {
+      for (const SDL_FPoint& p : strike->area.corners()) r.fillRect({p.x - 1.f, p.y - 1.f, 3.f, 3.f}, {240, 60, 60, 255}, cam);
+    }
   }
 }
 

@@ -5,6 +5,7 @@
 #include "gameplay/FxCue.hpp"
 #include "gameplay/PlayerConfig.hpp"
 #include "gameplay/PlayerData.hpp"
+#include "input/AttackInput.hpp"
 #include "input/InputManager.hpp"
 #include "physics/PhysicsWorld.hpp"
 #include "render/Animator.hpp"
@@ -21,16 +22,14 @@ namespace pp {
 
 // A live sword hitbox this tick, plus what it delivers.
 struct SwordStrike {
-  SDL_FRect rect;
+  StrikeArea area;
   Hit hit;
-  AttackDir dir = AttackDir::Forward;
+  Aim dir;
 };
 
 // What to draw for the slash effect.
 struct SlashVisual {
-  SDL_FRect rect;
-  AttackDir dir;
-  int facing;      // +1 right, -1 left
+  StrikeArea area;
   float progress;  // 0 at the start of the active window, 1 when fully faded
 };
 
@@ -152,9 +151,13 @@ private:
 
   void updateWeaponSwitch(const InputManager& input);
   void updateSword(const InputManager& input, float dt, float& vx);
-  void startAttack(int step, const InputManager& input, float& vx);
+  // `arrows` empty: a mouse attack, aimed by facing and the move keys as before.
+  void startAttack(int step, const InputManager& input, Aim arrows, float& vx);
+  void aimAttack(Aim aim);
+  // Arrow attacks may still be re-aimed until the hitbox goes live.
+  bool aimOpen() const { return aimingWithArrows_ && attacking() && attackTime_ < currentStep().windup; }
   void cancelAttack();
-  SDL_FRect swordRectAt(SDL_FPoint center, const SwordStep& step, AttackDir dir, int facing) const;
+  StrikeArea strikeAreaAt(SDL_FPoint center, const SwordStep& step) const;
   SDL_FPoint knockbackFor(const SwordStep& step) const;
 
   const PlayerData& data_;
@@ -193,7 +196,11 @@ private:
   int nextComboStep_ = 0;      // step a click within comboTimer_ will start
   float comboTimer_ = 0.f;
   float swordCooldown_ = 0.f;
-  AttackDir attackDir_ = AttackDir::Forward;
+  Aim attackAim_{1, 0};
+  bool aimingWithArrows_ = false;
+  AttackInput attackInput_;
+  Aim queuedAim_;           // arrows for the queued combo step (empty: it was a mouse click)
+  float queuedAge_ = 0.f;
   int attackFacing_ = 1;
   std::uint32_t attackId_ = 0;
 

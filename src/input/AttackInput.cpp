@@ -1,17 +1,6 @@
 #include "input/AttackInput.hpp"
 
-#include <cmath>
-
 namespace pp {
-
-SDL_FPoint Aim::direction() const {
-    const float fx = static_cast<float>(x);
-    const float fy = static_cast<float>(y);
-    const float length = std::sqrt(fx * fx + fy * fy);
-    if (length == 0.f)
-        return {0.f, 0.f};
-    return {fx / length, fy / length};
-}
 
 namespace {
 // -1, 0 or +1 for one axis. `last` remembers which side was pressed most recently.

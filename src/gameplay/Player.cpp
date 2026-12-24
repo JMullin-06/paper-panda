@@ -148,6 +148,8 @@ void Player::update(const InputManager& in, float dt) {
   float vx = v.x * kPpm;
   float vy = v.y * kPpm;
 
+  attackInput_.update(in);
+
   // Switching only changes which slot is active: swings, throws and movement carry on.
   updateWeaponSwitch(in);
 
@@ -358,24 +360,48 @@ void Player::updateSword(const InputManager& in, float dt, float& vx) {
 
   const int lastStep = static_cast<int>(cfg.steps.size()) - 1;
 
-  if (in.pressed(Action::SwordAttack)) {
+  // Arrows swing only while the melee slot is in hand; the mouse button always swings.
+  const bool arrowPressed = attackInput_.pressed().any() && activeSlot() == WeaponSlot::Melee;
+  const bool clicked = in.pressed(Action::SwordAttack);
+  const Aim arrows = arrowPressed ? attackInput_.aim() : Aim{};
+  constexpr float kChordTime = 0.06f;  // presses this close together are one diagonal
+  queuedAge_ += dt;
+
+  if (arrowPressed && aimOpen()) {
+    Aim aim = attackAim_;
+    aim.merge(attackInput_.pressed());
+    aimAttack(aim);
+  } else if (clicked || arrowPressed) {
     if (attacking()) {
-      if (attackStep_ < lastStep) attackQueued_ = true;  // chain when this step ends
+      if (attackStep_ < lastStep) {  // chain when this step ends
+        if (arrowPressed && attackQueued_ && queuedAim_.any() && queuedAge_ <= kChordTime) {
+          queuedAim_.merge(attackInput_.pressed());
+        } else {
+          queuedAim_ = arrows;
+        }
+        attackQueued_ = true;
+        queuedAge_ = 0.f;
+      }
     } else if (comboTimer_ > 0.f) {
-      startAttack(nextComboStep_, in, vx);  // click inside the combo window
+      startAttack(nextComboStep_, in, arrows, vx);  // inside the combo window
     } else if (swordCooldown_ <= 0.f) {
-      startAttack(0, in, vx);
+      startAttack(0, in, arrows, vx);
     }
   }
   if (!attacking()) return;
 
+  const bool wasOpen = aimOpen();
   attackTime_ += dt;
+  // The arrow aim locks as the hitbox goes live, and only then can a forward strike lunge.
+  if (wasOpen && !aimOpen() && grounded_ && attackAim_.y == 0 && currentStep().lunge > 0.f) {
+    vx = static_cast<float>(attackFacing_) * currentStep().lunge;
+  }
   if (attackTime_ < currentStep().duration()) return;
 
   // The step is over: chain into the next one, or wind down.
   const int finished = attackStep_;
   if (attackQueued_ && finished < lastStep) {
-    startAttack(finished + 1, in, vx);
+    startAttack(finished + 1, in, queuedAim_, vx);
     return;
   }
   attackStep_ = -1;
@@ -391,7 +417,7 @@ void Player::updateSword(const InputManager& in, float dt, float& vx) {
   }
 }
 
-void Player::startAttack(int step, const InputManager& in, float& vx) {
+void Player::startAttack(int step, const InputManager& in, Aim arrows, float& vx) {
   const SwordStep& s = sword().steps[static_cast<std::size_t>(step)];
   sfx_.push_back(Sfx::SwordSwing);  // plays on every combo step
   attackStep_ = step;
@@ -404,21 +430,29 @@ void Player::startAttack(int step, const InputManager& in, float& vx) {
   // Swing toward a held direction; facing is then locked for the whole swing.
   const float axisX = in.axisX();
   if (axisX != 0.f) facingLeft_ = axisX < 0.f;
-  attackFacing_ = facingLeft_ ? -1 : 1;
 
-  const float axisY = in.axisY();  // +1 = S held, -1 = W held
-  if (!grounded_ && axisY > 0.f) {
-    attackDir_ = AttackDir::Down;
-  } else if (axisY < 0.f) {
-    attackDir_ = AttackDir::Up;
+  aimingWithArrows_ = arrows.any();
+  if (aimingWithArrows_) {
+    aimAttack(arrows);
   } else {
-    attackDir_ = AttackDir::Forward;
-  }
-
-  if (grounded_ && attackDir_ == AttackDir::Forward && s.lunge > 0.f) {
-    vx = static_cast<float>(attackFacing_) * s.lunge;
+    const float axisY = in.axisY();  // +1 = S held, -1 = W held
+    const int facing = facingLeft_ ? -1 : 1;
+    if (!grounded_ && axisY > 0.f) {
+      aimAttack({0, 1});
+    } else if (axisY < 0.f) {
+      aimAttack({0, -1});
+    } else {
+      aimAttack({facing, 0});
+    }
+    if (grounded_ && attackAim_.y == 0 && s.lunge > 0.f) vx = static_cast<float>(attackFacing_) * s.lunge;
   }
   animator_.playFromStart(swordAnims_[static_cast<std::size_t>(step)]);
+}
+
+void Player::aimAttack(Aim aim) {
+  attackAim_ = aim;
+  if (aim.x != 0) facingLeft_ = aim.x < 0;
+  attackFacing_ = facingLeft_ ? -1 : 1;
 }
 
 void Player::cancelAttack() {
@@ -429,39 +463,23 @@ void Player::cancelAttack() {
   comboTimer_ = 0.f;
 }
 
-SDL_FRect Player::swordRectAt(SDL_FPoint c, const SwordStep& s, AttackDir dir, int facing) const {
-  const float hw = radius_;
-  const float hh = halfHeight();
-  switch (dir) {
-    case AttackDir::Up:
-      return {c.x - s.arc * 0.5f, c.y - hh - s.reach, s.arc, s.reach};
-    case AttackDir::Down:
-      return {c.x - s.arc * 0.5f, c.y + hh, s.arc, s.reach};
-    case AttackDir::Forward:
-      break;
-  }
-  const float x = facing > 0 ? c.x + hw : c.x - hw - s.reach;
-  return {x, c.y - s.arc * 0.5f, s.reach, s.arc};
+StrikeArea Player::strikeAreaAt(SDL_FPoint center, const SwordStep& s) const {
+  // Every direction reaches as far from the body's center. Standing sizes: crouching keeps the reach.
+  const float tip = cfg_.bodyHalfSegment + cfg_.bodyRadius + s.reach;
+  return {center, attackAim_.direction(), cfg_.bodyRadius, tip, s.arc * 0.5f};
 }
 
 SDL_FPoint Player::knockbackFor(const SwordStep& s) const {
-  switch (attackDir_) {
-    case AttackDir::Up:
-      return {0.f, -std::fabs(s.knockback.x)};
-    case AttackDir::Down:
-      return {0.f, std::fabs(s.knockback.x)};
-    case AttackDir::Forward:
-      break;
-  }
-  return {s.knockback.x * static_cast<float>(attackFacing_), s.knockback.y};
+  if (attackAim_.y == 0) return {s.knockback.x * static_cast<float>(attackFacing_), s.knockback.y};
+  const SDL_FPoint d = attackAim_.direction();
+  return {d.x * std::fabs(s.knockback.x), d.y * std::fabs(s.knockback.x)};
 }
 
 std::optional<SwordStrike> Player::activeStrike() const {
   if (!attacking()) return std::nullopt;
   const SwordStep& s = currentStep();
   if (attackTime_ < s.windup || attackTime_ >= s.windup + s.active) return std::nullopt;
-  return SwordStrike{swordRectAt(pos_, s, attackDir_, attackFacing_),
-                     Hit{s.damage + swordBonus_, knockbackFor(s), attackId_}, attackDir_};
+  return SwordStrike{strikeAreaAt(pos_, s), Hit{s.damage + swordBonus_, knockbackFor(s), attackId_}, attackAim_};
 }
 
 std::optional<SlashVisual> Player::slashVisual(float alpha) const {
@@ -470,8 +488,7 @@ std::optional<SlashVisual> Player::slashVisual(float alpha) const {
   if (attackTime_ < s.windup) return std::nullopt;
   const float progress = (attackTime_ - s.windup) / (s.active + sword().slashFade);
   if (progress >= 1.f) return std::nullopt;
-  return SlashVisual{swordRectAt(renderCenter(alpha), s, attackDir_, attackFacing_), attackDir_,
-                     attackFacing_, progress};
+  return SlashVisual{strikeAreaAt(renderCenter(alpha), s), progress};
 }
 
 // ---------------------------------------------------------------------------
