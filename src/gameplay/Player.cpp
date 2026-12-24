@@ -610,19 +610,47 @@ void Player::updateBoomerang(const InputManager& in, float dt, bool stunned) {
   throwCooldown_ = std::max(0.f, throwCooldown_ - dt);
   throwTimer_ = std::max(0.f, throwTimer_ - dt);
 
+  // An arrow throw leaves after a moment, so two presses a few ticks apart make a diagonal.
+  constexpr float kChordTime = 0.05f;
+  if (throwAim_.any()) {
+    if (stunned) {  // hit before it left your hand
+      throwAim_ = {};
+      boomerangBusy_ = false;
+      return;
+    }
+    throwAim_.merge(attackInput_.pressed());
+    throwAimTime_ -= dt;
+    if (throwAimTime_ > 0.f) return;
+    const SDL_FPoint dir = throwAim_.direction();
+    if (throwAim_.x != 0) facingLeft_ = throwAim_.x < 0;
+    pendingThrow_ = BoomerangThrow{dir, facingLeft_ ? -1 : 1};
+    throwAim_ = {};
+    return;
+  }
+
   if (stunned || !abilities_.boomerang) return;
-  if (!in.pressed(Action::BoomerangThrow)) return;
+  const bool arrows = attackInput_.pressed().any() && activeSlot() == WeaponSlot::Ranged;
+  const bool clicked = in.pressed(Action::BoomerangThrow);
+  if (!arrows && !clicked) return;
   if (boomerangBusy_ || throwCooldown_ > 0.f || attacking()) return;
 
-  // Throw toward a held direction, otherwise the way we face. W / S tilt it ~30 degrees.
-  const float axisX = in.axisX();
-  if (axisX != 0.f) facingLeft_ = axisX < 0.f;
-  const int facing = facingLeft_ ? -1 : 1;
-  const float axisY = in.axisY();  // -1 = W held, +1 = S held
-  const float dy = axisY < 0.f ? -0.6f : (axisY > 0.f ? 0.6f : 0.f);
-  const float len = std::sqrt(1.f + dy * dy);
-  pendingThrow_ = BoomerangThrow{{static_cast<float>(facing) / len, dy / len}, facing};
+  if (arrows) {
+    throwAim_ = attackInput_.aim();
+    throwAimTime_ = kChordTime;
+  } else {
+    // Mouse: toward a held direction, otherwise the way we face. W / S tilt it ~30 degrees.
+    const float axisX = in.axisX();
+    if (axisX != 0.f) facingLeft_ = axisX < 0.f;
+    const int facing = facingLeft_ ? -1 : 1;
+    const float axisY = in.axisY();  // -1 = W held, +1 = S held
+    const float dy = axisY < 0.f ? -0.6f : (axisY > 0.f ? 0.6f : 0.f);
+    const float len = std::sqrt(1.f + dy * dy);
+    pendingThrow_ = BoomerangThrow{{static_cast<float>(facing) / len, dy / len}, facing};
+  }
+  startThrow();
+}
 
+void Player::startThrow() {
   boomerangBusy_ = true;
   sfx_.push_back(Sfx::Throw);
   throwTimer_ = data_.boomerang.throwAnimTime;
@@ -645,6 +673,7 @@ void Player::resetBoomerang() {
   throwCooldown_ = 0.f;
   throwTimer_ = 0.f;
   pendingThrow_.reset();
+  throwAim_ = {};
 }
 
 }  // namespace pp

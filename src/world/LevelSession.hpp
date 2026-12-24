@@ -131,6 +131,7 @@ public:
   Level& level() { return level_; }
   const Level& level() const { return level_; }
   Player& player() { return player_; }
+  const Boomerang& boomerang() const { return boomerang_; }
   const Player& player() const { return player_; }
 
 private:

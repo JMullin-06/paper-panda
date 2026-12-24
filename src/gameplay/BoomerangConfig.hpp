@@ -8,11 +8,11 @@ namespace pp {
 struct BoomerangConfig {
     int damage = 8;
     SDL_FPoint knockback{170.f, -90.f}; // {forward, vertical}; forward follows the flight direction
-    float throwSpeed = 420.f;           // initial speed
-    float outTime = 0.9f;               // seconds outbound before turning (speed reaches 0 here)
-    float curveAccel = 100.f;           // sideways acceleration that bends the outbound path
-    float returnAccel = 1600.f;         // homing acceleration on the way back
-    float returnMaxSpeed = 460.f;
+    float throwSpeed = 640.f;           // initial speed
+    float outTime = 0.6f;               // seconds outbound before turning (speed reaches 0 here)
+    float returnStartSpeed = 250.f;     // speed the moment it turns back
+    float returnAccel = 3000.f;         // how fast the return speeds up
+    float returnMaxSpeed = 900.f;       // must stay above the player's fastest fall
     float catchRadius = 16.f;
     float hitSize = 14.f;       // square hitbox side
     float cooldown = 0.25f;     // after being caught, before the next throw

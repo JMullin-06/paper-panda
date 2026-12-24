@@ -1,0 +1,482 @@
+From 0b382b85f0082b9cc8a12da9ba47cae4f6c80ab5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 04:16:39 +0000
+Subject: [PATCH] C4 boomerang: straight 8-way throw, faster, direct homing
+ return
+
+---
+ assets/data/weapons.json                      |  10 +-
+ src/core/Game.cpp                             |   3 +-
+ src/gameplay/Boomerang.cpp                    |  36 ++--
+ src/gameplay/Boomerang.hpp                    |   8 +-
+ src/gameplay/BoomerangConfig.cpp              |   4 +-
+ src/gameplay/BoomerangConfig.hpp              |  10 +-
+ src/gameplay/Player.cpp                       |  47 ++++-
+ src/gameplay/Player.hpp                       |   3 +
+ src/world/LevelSession.hpp                    |   1 +
+ .../gameplay/BoomerangFlightTest.cpp          | 164 ++++++++++++++++++
+ 10 files changed, 241 insertions(+), 45 deletions(-)
+ create mode 100644 tests/integration/gameplay/BoomerangFlightTest.cpp
+
+diff --git a/assets/data/weapons.json b/assets/data/weapons.json
+index f5abe5b..ee30478 100644
+--- a/assets/data/weapons.json
++++ b/assets/data/weapons.json
+@@ -21,11 +21,11 @@
+   "boomerang": {
+     "damage": 8,
+     "knockback": [170, -90],
+-    "throwSpeed": 420,
+-    "outTime": 0.9,
+-    "curveAccel": 100,
+-    "returnAccel": 1600,
+-    "returnMaxSpeed": 460,
++    "throwSpeed": 640,
++    "outTime": 0.6,
++    "returnStartSpeed": 250,
++    "returnAccel": 3000,
++    "returnMaxSpeed": 900,
+     "catchRadius": 16,
+     "hitSize": 14,
+     "cooldown": 0.25,
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index 89f185d..bbcfa43 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -450,7 +450,8 @@ std::vector<std::string> Game::abilityDetail(const std::string& id) const {
+             "The extra jump comes back when you land or bounce off something."};
+   }
+   if (id == "boomerang") {
+-    return {"Throw: " + keys(Action::BoomerangThrow) + ". It curves back to you.",
++    return {"Throw 8 ways: press " + keys(Action::WeaponRanged) + ", then the arrows,",
++            "or " + keys(Action::BoomerangThrow) + ". It flies straight back to you.",
+             "It hits on the way out and on the way back.",
+             "Throw again once it returns. It also trips switches."};
+   }
+diff --git a/src/gameplay/Boomerang.cpp b/src/gameplay/Boomerang.cpp
+index 2d3ac1a..303ab38 100644
+--- a/src/gameplay/Boomerang.cpp
++++ b/src/gameplay/Boomerang.cpp
+@@ -26,8 +26,6 @@ void Boomerang::throwFrom(SDL_FPoint origin, SDL_FPoint dir, int facing) {
+     pos_ = prev_ = origin;
+     dir_ = dir;
+     facing_ = facing;
+-    // Perpendicular that bends the path upward for either facing.
+-    perp_ = facing > 0 ? SDL_FPoint{dir.y, -dir.x} : SDL_FPoint{-dir.y, dir.x};
+     vel_ = {dir.x * cfg_->throwSpeed, dir.y * cfg_->throwSpeed};
+     time_ = 0.f;
+     returnTime_ = 0.f;
+@@ -50,8 +48,14 @@ SDL_FRect Boomerang::hitbox() const {
+ }
+ 
+ Hit Boomerang::currentHit() const {
+-    const float sx =
+-        std::fabs(vel_.x) > 20.f ? (vel_.x > 0.f ? 1.f : -1.f) : static_cast<float>(facing_);
++    // Knocks the way it is travelling. A (near) vertical flight has no sideways push, so like an
++    // up or down sword strike it gets past shields.
++    float x = dir_.x;
++    if (phase_ == Phase::Return) {
++        const float speed = std::sqrt(vel_.x * vel_.x + vel_.y * vel_.y);
++        x = speed > 0.f ? vel_.x / speed : static_cast<float>(-facing_);
++    }
++    const float sx = std::fabs(x) > 0.3f ? (x > 0.f ? 1.f : -1.f) : 0.f;
+     return Hit{
+         cfg_->damage + bonus_, {cfg_->knockback.x * sx, cfg_->knockback.y}, kIdBit | (leg_ & 0x7FFFFFFFu)};
+ }
+@@ -89,11 +93,10 @@ bool Boomerang::update(float dt, const Level& level, SDL_FPoint target) {
+     }
+ 
+     if (phase_ == Phase::Out) {
+-        // Decelerate along the throw direction (speed hits ~0 at outTime) while
+-        // accelerating sideways, which bends the path.
++        // Straight along the throw direction, slowing to a stop at outTime.
+         const float decel = cfg_->throwSpeed / cfg_->outTime;
+-        vel_.x += (-dir_.x * decel + perp_.x * cfg_->curveAccel) * dt;
+-        vel_.y += (-dir_.y * decel + perp_.y * cfg_->curveAccel) * dt;
++        vel_.x -= dir_.x * decel * dt;
++        vel_.y -= dir_.y * decel * dt;
+         pos_.x += vel_.x * dt;
+         pos_.y += vel_.y * dt;
+ 
+@@ -101,7 +104,6 @@ bool Boomerang::update(float dt, const Level& level, SDL_FPoint target) {
+             wallStrike_ = WallStrike{hitbox(), currentHit()};
+             pos_ = prev_; // back out of the wall (or closed gate)
+             bounce_ = pos_;
+-            vel_ = {-vel_.x * 0.4f, -vel_.y * 0.4f};
+             beginReturn();
+         } else if (time_ >= cfg_->outTime) {
+             beginReturn();
+@@ -109,23 +111,19 @@ bool Boomerang::update(float dt, const Level& level, SDL_FPoint target) {
+         return false;
+     }
+ 
+-    // Return: steer toward the player's current position. The sideways velocity
+-    // from the outbound leg is kept, so the way back is a curve too. Walls are ignored.
++    // Return: always aimed straight at the player's current position, so it can't orbit.
++    // Walls are ignored.
+     returnTime_ += dt;
+     const float tx = target.x - pos_.x;
+     const float ty = target.y - pos_.y;
+     const float dist = std::sqrt(tx * tx + ty * ty);
+-    if (dist <= cfg_->catchRadius || returnTime_ >= kReturnTimeout) {
++    const float speed = std::min(cfg_->returnMaxSpeed, cfg_->returnStartSpeed + cfg_->returnAccel * returnTime_);
++    // Caught if this tick's step reaches the catch zone, so it can never jump past you.
++    if (dist <= cfg_->catchRadius + speed * dt || returnTime_ >= kReturnTimeout) {
+         phase_ = Phase::Idle;
+         return true;
+     }
+-    vel_.x += tx / dist * cfg_->returnAccel * dt;
+-    vel_.y += ty / dist * cfg_->returnAccel * dt;
+-    const float speed = std::sqrt(vel_.x * vel_.x + vel_.y * vel_.y);
+-    if (speed > cfg_->returnMaxSpeed) {
+-        vel_.x *= cfg_->returnMaxSpeed / speed;
+-        vel_.y *= cfg_->returnMaxSpeed / speed;
+-    }
++    vel_ = {tx / dist * speed, ty / dist * speed};
+     pos_.x += vel_.x * dt;
+     pos_.y += vel_.y * dt;
+     return false;
+diff --git a/src/gameplay/Boomerang.hpp b/src/gameplay/Boomerang.hpp
+index 7537862..2613190 100644
+--- a/src/gameplay/Boomerang.hpp
++++ b/src/gameplay/Boomerang.hpp
+@@ -11,8 +11,8 @@ namespace pp {
+ 
+ class Level;
+ 
+-// The single in-flight boomerang. It goes out along the throw direction while
+-// curving sideways, turns, then homes back onto the player. Each leg has its
++// The single in-flight boomerang. It goes out in a straight line, turns, then
++// flies directly at wherever the player is now, through walls. Each leg has its
+ // own attack id, so a target can be hit once going out and once coming back.
+ class Boomerang {
+   public:
+@@ -24,7 +24,7 @@ class Boomerang {
+         bonus_ = bonus;
+     }
+ 
+-    // `dir` must be normalized; `facing` is +1 / -1 and sets the curve side.
++    // `dir` must be normalized; `facing` is +1 / -1.
+     void throwFrom(SDL_FPoint origin, SDL_FPoint dir, int facing);
+     // Returns true on the tick it is caught.
+     bool update(float dt, const Level& level, SDL_FPoint playerCenter);
+@@ -61,7 +61,7 @@ class Boomerang {
+     int bonus_ = 0;
+     Phase phase_ = Phase::Idle;
+     SDL_FPoint pos_{}, prev_{}, vel_{};
+-    SDL_FPoint dir_{1.f, 0.f}, perp_{0.f, -1.f};
++    SDL_FPoint dir_{1.f, 0.f};
+     int facing_ = 1;
+     float time_ = 0.f;
+     float returnTime_ = 0.f;
+diff --git a/src/gameplay/BoomerangConfig.cpp b/src/gameplay/BoomerangConfig.cpp
+index e5d87aa..a02fcd1 100644
+--- a/src/gameplay/BoomerangConfig.cpp
++++ b/src/gameplay/BoomerangConfig.cpp
+@@ -35,7 +35,7 @@ BoomerangConfig BoomerangConfig::load(const std::filesystem::path& file) {
+         }
+         c.throwSpeed = b.value("throwSpeed", c.throwSpeed);
+         c.outTime = b.value("outTime", c.outTime);
+-        c.curveAccel = b.value("curveAccel", c.curveAccel);
++        c.returnStartSpeed = b.value("returnStartSpeed", c.returnStartSpeed);
+         c.returnAccel = b.value("returnAccel", c.returnAccel);
+         c.returnMaxSpeed = b.value("returnMaxSpeed", c.returnMaxSpeed);
+         c.catchRadius = b.value("catchRadius", c.catchRadius);
+@@ -44,7 +44,7 @@ BoomerangConfig BoomerangConfig::load(const std::filesystem::path& file) {
+         c.throwAnimTime = b.value("throwAnimTime", c.throwAnimTime);
+ 
+         if (c.damage < 0 || c.throwSpeed <= 0.f || c.outTime <= 0.f || c.returnAccel <= 0.f ||
+-            c.returnMaxSpeed <= 0.f || c.catchRadius <= 0.f || c.hitSize <= 0.f ||
++            c.returnMaxSpeed <= 0.f || c.returnStartSpeed < 0.f || c.catchRadius <= 0.f || c.hitSize <= 0.f ||
+             c.cooldown < 0.f || c.throwAnimTime < 0.f) {
+             throw std::runtime_error(where + ": boomerang has an invalid value");
+         }
+diff --git a/src/gameplay/BoomerangConfig.hpp b/src/gameplay/BoomerangConfig.hpp
+index ee31c5f..00cf102 100644
+--- a/src/gameplay/BoomerangConfig.hpp
++++ b/src/gameplay/BoomerangConfig.hpp
+@@ -8,11 +8,11 @@ namespace pp {
+ struct BoomerangConfig {
+     int damage = 8;
+     SDL_FPoint knockback{170.f, -90.f}; // {forward, vertical}; forward follows the flight direction
+-    float throwSpeed = 420.f;           // initial speed
+-    float outTime = 0.9f;               // seconds outbound before turning (speed reaches 0 here)
+-    float curveAccel = 100.f;           // sideways acceleration that bends the outbound path
+-    float returnAccel = 1600.f;         // homing acceleration on the way back
+-    float returnMaxSpeed = 460.f;
++    float throwSpeed = 640.f;           // initial speed
++    float outTime = 0.6f;               // seconds outbound before turning (speed reaches 0 here)
++    float returnStartSpeed = 250.f;     // speed the moment it turns back
++    float returnAccel = 3000.f;         // how fast the return speeds up
++    float returnMaxSpeed = 900.f;       // must stay above the player's fastest fall
+     float catchRadius = 16.f;
+     float hitSize = 14.f;       // square hitbox side
+     float cooldown = 0.25f;     // after being caught, before the next throw
+diff --git a/src/gameplay/Player.cpp b/src/gameplay/Player.cpp
+index 567f97c..963822f 100644
+--- a/src/gameplay/Player.cpp
++++ b/src/gameplay/Player.cpp
+@@ -610,19 +610,47 @@ void Player::updateBoomerang(const InputManager& in, float dt, bool stunned) {
+   throwCooldown_ = std::max(0.f, throwCooldown_ - dt);
+   throwTimer_ = std::max(0.f, throwTimer_ - dt);
+ 
++  // An arrow throw leaves after a moment, so two presses a few ticks apart make a diagonal.
++  constexpr float kChordTime = 0.05f;
++  if (throwAim_.any()) {
++    if (stunned) {  // hit before it left your hand
++      throwAim_ = {};
++      boomerangBusy_ = false;
++      return;
++    }
++    throwAim_.merge(attackInput_.pressed());
++    throwAimTime_ -= dt;
++    if (throwAimTime_ > 0.f) return;
++    const SDL_FPoint dir = throwAim_.direction();
++    if (throwAim_.x != 0) facingLeft_ = throwAim_.x < 0;
++    pendingThrow_ = BoomerangThrow{dir, facingLeft_ ? -1 : 1};
++    throwAim_ = {};
++    return;
++  }
++
+   if (stunned || !abilities_.boomerang) return;
+-  if (!in.pressed(Action::BoomerangThrow)) return;
++  const bool arrows = attackInput_.pressed().any() && activeSlot() == WeaponSlot::Ranged;
++  const bool clicked = in.pressed(Action::BoomerangThrow);
++  if (!arrows && !clicked) return;
+   if (boomerangBusy_ || throwCooldown_ > 0.f || attacking()) return;
+ 
+-  // Throw toward a held direction, otherwise the way we face. W / S tilt it ~30 degrees.
+-  const float axisX = in.axisX();
+-  if (axisX != 0.f) facingLeft_ = axisX < 0.f;
+-  const int facing = facingLeft_ ? -1 : 1;
+-  const float axisY = in.axisY();  // -1 = W held, +1 = S held
+-  const float dy = axisY < 0.f ? -0.6f : (axisY > 0.f ? 0.6f : 0.f);
+-  const float len = std::sqrt(1.f + dy * dy);
+-  pendingThrow_ = BoomerangThrow{{static_cast<float>(facing) / len, dy / len}, facing};
++  if (arrows) {
++    throwAim_ = attackInput_.aim();
++    throwAimTime_ = kChordTime;
++  } else {
++    // Mouse: toward a held direction, otherwise the way we face. W / S tilt it ~30 degrees.
++    const float axisX = in.axisX();
++    if (axisX != 0.f) facingLeft_ = axisX < 0.f;
++    const int facing = facingLeft_ ? -1 : 1;
++    const float axisY = in.axisY();  // -1 = W held, +1 = S held
++    const float dy = axisY < 0.f ? -0.6f : (axisY > 0.f ? 0.6f : 0.f);
++    const float len = std::sqrt(1.f + dy * dy);
++    pendingThrow_ = BoomerangThrow{{static_cast<float>(facing) / len, dy / len}, facing};
++  }
++  startThrow();
++}
+ 
++void Player::startThrow() {
+   boomerangBusy_ = true;
+   sfx_.push_back(Sfx::Throw);
+   throwTimer_ = data_.boomerang.throwAnimTime;
+@@ -645,6 +673,7 @@ void Player::resetBoomerang() {
+   throwCooldown_ = 0.f;
+   throwTimer_ = 0.f;
+   pendingThrow_.reset();
++  throwAim_ = {};
+ }
+ 
+ }  // namespace pp
+\ No newline at end of file
+diff --git a/src/gameplay/Player.hpp b/src/gameplay/Player.hpp
+index bbce77b..5e0a754 100644
+--- a/src/gameplay/Player.hpp
++++ b/src/gameplay/Player.hpp
+@@ -145,6 +145,9 @@ private:
+ 
+   // Boomerang state
+   bool boomerangBusy_ = false;  // thrown and not yet caught
++  Aim throwAim_;                // arrow throw waiting out its two-press window
++  float throwAimTime_ = 0.f;
++  void startThrow();
+   float throwCooldown_ = 0.f;
+   float throwTimer_ = 0.f;      // > 0 while the throw pose plays
+   std::optional<BoomerangThrow> pendingThrow_;
+diff --git a/src/world/LevelSession.hpp b/src/world/LevelSession.hpp
+index 7cd5e76..7863488 100644
+--- a/src/world/LevelSession.hpp
++++ b/src/world/LevelSession.hpp
+@@ -131,6 +131,7 @@ public:
+   Level& level() { return level_; }
+   const Level& level() const { return level_; }
+   Player& player() { return player_; }
++  const Boomerang& boomerang() const { return boomerang_; }
+   const Player& player() const { return player_; }
+ 
+ private:
+diff --git a/tests/integration/gameplay/BoomerangFlightTest.cpp b/tests/integration/gameplay/BoomerangFlightTest.cpp
+new file mode 100644
+index 0000000..1c7a8f8
+--- /dev/null
++++ b/tests/integration/gameplay/BoomerangFlightTest.cpp
+@@ -0,0 +1,164 @@
++// Integration: the boomerang flies straight in eight directions and comes directly back.
++#include "world/LevelSession.hpp"
++
++#include "GameData.hpp"
++#include "Headless.hpp"
++#include "TestLevels.hpp"
++
++#include <cmath>
++
++using namespace pp;
++using test::kDt;
++
++class BoomerangFlight : public test::HeadlessTest {
++  protected:
++    void TearDown() override { session.reset(); }  // before the renderer (suite teardown)
++
++    void open(bool sword = false) {
++        for (SDL_Scancode k : {SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_UP, SDL_SCANCODE_DOWN})
++            keys.release(k);
++        keys.endTick();
++        // Level 3 has a long flat floor at y = 640.
++        const auto map = test::derivedLevel(dir, "levels/bamboo_forest/level_03.tmj", {}, {"PlayerSpawn"});
++        Loadout loadout;
++        loadout.abilities.boomerang = loadout.abilities.doubleJump = true;
++        loadout.abilities.sword = sword;
++        session = std::make_unique<LevelSession>(renderer(), map, data.player, data.enemies, data.bosses, loadout,
++                                                 LevelRecord{});
++        wait(30);
++    }
++    void tick() {
++        session->update(keys.input(), kDt);
++        keys.endTick();
++    }
++    void wait(int ticks) {
++        for (int i = 0; i < ticks; ++i) tick();
++    }
++    bool flying() const { return session->boomerang().active(); }
++    SDL_FPoint boomerangPos() const {
++        const SDL_FRect r = session->boomerang().hitbox();
++        return {r.x + r.w * 0.5f, r.y + r.h * 0.5f};
++    }
++    SDL_FPoint playerPos() const {
++        const SDL_FRect r = session->player().bounds();
++        return {r.x + r.w * 0.5f, r.y + r.h * 0.5f};
++    }
++    void launch(SDL_Scancode arrow) {
++        keys.press(arrow);
++        for (int i = 0; i < 10 && !flying(); ++i) tick();
++        keys.release(arrow);
++        ASSERT_TRUE(flying());
++    }
++    // Ticks until it is back in hand; -1 if it never is.
++    int ticksToCatch(int limit = 180) {
++        for (int i = 1; i <= limit; ++i) {
++            tick();
++            if (!session->player().boomerangInFlight()) return i;
++        }
++        return -1;
++    }
++
++    test::TempDir dir;
++    test::GameData data;
++    test::ScriptedInput keys;
++    std::unique_ptr<LevelSession> session;
++};
++
++TEST_F(BoomerangFlight, FliesStraightInEveryDirection) {
++    for (int x = -1; x <= 1; ++x) {
++        for (int y = -1; y <= 1; ++y) {
++            if (x == 0 && y == 0) continue;
++            open();
++            session->player().teleportToFeet({800.f, 320.f});  // open air
++            if (x != 0) keys.press(x < 0 ? SDL_SCANCODE_LEFT : SDL_SCANCODE_RIGHT);
++            if (y != 0) keys.press(y < 0 ? SDL_SCANCODE_UP : SDL_SCANCODE_DOWN);
++            for (int i = 0; i < 10 && !flying(); ++i) tick();
++            ASSERT_TRUE(flying()) << x << "," << y;
++            const SDL_FPoint d = Aim{x, y}.direction();
++            const SDL_FPoint start = boomerangPos();
++            float farthest = 0.f;
++            while (session->boomerang().phase() == Boomerang::Phase::Out) {
++                const SDL_FPoint p = boomerangPos();
++                EXPECT_NEAR((p.x - start.x) * d.y - (p.y - start.y) * d.x, 0.f, 0.5f) << x << "," << y;
++                farthest = std::max(farthest, (p.x - start.x) * d.x + (p.y - start.y) * d.y);
++                tick();
++            }
++            EXPECT_GT(farthest, 150.f) << x << "," << y;
++            EXPECT_LT(farthest, 220.f) << x << "," << y;
++        }
++    }
++}
++
++TEST_F(BoomerangFlight, ComesStraightBackWithoutOrbiting) {
++    open();
++    launch(SDL_SCANCODE_RIGHT);
++    while (session->boomerang().phase() == Boomerang::Phase::Out) tick();
++    float last = 1e9f;
++    int ticks = 0;
++    while (flying() && ticks < 60) {
++        const float dist = std::hypot(boomerangPos().x - playerPos().x, boomerangPos().y - playerPos().y);
++        EXPECT_LT(dist, last);
++        last = dist;
++        tick();
++        ++ticks;
++    }
++    EXPECT_FALSE(flying());
++    EXPECT_LT(ticks, 30) << "half a second at most";
++}
++
++TEST_F(BoomerangFlight, IsCaughtWhileSprintingAway) {
++    open();
++    launch(SDL_SCANCODE_RIGHT);
++    keys.press(SDL_SCANCODE_A);
++    keys.press(SDL_SCANCODE_LSHIFT);
++    const int t = ticksToCatch();
++    EXPECT_GT(t, 0);
++    EXPECT_LT(t, 90);
++}
++
++TEST_F(BoomerangFlight, IsCaughtDuringALongFall) {
++    open();
++    session->player().teleportToFeet({800.f, 80.f});
++    tick();
++    launch(SDL_SCANCODE_UP);
++    const int t = ticksToCatch();
++    EXPECT_GT(t, 0);
++    EXPECT_LT(t, 90);
++}
++
++TEST_F(BoomerangFlight, IsCaughtWhileDoubleJumpingAway) {
++    open();
++    launch(SDL_SCANCODE_LEFT);
++    keys.press(SDL_SCANCODE_D);
++    keys.press(SDL_SCANCODE_SPACE);
++    wait(15);
++    keys.release(SDL_SCANCODE_SPACE);
++    tick();
++    keys.press(SDL_SCANCODE_SPACE);
++    const int t = ticksToCatch();
++    EXPECT_GT(t, 0);
++    EXPECT_LT(t, 90);
++}
++
++TEST_F(BoomerangFlight, TwoArrowsAFewTicksApartThrowADiagonal) {
++    open();
++    session->player().teleportToFeet({800.f, 320.f});
++    keys.press(SDL_SCANCODE_RIGHT);
++    tick();
++    keys.release(SDL_SCANCODE_RIGHT);
++    keys.press(SDL_SCANCODE_UP);
++    wait(6);
++    const SDL_FPoint a = boomerangPos();
++    tick();
++    const SDL_FPoint b = boomerangPos();
++    EXPECT_GT(b.x, a.x);
++    EXPECT_LT(b.y, a.y);
++}
++
++TEST_F(BoomerangFlight, ArrowsSwingInsteadWhileTheSwordIsInHand) {
++    open(/*sword=*/true);
++    keys.press(SDL_SCANCODE_RIGHT);
++    wait(8);
++    EXPECT_FALSE(flying());
++    EXPECT_TRUE(session->player().attacking());
++}
+-- 
+2.43.0

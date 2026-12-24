@@ -145,6 +145,9 @@ private:
 
   // Boomerang state
   bool boomerangBusy_ = false;  // thrown and not yet caught
+  Aim throwAim_;                // arrow throw waiting out its two-press window
+  float throwAimTime_ = 0.f;
+  void startThrow();
   float throwCooldown_ = 0.f;
   float throwTimer_ = 0.f;      // > 0 while the throw pose plays
   std::optional<BoomerangThrow> pendingThrow_;

@@ -26,8 +26,6 @@ void Boomerang::throwFrom(SDL_FPoint origin, SDL_FPoint dir, int facing) {
     pos_ = prev_ = origin;
     dir_ = dir;
     facing_ = facing;
-    // Perpendicular that bends the path upward for either facing.
-    perp_ = facing > 0 ? SDL_FPoint{dir.y, -dir.x} : SDL_FPoint{-dir.y, dir.x};
     vel_ = {dir.x * cfg_->throwSpeed, dir.y * cfg_->throwSpeed};
     time_ = 0.f;
     returnTime_ = 0.f;
@@ -50,8 +48,14 @@ SDL_FRect Boomerang::hitbox() const {
 }
 
 Hit Boomerang::currentHit() const {
-    const float sx =
-        std::fabs(vel_.x) > 20.f ? (vel_.x > 0.f ? 1.f : -1.f) : static_cast<float>(facing_);
+    // Knocks the way it is travelling. A (near) vertical flight has no sideways push, so like an
+    // up or down sword strike it gets past shields.
+    float x = dir_.x;
+    if (phase_ == Phase::Return) {
+        const float speed = std::sqrt(vel_.x * vel_.x + vel_.y * vel_.y);
+        x = speed > 0.f ? vel_.x / speed : static_cast<float>(-facing_);
+    }
+    const float sx = std::fabs(x) > 0.3f ? (x > 0.f ? 1.f : -1.f) : 0.f;
     return Hit{
         cfg_->damage + bonus_, {cfg_->knockback.x * sx, cfg_->knockback.y}, kIdBit | (leg_ & 0x7FFFFFFFu)};
 }
@@ -89,11 +93,10 @@ bool Boomerang::update(float dt, const Level& level, SDL_FPoint target) {
     }
 
     if (phase_ == Phase::Out) {
-        // Decelerate along the throw direction (speed hits ~0 at outTime) while
-        // accelerating sideways, which bends the path.
+        // Straight along the throw direction, slowing to a stop at outTime.
         const float decel = cfg_->throwSpeed / cfg_->outTime;
-        vel_.x += (-dir_.x * decel + perp_.x * cfg_->curveAccel) * dt;
-        vel_.y += (-dir_.y * decel + perp_.y * cfg_->curveAccel) * dt;
+        vel_.x -= dir_.x * decel * dt;
+        vel_.y -= dir_.y * decel * dt;
         pos_.x += vel_.x * dt;
         pos_.y += vel_.y * dt;
 
@@ -101,7 +104,6 @@ bool Boomerang::update(float dt, const Level& level, SDL_FPoint target) {
             wallStrike_ = WallStrike{hitbox(), currentHit()};
             pos_ = prev_; // back out of the wall (or closed gate)
             bounce_ = pos_;
-            vel_ = {-vel_.x * 0.4f, -vel_.y * 0.4f};
             beginReturn();
         } else if (time_ >= cfg_->outTime) {
             beginReturn();
@@ -109,23 +111,19 @@ bool Boomerang::update(float dt, const Level& level, SDL_FPoint target) {
         return false;
     }
 
-    // Return: steer toward the player's current position. The sideways velocity
-    // from the outbound leg is kept, so the way back is a curve too. Walls are ignored.
+    // Return: always aimed straight at the player's current position, so it can't orbit.
+    // Walls are ignored.
     returnTime_ += dt;
     const float tx = target.x - pos_.x;
     const float ty = target.y - pos_.y;
     const float dist = std::sqrt(tx * tx + ty * ty);
-    if (dist <= cfg_->catchRadius || returnTime_ >= kReturnTimeout) {
+    const float speed = std::min(cfg_->returnMaxSpeed, cfg_->returnStartSpeed + cfg_->returnAccel * returnTime_);
+    // Caught if this tick's step reaches the catch zone, so it can never jump past you.
+    if (dist <= cfg_->catchRadius + speed * dt || returnTime_ >= kReturnTimeout) {
         phase_ = Phase::Idle;
         return true;
     }
-    vel_.x += tx / dist * cfg_->returnAccel * dt;
-    vel_.y += ty / dist * cfg_->returnAccel * dt;
-    const float speed = std::sqrt(vel_.x * vel_.x + vel_.y * vel_.y);
-    if (speed > cfg_->returnMaxSpeed) {
-        vel_.x *= cfg_->returnMaxSpeed / speed;
-        vel_.y *= cfg_->returnMaxSpeed / speed;
-    }
+    vel_ = {tx / dist * speed, ty / dist * speed};
     pos_.x += vel_.x * dt;
     pos_.y += vel_.y * dt;
     return false;

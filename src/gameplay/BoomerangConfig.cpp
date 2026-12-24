@@ -35,7 +35,7 @@ BoomerangConfig BoomerangConfig::load(const std::filesystem::path& file) {
         }
         c.throwSpeed = b.value("throwSpeed", c.throwSpeed);
         c.outTime = b.value("outTime", c.outTime);
-        c.curveAccel = b.value("curveAccel", c.curveAccel);
+        c.returnStartSpeed = b.value("returnStartSpeed", c.returnStartSpeed);
         c.returnAccel = b.value("returnAccel", c.returnAccel);
         c.returnMaxSpeed = b.value("returnMaxSpeed", c.returnMaxSpeed);
         c.catchRadius = b.value("catchRadius", c.catchRadius);
@@ -44,7 +44,7 @@ BoomerangConfig BoomerangConfig::load(const std::filesystem::path& file) {
         c.throwAnimTime = b.value("throwAnimTime", c.throwAnimTime);
 
         if (c.damage < 0 || c.throwSpeed <= 0.f || c.outTime <= 0.f || c.returnAccel <= 0.f ||
-            c.returnMaxSpeed <= 0.f || c.catchRadius <= 0.f || c.hitSize <= 0.f ||
+            c.returnMaxSpeed <= 0.f || c.returnStartSpeed < 0.f || c.catchRadius <= 0.f || c.hitSize <= 0.f ||
             c.cooldown < 0.f || c.throwAnimTime < 0.f) {
             throw std::runtime_error(where + ": boomerang has an invalid value");
         }

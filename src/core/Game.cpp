@@ -450,7 +450,8 @@ std::vector<std::string> Game::abilityDetail(const std::string& id) const {
             "The extra jump comes back when you land or bounce off something."};
   }
   if (id == "boomerang") {
-    return {"Throw: " + keys(Action::BoomerangThrow) + ". It curves back to you.",
+    return {"Throw 8 ways: press " + keys(Action::WeaponRanged) + ", then the arrows,",
+            "or " + keys(Action::BoomerangThrow) + ". It flies straight back to you.",
             "It hits on the way out and on the way back.",
             "Throw again once it returns. It also trips switches."};
   }
