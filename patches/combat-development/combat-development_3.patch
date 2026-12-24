@@ -1,0 +1,710 @@
+From e6b8ef96ca32bcc18dc0ee823f0f607a666df5a2 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 03:43:10 +0000
+Subject: [PATCH] C3 directional sword: 8-way strikes with equal reach, aim
+ locks when the hitbox goes live
+
+---
+ src/combat/Hit.hpp                            |  73 +++++++-
+ src/core/Game.cpp                             |   6 +-
+ src/gameplay/Player.cpp                       | 103 +++++++-----
+ src/gameplay/Player.hpp                       |  23 ++-
+ src/input/AttackInput.cpp                     |  11 --
+ src/input/AttackInput.hpp                     |  22 +--
+ src/world/LevelSession.cpp                    |  71 ++++----
+ .../gameplay/DirectionalSwordTest.cpp         | 157 ++++++++++++++++++
+ 8 files changed, 345 insertions(+), 121 deletions(-)
+ create mode 100644 tests/integration/gameplay/DirectionalSwordTest.cpp
+
+diff --git a/src/combat/Hit.hpp b/src/combat/Hit.hpp
+index cde0372..ff96a71 100644
+--- a/src/combat/Hit.hpp
++++ b/src/combat/Hit.hpp
+@@ -1,10 +1,81 @@
+ #pragma once
+ #include <SDL3/SDL.h>
++
++#include <algorithm>
++#include <array>
++#include <cmath>
+ #include <cstdint>
+ 
+ namespace pp {
+ 
+-enum class AttackDir { Forward, Up, Down };
++// Which way an attack points, one step per axis: x -1 left / +1 right, y -1 up / +1 down.
++struct Aim {
++    int x = 0;
++    int y = 0;
++
++    bool any() const {
++        return x != 0 || y != 0;
++    }
++    // Takes over every axis `newer` points along, keeping the other. This is how two arrow
++    // presses a few ticks apart become one diagonal.
++    void merge(Aim newer) {
++        if (newer.x != 0)
++            x = newer.x;
++        if (newer.y != 0)
++            y = newer.y;
++    }
++    // Unit length (diagonals included), or {0, 0} when not aiming.
++    SDL_FPoint direction() const {
++        const float length = std::sqrt(static_cast<float>(x * x + y * y));
++        if (length == 0.f)
++            return {0.f, 0.f};
++        return {static_cast<float>(x) / length, static_cast<float>(y) / length};
++    }
++    bool operator==(const Aim&) const = default;
++};
++
++// A melee strike's area: a rectangle running from `from` to `to` pixels out of `origin`
++// along `dir`, `halfWidth` to each side. Turning it (rather than using an upright box)
++// gives all eight directions the same reach.
++struct StrikeArea {
++    SDL_FPoint origin{};
++    SDL_FPoint dir{1.f, 0.f}; // unit length
++    float from = 0.f, to = 0.f, halfWidth = 0.f;
++
++    // The point `along` the strike and `across` it (perpendicular).
++    SDL_FPoint at(float along, float across) const {
++        return {origin.x + dir.x * along - dir.y * across, origin.y + dir.y * along + dir.x * across};
++    }
++    std::array<SDL_FPoint, 4> corners() const {
++        return {at(from, -halfWidth), at(to, -halfWidth), at(to, halfWidth), at(from, halfWidth)};
++    }
++    SDL_FRect bounds() const {
++        const auto c = corners();
++        float x0 = c[0].x, x1 = c[0].x, y0 = c[0].y, y1 = c[0].y;
++        for (const SDL_FPoint& p : c) {
++            x0 = std::min(x0, p.x);
++            x1 = std::max(x1, p.x);
++            y0 = std::min(y0, p.y);
++            y1 = std::max(y1, p.y);
++        }
++        return {x0, y0, x1 - x0, y1 - y0};
++    }
++    // Separating-axis test against an upright box. Merely touching does not count.
++    bool overlaps(const SDL_FRect& box) const {
++        constexpr float kTouch = 0.01f;
++        const SDL_FRect b = bounds();
++        if (b.x + b.w <= box.x + kTouch || box.x + box.w <= b.x + kTouch || b.y + b.h <= box.y + kTouch ||
++            box.y + box.h <= b.y + kTouch)
++            return false;
++        const float cx = box.x + box.w * 0.5f - origin.x, cy = box.y + box.h * 0.5f - origin.y;
++        const float along = cx * dir.x + cy * dir.y;
++        const float across = cy * dir.x - cx * dir.y;
++        const float alongExtent = (box.w * std::fabs(dir.x) + box.h * std::fabs(dir.y)) * 0.5f;
++        const float acrossExtent = (box.w * std::fabs(dir.y) + box.h * std::fabs(dir.x)) * 0.5f;
++        return along + alongExtent > from + kTouch && along - alongExtent < to - kTouch &&
++               std::fabs(across) < halfWidth + acrossExtent - kTouch;
++    }
++};
+ 
+ // What a weapon delivers to a target.
+ struct Hit {
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index c0073ca..89f185d 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -439,9 +439,9 @@ std::string Game::keyName(Action a) const {
+ std::vector<std::string> Game::abilityDetail(const std::string& id) const {
+   const auto keys = [&](Action a) { return bindingList(input_.bindings(a)); };
+   if (id == "sword") {
+-    return {"Attack: " + keys(Action::SwordAttack) + " (chain up to 3 hits).",
+-            "Hold " + keys(Action::MoveUp) + " to strike up, " + keys(Action::MoveDown) +
+-                " in midair to strike down.",
++    return {"Strike any of 8 ways: " + keys(Action::AttackUp) + ", " + keys(Action::AttackDown) + ", " +
++                keys(Action::AttackLeft) + ", " + keys(Action::AttackRight) + ".",
++            "Or " + keys(Action::SwordAttack) + " to strike ahead. Chain 3 hits.",
+             "A down-strike on an enemy or spikes bounces you up."};
+   }
+   if (id == "doubleJump") {
+diff --git a/src/gameplay/Player.cpp b/src/gameplay/Player.cpp
+index 12646fc..567f97c 100644
+--- a/src/gameplay/Player.cpp
++++ b/src/gameplay/Player.cpp
+@@ -148,6 +148,8 @@ void Player::update(const InputManager& in, float dt) {
+   float vx = v.x * kPpm;
+   float vy = v.y * kPpm;
+ 
++  attackInput_.update(in);
++
+   // Switching only changes which slot is active: swings, throws and movement carry on.
+   updateWeaponSwitch(in);
+ 
+@@ -358,24 +360,48 @@ void Player::updateSword(const InputManager& in, float dt, float& vx) {
+ 
+   const int lastStep = static_cast<int>(cfg.steps.size()) - 1;
+ 
+-  if (in.pressed(Action::SwordAttack)) {
++  // Arrows swing only while the melee slot is in hand; the mouse button always swings.
++  const bool arrowPressed = attackInput_.pressed().any() && activeSlot() == WeaponSlot::Melee;
++  const bool clicked = in.pressed(Action::SwordAttack);
++  const Aim arrows = arrowPressed ? attackInput_.aim() : Aim{};
++  constexpr float kChordTime = 0.06f;  // presses this close together are one diagonal
++  queuedAge_ += dt;
++
++  if (arrowPressed && aimOpen()) {
++    Aim aim = attackAim_;
++    aim.merge(attackInput_.pressed());
++    aimAttack(aim);
++  } else if (clicked || arrowPressed) {
+     if (attacking()) {
+-      if (attackStep_ < lastStep) attackQueued_ = true;  // chain when this step ends
++      if (attackStep_ < lastStep) {  // chain when this step ends
++        if (arrowPressed && attackQueued_ && queuedAim_.any() && queuedAge_ <= kChordTime) {
++          queuedAim_.merge(attackInput_.pressed());
++        } else {
++          queuedAim_ = arrows;
++        }
++        attackQueued_ = true;
++        queuedAge_ = 0.f;
++      }
+     } else if (comboTimer_ > 0.f) {
+-      startAttack(nextComboStep_, in, vx);  // click inside the combo window
++      startAttack(nextComboStep_, in, arrows, vx);  // inside the combo window
+     } else if (swordCooldown_ <= 0.f) {
+-      startAttack(0, in, vx);
++      startAttack(0, in, arrows, vx);
+     }
+   }
+   if (!attacking()) return;
+ 
++  const bool wasOpen = aimOpen();
+   attackTime_ += dt;
++  // The arrow aim locks as the hitbox goes live, and only then can a forward strike lunge.
++  if (wasOpen && !aimOpen() && grounded_ && attackAim_.y == 0 && currentStep().lunge > 0.f) {
++    vx = static_cast<float>(attackFacing_) * currentStep().lunge;
++  }
+   if (attackTime_ < currentStep().duration()) return;
+ 
+   // The step is over: chain into the next one, or wind down.
+   const int finished = attackStep_;
+   if (attackQueued_ && finished < lastStep) {
+-    startAttack(finished + 1, in, vx);
++    startAttack(finished + 1, in, queuedAim_, vx);
+     return;
+   }
+   attackStep_ = -1;
+@@ -391,7 +417,7 @@ void Player::updateSword(const InputManager& in, float dt, float& vx) {
+   }
+ }
+ 
+-void Player::startAttack(int step, const InputManager& in, float& vx) {
++void Player::startAttack(int step, const InputManager& in, Aim arrows, float& vx) {
+   const SwordStep& s = sword().steps[static_cast<std::size_t>(step)];
+   sfx_.push_back(Sfx::SwordSwing);  // plays on every combo step
+   attackStep_ = step;
+@@ -404,23 +430,31 @@ void Player::startAttack(int step, const InputManager& in, float& vx) {
+   // Swing toward a held direction; facing is then locked for the whole swing.
+   const float axisX = in.axisX();
+   if (axisX != 0.f) facingLeft_ = axisX < 0.f;
+-  attackFacing_ = facingLeft_ ? -1 : 1;
+ 
+-  const float axisY = in.axisY();  // +1 = S held, -1 = W held
+-  if (!grounded_ && axisY > 0.f) {
+-    attackDir_ = AttackDir::Down;
+-  } else if (axisY < 0.f) {
+-    attackDir_ = AttackDir::Up;
++  aimingWithArrows_ = arrows.any();
++  if (aimingWithArrows_) {
++    aimAttack(arrows);
+   } else {
+-    attackDir_ = AttackDir::Forward;
+-  }
+-
+-  if (grounded_ && attackDir_ == AttackDir::Forward && s.lunge > 0.f) {
+-    vx = static_cast<float>(attackFacing_) * s.lunge;
++    const float axisY = in.axisY();  // +1 = S held, -1 = W held
++    const int facing = facingLeft_ ? -1 : 1;
++    if (!grounded_ && axisY > 0.f) {
++      aimAttack({0, 1});
++    } else if (axisY < 0.f) {
++      aimAttack({0, -1});
++    } else {
++      aimAttack({facing, 0});
++    }
++    if (grounded_ && attackAim_.y == 0 && s.lunge > 0.f) vx = static_cast<float>(attackFacing_) * s.lunge;
+   }
+   animator_.playFromStart(swordAnims_[static_cast<std::size_t>(step)]);
+ }
+ 
++void Player::aimAttack(Aim aim) {
++  attackAim_ = aim;
++  if (aim.x != 0) facingLeft_ = aim.x < 0;
++  attackFacing_ = facingLeft_ ? -1 : 1;
++}
++
+ void Player::cancelAttack() {
+   attackStep_ = -1;
+   attackTime_ = 0.f;
+@@ -429,39 +463,23 @@ void Player::cancelAttack() {
+   comboTimer_ = 0.f;
+ }
+ 
+-SDL_FRect Player::swordRectAt(SDL_FPoint c, const SwordStep& s, AttackDir dir, int facing) const {
+-  const float hw = radius_;
+-  const float hh = halfHeight();
+-  switch (dir) {
+-    case AttackDir::Up:
+-      return {c.x - s.arc * 0.5f, c.y - hh - s.reach, s.arc, s.reach};
+-    case AttackDir::Down:
+-      return {c.x - s.arc * 0.5f, c.y + hh, s.arc, s.reach};
+-    case AttackDir::Forward:
+-      break;
+-  }
+-  const float x = facing > 0 ? c.x + hw : c.x - hw - s.reach;
+-  return {x, c.y - s.arc * 0.5f, s.reach, s.arc};
++StrikeArea Player::strikeAreaAt(SDL_FPoint center, const SwordStep& s) const {
++  // Every direction reaches as far from the body's center. Standing sizes: crouching keeps the reach.
++  const float tip = cfg_.bodyHalfSegment + cfg_.bodyRadius + s.reach;
++  return {center, attackAim_.direction(), cfg_.bodyRadius, tip, s.arc * 0.5f};
+ }
+ 
+ SDL_FPoint Player::knockbackFor(const SwordStep& s) const {
+-  switch (attackDir_) {
+-    case AttackDir::Up:
+-      return {0.f, -std::fabs(s.knockback.x)};
+-    case AttackDir::Down:
+-      return {0.f, std::fabs(s.knockback.x)};
+-    case AttackDir::Forward:
+-      break;
+-  }
+-  return {s.knockback.x * static_cast<float>(attackFacing_), s.knockback.y};
++  if (attackAim_.y == 0) return {s.knockback.x * static_cast<float>(attackFacing_), s.knockback.y};
++  const SDL_FPoint d = attackAim_.direction();
++  return {d.x * std::fabs(s.knockback.x), d.y * std::fabs(s.knockback.x)};
+ }
+ 
+ std::optional<SwordStrike> Player::activeStrike() const {
+   if (!attacking()) return std::nullopt;
+   const SwordStep& s = currentStep();
+   if (attackTime_ < s.windup || attackTime_ >= s.windup + s.active) return std::nullopt;
+-  return SwordStrike{swordRectAt(pos_, s, attackDir_, attackFacing_),
+-                     Hit{s.damage + swordBonus_, knockbackFor(s), attackId_}, attackDir_};
++  return SwordStrike{strikeAreaAt(pos_, s), Hit{s.damage + swordBonus_, knockbackFor(s), attackId_}, attackAim_};
+ }
+ 
+ std::optional<SlashVisual> Player::slashVisual(float alpha) const {
+@@ -470,8 +488,7 @@ std::optional<SlashVisual> Player::slashVisual(float alpha) const {
+   if (attackTime_ < s.windup) return std::nullopt;
+   const float progress = (attackTime_ - s.windup) / (s.active + sword().slashFade);
+   if (progress >= 1.f) return std::nullopt;
+-  return SlashVisual{swordRectAt(renderCenter(alpha), s, attackDir_, attackFacing_), attackDir_,
+-                     attackFacing_, progress};
++  return SlashVisual{strikeAreaAt(renderCenter(alpha), s), progress};
+ }
+ 
+ // ---------------------------------------------------------------------------
+diff --git a/src/gameplay/Player.hpp b/src/gameplay/Player.hpp
+index 4bf7142..bbce77b 100644
+--- a/src/gameplay/Player.hpp
++++ b/src/gameplay/Player.hpp
+@@ -5,6 +5,7 @@
+ #include "gameplay/FxCue.hpp"
+ #include "gameplay/PlayerConfig.hpp"
+ #include "gameplay/PlayerData.hpp"
++#include "input/AttackInput.hpp"
+ #include "input/InputManager.hpp"
+ #include "physics/PhysicsWorld.hpp"
+ #include "render/Animator.hpp"
+@@ -21,16 +22,14 @@ namespace pp {
+ 
+ // A live sword hitbox this tick, plus what it delivers.
+ struct SwordStrike {
+-  SDL_FRect rect;
++  StrikeArea area;
+   Hit hit;
+-  AttackDir dir = AttackDir::Forward;
++  Aim dir;
+ };
+ 
+ // What to draw for the slash effect.
+ struct SlashVisual {
+-  SDL_FRect rect;
+-  AttackDir dir;
+-  int facing;      // +1 right, -1 left
++  StrikeArea area;
+   float progress;  // 0 at the start of the active window, 1 when fully faded
+ };
+ 
+@@ -152,9 +151,13 @@ private:
+ 
+   void updateWeaponSwitch(const InputManager& input);
+   void updateSword(const InputManager& input, float dt, float& vx);
+-  void startAttack(int step, const InputManager& input, float& vx);
++  // `arrows` empty: a mouse attack, aimed by facing and the move keys as before.
++  void startAttack(int step, const InputManager& input, Aim arrows, float& vx);
++  void aimAttack(Aim aim);
++  // Arrow attacks may still be re-aimed until the hitbox goes live.
++  bool aimOpen() const { return aimingWithArrows_ && attacking() && attackTime_ < currentStep().windup; }
+   void cancelAttack();
+-  SDL_FRect swordRectAt(SDL_FPoint center, const SwordStep& step, AttackDir dir, int facing) const;
++  StrikeArea strikeAreaAt(SDL_FPoint center, const SwordStep& step) const;
+   SDL_FPoint knockbackFor(const SwordStep& step) const;
+ 
+   const PlayerData& data_;
+@@ -193,7 +196,11 @@ private:
+   int nextComboStep_ = 0;      // step a click within comboTimer_ will start
+   float comboTimer_ = 0.f;
+   float swordCooldown_ = 0.f;
+-  AttackDir attackDir_ = AttackDir::Forward;
++  Aim attackAim_{1, 0};
++  bool aimingWithArrows_ = false;
++  AttackInput attackInput_;
++  Aim queuedAim_;           // arrows for the queued combo step (empty: it was a mouse click)
++  float queuedAge_ = 0.f;
+   int attackFacing_ = 1;
+   std::uint32_t attackId_ = 0;
+ 
+diff --git a/src/input/AttackInput.cpp b/src/input/AttackInput.cpp
+index a14f0f9..8eda169 100644
+--- a/src/input/AttackInput.cpp
++++ b/src/input/AttackInput.cpp
+@@ -1,18 +1,7 @@
+ #include "input/AttackInput.hpp"
+ 
+-#include <cmath>
+-
+ namespace pp {
+ 
+-SDL_FPoint Aim::direction() const {
+-    const float fx = static_cast<float>(x);
+-    const float fy = static_cast<float>(y);
+-    const float length = std::sqrt(fx * fx + fy * fy);
+-    if (length == 0.f)
+-        return {0.f, 0.f};
+-    return {fx / length, fy / length};
+-}
+-
+ namespace {
+ // -1, 0 or +1 for one axis. `last` remembers which side was pressed most recently.
+ int resolve(bool negative, bool positive, int last) {
+diff --git a/src/input/AttackInput.hpp b/src/input/AttackInput.hpp
+index e0511b3..62b8717 100644
+--- a/src/input/AttackInput.hpp
++++ b/src/input/AttackInput.hpp
+@@ -1,31 +1,11 @@
+ #pragma once
++#include "combat/Hit.hpp"
+ #include "input/InputManager.hpp"
+ 
+ #include <SDL3/SDL.h>
+ 
+ namespace pp {
+ 
+-// Which way an attack points, one step per axis: x -1 left / +1 right, y -1 up / +1 down.
+-struct Aim {
+-    int x = 0;
+-    int y = 0;
+-
+-    bool any() const {
+-        return x != 0 || y != 0;
+-    }
+-    // Takes over every axis `newer` points along, keeping the other. This is how two arrow
+-    // presses a few ticks apart become one diagonal.
+-    void merge(Aim newer) {
+-        if (newer.x != 0)
+-            x = newer.x;
+-        if (newer.y != 0)
+-            y = newer.y;
+-    }
+-    // Unit length (diagonals included), or {0, 0} when not aiming.
+-    SDL_FPoint direction() const;
+-    bool operator==(const Aim&) const = default;
+-};
+-
+ // Turns the four attack actions into an Aim. Holding opposite keys, the last one pressed wins.
+ class AttackInput {
+   public:
+diff --git a/src/world/LevelSession.cpp b/src/world/LevelSession.cpp
+index ad4e08a..5150d93 100644
+--- a/src/world/LevelSession.cpp
++++ b/src/world/LevelSession.cpp
+@@ -21,35 +21,24 @@ SDL_FPoint feetOf(const TiledObject& o) {
+ // Placeholder slash: a lens of strips that sweeps outward from the body and fades.
+ void drawSlash(Renderer& r, const Camera& cam, const SlashVisual& s) {
+   constexpr int kStrips = 8;
++  constexpr float kDot = 4.f;
+   const float reveal = std::min(1.f, s.progress * 3.f);
+   const int shown = std::max(1, static_cast<int>(std::ceil(reveal * kStrips)));
+   const Uint8 alpha = static_cast<Uint8>(std::clamp((1.f - s.progress) * 235.f, 0.f, 255.f));
+   const SDL_Color color{255, 250, 235, alpha};
+-  const SDL_FRect& b = s.rect;
++  const StrikeArea& a = s.area;
++  const float step = (a.to - a.from) / static_cast<float>(kStrips);
+ 
+   for (int i = 0; i < shown; ++i) {
+     const float lens =
+         std::sin((static_cast<float>(i) + 0.5f) / static_cast<float>(kStrips) * std::numbers::pi_v<float>);
+-    const float fi = static_cast<float>(i);
+-    switch (s.dir) {
+-      case AttackDir::Forward: {
+-        const float w = b.w / static_cast<float>(kStrips);
+-        const float h = std::max(2.f, b.h * lens);
+-        const float x = s.facing > 0 ? b.x + w * fi : b.x + b.w - w * (fi + 1.f);
+-        r.fillRect({x, b.y + (b.h - h) * 0.5f, w, h}, color, cam);
+-        break;
+-      }
+-      case AttackDir::Up: {
+-        const float h = b.h / static_cast<float>(kStrips);
+-        const float w = std::max(2.f, b.w * lens);
+-        r.fillRect({b.x + (b.w - w) * 0.5f, b.y + b.h - h * (fi + 1.f), w, h}, color, cam);
+-        break;
+-      }
+-      case AttackDir::Down: {
+-        const float h = b.h / static_cast<float>(kStrips);
+-        const float w = std::max(2.f, b.w * lens);
+-        r.fillRect({b.x + (b.w - w) * 0.5f, b.y + h * fi, w, h}, color, cam);
+-        break;
++    const float half = std::max(1.f, a.halfWidth * lens);
++    // Small squares, so the same code draws level, upright and diagonal slashes.
++    for (float along = a.from + step * static_cast<float>(i); along < a.from + step * static_cast<float>(i + 1);
++         along += kDot) {
++      for (float across = -half; across < half; across += kDot) {
++        const SDL_FPoint p = a.at(along + kDot * 0.5f, across + kDot * 0.5f);
++        r.fillRect({p.x - kDot * 0.5f, p.y - kDot * 0.5f, kDot, kDot}, color, cam);
+       }
+     }
+   }
+@@ -99,14 +88,25 @@ void drawSwitch(Renderer& r, const Camera& cam, const SDL_FRect& rc, bool on, fl
+ 
+ // Applies one weapon hit (sword strike or boomerang leg) to every living target
+ // it overlaps (once per attack id, enforced by each target) and spawns feedback.
+-template <class T>
+-void hitTargets(std::vector<T>& targets, const SDL_FRect& area, const Hit& hit,
++bool overlaps(const SDL_FRect& area, const SDL_FRect& box) { return SDL_HasRectIntersectionFloat(&area, &box); }
++bool overlaps(const StrikeArea& area, const SDL_FRect& box) { return area.overlaps(box); }
++
++// Where an area and a target meet, for the impact effects.
++SDL_FRect impactRect(const SDL_FRect& area, const SDL_FRect& box) {
++  SDL_FRect out{};
++  SDL_GetRectIntersectionFloat(&area, &box, &out);
++  return out;
++}
++SDL_FRect impactRect(const StrikeArea& area, const SDL_FRect& box) { return impactRect(area.bounds(), box); }
++
++template <class T, class Area>
++void hitTargets(std::vector<T>& targets, const Area& area, const Hit& hit,
+                 ParticleSystem& particles, float& shake, std::vector<Sfx>& sfx) {
+   for (T& t : targets) {
+     if (t.dead()) continue;
+     const SDL_FRect box = t.hurtbox();
+-    SDL_FRect overlap;
+-    if (!SDL_GetRectIntersectionFloat(&area, &box, &overlap)) continue;
++    if (!overlaps(area, box)) continue;
++    const SDL_FRect overlap = impactRect(area, box);
+     if (!t.takeHit(hit)) continue;
+     if constexpr (std::is_same_v<T, Breakable>) {
+       sfx.push_back(t.dead() ? Sfx::WallBreak : Sfx::Hit);
+@@ -699,24 +699,25 @@ void LevelSession::resolveSwordHits() {
+   const auto strike = player_.activeStrike();
+   if (!strike) return;
+   const std::size_t sfxBefore = sfx_.size();
+-  hitTargets(dummies_, strike->rect, strike->hit, particles_, shake_, sfx_);
+-  hitTargets(enemies_, strike->rect, strike->hit, particles_, shake_, sfx_);
+-  hitTargets(bosses_, strike->rect, strike->hit, particles_, shake_, sfx_);
+-  hitTargets(breakables_, strike->rect, strike->hit, particles_, shake_, sfx_);
++  hitTargets(dummies_, strike->area, strike->hit, particles_, shake_, sfx_);
++  hitTargets(enemies_, strike->area, strike->hit, particles_, shake_, sfx_);
++  hitTargets(bosses_, strike->area, strike->hit, particles_, shake_, sfx_);
++  hitTargets(breakables_, strike->area, strike->hit, particles_, shake_, sfx_);
+   for (Projectile& p : projectiles_) {  // slash enemy shots out of the air
+     const SDL_FRect pr = p.rect();
+-    if (!SDL_HasRectIntersectionFloat(&strike->rect, &pr)) continue;
++    if (!strike->area.overlaps(pr)) continue;
+     p.kill();
+     sfx_.push_back(Sfx::ProjectileBreak);
+     particles_.burst(p.pos(), 6, {250, 220, 120, 255}, 140.f, 0.25f);
+   }
+ 
+-  // Down-strike pogo: hitting anything below (a target, a breakable, a shot or spikes) bounces you.
+-  if (strike->dir == AttackDir::Down) {
++  // Down-strike pogo: in the air, hitting anything with a downward strike (straight or diagonal)
++  // bounces you: a target, a breakable, a shot or spikes.
++  if (strike->dir.y > 0 && !player_.grounded()) {
+     const bool hitSomething = sfx_.size() > sfxBefore;
+     bool hitSpikes = false;
+     for (const Hazard& h : hazards_) {
+-      if (SDL_HasRectIntersectionFloat(&strike->rect, &h.rect)) hitSpikes = true;
++      if (strike->area.overlaps(h.rect)) hitSpikes = true;
+     }
+     if ((hitSomething || hitSpikes) && player_.pogo(strike->hit.attackId) && !hitSomething) {
+       sfx_.push_back(Sfx::Clink);  // spikes are silent otherwise
+@@ -879,7 +880,9 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
+     for (const Projectile& p : projectiles_) r.strokeRect(p.rect(), {240, 60, 60, 255}, cam);
+     for (const Secret& s : secrets_) r.strokeRect(s.rect, {80, 140, 240, 255}, cam);
+     if (boomerang_.active()) r.strokeRect(boomerang_.hitbox(), {60, 220, 230, 255}, cam);
+-    if (const auto strike = player_.activeStrike()) r.strokeRect(strike->rect, {240, 60, 60, 255}, cam);
++    if (const auto strike = player_.activeStrike()) {
++      for (const SDL_FPoint& p : strike->area.corners()) r.fillRect({p.x - 1.f, p.y - 1.f, 3.f, 3.f}, {240, 60, 60, 255}, cam);
++    }
+   }
+ }
+ 
+diff --git a/tests/integration/gameplay/DirectionalSwordTest.cpp b/tests/integration/gameplay/DirectionalSwordTest.cpp
+new file mode 100644
+index 0000000..6afcf40
+--- /dev/null
++++ b/tests/integration/gameplay/DirectionalSwordTest.cpp
+@@ -0,0 +1,157 @@
++// Integration: arrow keys swing the sword in eight directions.
++#include "world/LevelSession.hpp"
++
++#include "GameData.hpp"
++#include "Headless.hpp"
++#include "TestLevels.hpp"
++
++#include <cmath>
++#include <optional>
++
++using namespace pp;
++using test::kDt;
++
++class DirectionalSword : public test::HeadlessTest {
++  protected:
++    void TearDown() override { session.reset(); }  // before the renderer (suite teardown)
++
++    void open(const std::vector<nlohmann::json>& extra = {}) {
++        // Nothing stays held from an earlier scenario in the same test.
++        for (SDL_Scancode k : {SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_UP, SDL_SCANCODE_DOWN}) keys.release(k);
++        keys.endTick();
++        // Level 3 has a long flat floor at y = 640.
++        const auto map = test::derivedLevel(dir, "levels/bamboo_forest/level_03.tmj", extra, {"PlayerSpawn"});
++        Loadout loadout;
++        loadout.abilities.sword = loadout.abilities.boomerang = true;
++        session = std::make_unique<LevelSession>(renderer(), map, data.player, data.enemies, data.bosses, loadout,
++                                                 LevelRecord{});
++        wait(30);
++    }
++    const Player& player() const { return session->player(); }
++    void tick() {
++        session->update(keys.input(), kDt);
++        keys.endTick();
++    }
++    void wait(int ticks) {
++        for (int i = 0; i < ticks; ++i) tick();
++    }
++    static SDL_Scancode keyX(int x) { return x < 0 ? SDL_SCANCODE_LEFT : SDL_SCANCODE_RIGHT; }
++    static SDL_Scancode keyY(int y) { return y < 0 ? SDL_SCANCODE_UP : SDL_SCANCODE_DOWN; }
++    void press(Aim a) {
++        if (a.x != 0) keys.press(keyX(a.x));
++        if (a.y != 0) keys.press(keyY(a.y));
++    }
++    void release(Aim a) {
++        if (a.x != 0) keys.release(keyX(a.x));
++        if (a.y != 0) keys.release(keyY(a.y));
++    }
++    // Runs until the hitbox is live (or gives up).
++    std::optional<SwordStrike> nextStrike(int limit = 30) {
++        for (int i = 0; i < limit; ++i) {
++            if (const auto s = player().activeStrike()) return s;
++            tick();
++        }
++        return std::nullopt;
++    }
++
++    test::TempDir dir;
++    test::GameData data;
++    test::ScriptedInput keys;
++    std::unique_ptr<LevelSession> session;
++};
++
++TEST_F(DirectionalSword, EveryDirectionStrikesThatWayWithTheSameReach) {
++    std::optional<float> reach;
++    for (int x = -1; x <= 1; ++x) {
++        for (int y = -1; y <= 1; ++y) {
++            if (x == 0 && y == 0) continue;
++            open();
++            press({x, y});
++            const auto s = nextStrike();
++            ASSERT_TRUE(s) << x << "," << y;
++            EXPECT_EQ(s->dir, (Aim{x, y}));
++            EXPECT_NEAR(s->area.dir.x, Aim({x, y}).direction().x, 1e-5f);
++            EXPECT_NEAR(s->area.dir.y, Aim({x, y}).direction().y, 1e-5f);
++            if (!reach) reach = s->area.to;
++            EXPECT_FLOAT_EQ(s->area.to, *reach) << x << "," << y;
++            release({x, y});
++        }
++    }
++}
++
++TEST_F(DirectionalSword, ASecondArrowDuringTheWindupMakesADiagonalButNotAfter) {
++    open();
++    press({1, 0});
++    tick();
++    release({1, 0});  // quick taps, two ticks apart
++    tick();
++    press({0, -1});
++    auto s = nextStrike();
++    ASSERT_TRUE(s);
++    EXPECT_EQ(s->dir, (Aim{1, -1}));
++
++    open();
++    press({1, 0});
++    ASSERT_TRUE(nextStrike());
++    press({0, -1});  // too late: this queues the next swing instead
++    tick();
++    s = player().activeStrike();
++    ASSERT_TRUE(s);
++    EXPECT_EQ(s->dir, (Aim{1, 0}));
++}
++
++TEST_F(DirectionalSword, KnockbackFollowsTheStrike) {
++    open();
++    press({-1, -1});
++    auto s = nextStrike();
++    ASSERT_TRUE(s);
++    EXPECT_LT(s->hit.knockback.x, 0.f);
++    EXPECT_FLOAT_EQ(s->hit.knockback.x, s->hit.knockback.y);
++
++    open();
++    press({1, 0});
++    s = nextStrike();
++    ASSERT_TRUE(s);
++    EXPECT_FLOAT_EQ(s->hit.knockback.x, data.player.sword.steps[0].knockback.x);
++    EXPECT_FLOAT_EQ(s->hit.knockback.y, data.player.sword.steps[0].knockback.y);
++}
++
++TEST_F(DirectionalSword, HoldingAnArrowSwingsOnlyOnce) {
++    open();
++    press({1, 0});
++    wait(90);
++    EXPECT_FALSE(player().attacking());
++}
++
++TEST_F(DirectionalSword, ArrowsDoNothingWhileTheBoomerangIsInHandButTheMouseStillSwings) {
++    open();
++    keys.press(SDL_SCANCODE_2);
++    tick();
++    press({1, 0});
++    wait(2);
++    EXPECT_FALSE(player().attacking());
++    keys.click(SDL_BUTTON_LEFT, true);
++    tick();
++    EXPECT_TRUE(player().attacking());
++}
++
++TEST_F(DirectionalSword, ADiagonalDownStrikeInTheAirBouncesOffSpikes) {
++    open({test::tiledObject(50, "Hazard", 0, 624, 2000, 16, {{"damage", 1}})});
++    session->player().teleportToFeet({400.f, 590.f});
++    tick();
++    press({1, 1});
++    float vy = 0.f;
++    for (int i = 0; i < 20; ++i) {
++        tick();
++        vy = std::min(vy, player().velocity().y);
++    }
++    EXPECT_LT(vy, -200.f) << "bounced upward";
++}
++
++TEST(StrikeAreaTest, ADiagonalDoesNotReachIntoTheCornersOfItsBounds) {
++    const float k = std::sqrt(0.5f);
++    const StrikeArea a{{0.f, 0.f}, {k, -k}, 10.f, 48.f, 15.f};
++    EXPECT_TRUE(a.overlaps({20.f, -30.f, 10.f, 10.f})) << "along the diagonal";
++    const SDL_FRect b = a.bounds();
++    EXPECT_FALSE(a.overlaps({b.x + b.w - 3.f, b.y + b.h - 3.f, 3.f, 3.f})) << "the empty corner";
++}
+-- 
+2.43.0
