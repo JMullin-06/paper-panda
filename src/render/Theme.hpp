@@ -12,6 +12,9 @@ struct LayerDef {
   float parallax = 0.5f;   // 0 = fixed to the screen, 1 = moves with the world
   float autoscroll = 0.f;  // extra px/s drift (mist)
   SDL_Color tint{255, 255, 255, 255};  // multiplies color and alpha
+  // false: sits on the bottom of the screen. true ("anchor": "ground"): sits on the bottom of
+  // the level and scrolls away with it, so it can never rise over the play area.
+  bool anchorGround = false;
 };
 
 enum class AmbientKind { None, Leaf, Mote, Snow };

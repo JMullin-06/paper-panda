@@ -34,16 +34,21 @@ def write_png(path, w, h, rows):
 
 def write_tileset():
     os.makedirs(TILESET_DIR, exist_ok=True)
-    dirt, edge, grass = (120, 100, 80, 255), (100, 82, 64, 255), (110, 150, 90, 255)
+    # Slate stone: much darker than the bamboo backgrounds, with a pale lip marking every
+    # surface you can stand on (it also reads against the dark stalks).
+    stone, seam, lip = (72, 74, 86, 255), (50, 52, 62, 255), (184, 188, 196, 255)
+    shade = (112, 116, 128, 255)
 
     def tile(kind):
         rows = []
         for y in range(TILE):
             row = []
             for x in range(TILE):
-                c = grass if (kind == GRASS and y < 6) else dirt
+                c = stone
                 if x == TILE - 1 or y == TILE - 1:
-                    c = edge  # faint grid line so individual tiles are visible
+                    c = seam  # faint grid line so individual tiles are visible
+                if kind == GRASS and y < 6:
+                    c = lip if y < 4 else shade
                 row.append(c)
             rows.append(row)
         return rows

@@ -75,7 +75,10 @@ void Backdrop::drawLayer(Renderer& r, const Layer& layer, const Camera& cam, flo
   // Vertical: short images sit on the bottom edge; taller ones slide as the camera
   // moves through the level, ending bottom-aligned at the bottom of the level.
   float y;
-  if (h <= viewH_) {
+  if (layer.def.anchorGround) {
+    y = std::floor(levelHeight - cam.y() - h);
+    if (y >= viewH_) return;  // the floor is below the screen
+  } else if (h <= viewH_) {
     y = viewH_ - h;
   } else {
     const float range = std::max(0.f, levelHeight - viewH_);
