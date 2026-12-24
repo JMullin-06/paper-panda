@@ -89,15 +89,19 @@ class Level5Route : public test::HeadlessTest {
         releaseAll();
         wait(30);
     }
-    // Jumps and throws up and forward at the lever, then waits to catch the boomerang.
+    // Takes the boomerang, jumps and throws up-right at the lever, then waits to catch it.
     void jumpThrow() {
+        keys.press(SDL_SCANCODE_2);
+        tick();
+        keys.release(SDL_SCANCODE_2);
         keys.press(SDL_SCANCODE_SPACE);
         wait(14);
-        keys.press(SDL_SCANCODE_W);
-        keys.click(SDL_BUTTON_RIGHT, true);
-        tick();
-        keys.click(SDL_BUTTON_RIGHT, false);
-        wait(120);
+        keys.press(SDL_SCANCODE_RIGHT);
+        keys.press(SDL_SCANCODE_UP);
+        wait(5);  // the throw leaves after the two-press window
+        keys.release(SDL_SCANCODE_RIGHT);
+        keys.release(SDL_SCANCODE_UP);
+        wait(115);
         releaseAll();
         wait(30);
     }

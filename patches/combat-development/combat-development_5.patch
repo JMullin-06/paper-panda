@@ -1,0 +1,268 @@
+From 686b6cb997ac9cfcb3fc794cc3247c5606a6b790 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 24 Dec 2026 04:27:12 +0000
+Subject: [PATCH] C5 Island 1 fit: hints teach arrow attacks and weapon slots,
+ scripted routes use them
+
+---
+ assets/levels/bamboo_forest/level_02.tmj      |  2 +-
+ assets/levels/bamboo_forest/level_03.tmj      |  6 +-
+ assets/levels/bamboo_forest/level_05.tmj      |  2 +-
+ .../gameplay/Island1ControlsTest.cpp          | 67 +++++++++++++++++++
+ tests/integration/gameplay/Level2Test.cpp     |  5 +-
+ tests/integration/gameplay/Level3Test.cpp     | 11 ++-
+ tests/integration/gameplay/Level5Test.cpp     | 16 +++--
+ tools/make_sample_content.py                  | 10 +--
+ 8 files changed, 95 insertions(+), 24 deletions(-)
+ create mode 100644 tests/integration/gameplay/Island1ControlsTest.cpp
+
+diff --git a/assets/levels/bamboo_forest/level_02.tmj b/assets/levels/bamboo_forest/level_02.tmj
+index 1c28756..d515fb7 100644
+--- a/assets/levels/bamboo_forest/level_02.tmj
++++ b/assets/levels/bamboo_forest/level_02.tmj
+@@ -1574,7 +1574,7 @@
+       {
+        "name": "text",
+        "type": "string",
+-       "value": "Press {swordAttack} to swing. Click again to chain 3 hits\nHold {moveUp} to strike upward"
++       "value": "Swing: {attackLeft} {attackRight} {attackUp} {attackDown}. Tap again to chain 3 hits\nPress two together to strike diagonally"
+       }
+      ]
+     },
+diff --git a/assets/levels/bamboo_forest/level_03.tmj b/assets/levels/bamboo_forest/level_03.tmj
+index 6dbed4f..55c16b8 100644
+--- a/assets/levels/bamboo_forest/level_03.tmj
++++ b/assets/levels/bamboo_forest/level_03.tmj
+@@ -1531,7 +1531,7 @@
+       {
+        "name": "text",
+        "type": "string",
+-       "value": "Press {boomerangThrow} to throw it. It flies out and comes back\nYou can throw again once you catch it"
++       "value": "Throw: {attackLeft} {attackRight} {attackUp} {attackDown}. Two together go diagonally\nIt flies straight back. Catch it to throw again"
+       }
+      ]
+     },
+@@ -1592,7 +1592,7 @@
+       {
+        "name": "text",
+        "type": "string",
+-       "value": "A paper bat! The boomerang hits it from afar,\nboth on the way out and on the way back"
++       "value": "A paper bat! Hit it from afar with the boomerang\n{weaponMelee} holds the sword, {weaponRanged} holds the boomerang"
+       }
+      ]
+     },
+@@ -1658,7 +1658,7 @@
+       {
+        "name": "text",
+        "type": "string",
+-       "value": "Spikes block the way, and a gate blocks the exit\nThrow the boomerang at the lever to open it"
++       "value": "Spikes and a gate block the way\nHold the boomerang ({weaponRanged}) and throw it at the lever"
+       }
+      ]
+     },
+diff --git a/assets/levels/bamboo_forest/level_05.tmj b/assets/levels/bamboo_forest/level_05.tmj
+index 2ae594e..898d107 100644
+--- a/assets/levels/bamboo_forest/level_05.tmj
++++ b/assets/levels/bamboo_forest/level_05.tmj
+@@ -4570,7 +4570,7 @@
+       {
+        "name": "text",
+        "type": "string",
+-       "value": "That lever is high up\nJump, hold {moveUp} and press {boomerangThrow}"
++       "value": "That lever is high up. Hold the boomerang ({weaponRanged}),\njump, then press {attackUp} and {attackRight} together"
+       }
+      ]
+     },
+diff --git a/tests/integration/gameplay/Island1ControlsTest.cpp b/tests/integration/gameplay/Island1ControlsTest.cpp
+new file mode 100644
+index 0000000..61c0987
+--- /dev/null
++++ b/tests/integration/gameplay/Island1ControlsTest.cpp
+@@ -0,0 +1,67 @@
++// Island 1 against the arrow-key combat: what the hints say, and what each level can assume.
++#include "input/InputManager.hpp"
++#include "world/TiledMap.hpp"
++
++#include "TestSupport.hpp"
++
++#include <gtest/gtest.h>
++
++#include <set>
++#include <string>
++
++using namespace pp;
++
++namespace {
++TiledMap level(int n) {
++    return TiledMap::load(test::assetPath("levels/bamboo_forest/level_0" + std::to_string(n) + ".tmj"));
++}
++}  // namespace
++
++TEST(Island1Hints, UseKnownControlsTeachTheArrowsAndFitTheScreen) {
++    const std::set<std::string> known(std::begin(kActionIds), std::end(kActionIds));
++    bool taughtArrows = false, taughtSwitching = false;
++    for (int n = 1; n <= 5; ++n) {
++        for (const TiledObject& o : level(n).objects) {
++            if (o.type != "Hint") continue;
++            const std::string text = o.properties.getString("text");
++            std::string shown;  // as drawn, taking a key name to be about 6 characters
++            for (std::size_t i = 0; i < text.size(); ++i) {
++                if (text[i] != '{') {
++                    shown += text[i];
++                    continue;
++                }
++                const std::size_t close = text.find('}', i);
++                ASSERT_NE(close, std::string::npos) << text;
++                const std::string token = text.substr(i + 1, close - i - 1);
++                EXPECT_TRUE(known.count(token)) << "level " << n << ": " << token;
++                EXPECT_NE(token, "swordAttack") << "level " << n << " still teaches the mouse";
++                EXPECT_NE(token, "boomerangThrow") << "level " << n << " still teaches the mouse";
++                taughtArrows = taughtArrows || token == "attackRight";
++                taughtSwitching = taughtSwitching || token == "weaponMelee";
++                shown += "Xxxxxx";
++                i = close;
++            }
++            std::size_t start = 0;
++            while (start <= shown.size()) {
++                std::size_t end = shown.find('\n', start);
++                if (end == std::string::npos) end = shown.size();
++                EXPECT_LE(end - start, 76u) << "level " << n << ": " << text;
++                start = end + 1;
++            }
++        }
++    }
++    EXPECT_TRUE(taughtArrows);
++    EXPECT_TRUE(taughtSwitching);
++}
++
++TEST(Island1Progression, EveryWeaponIsFoundBeforeALevelNeedsIt) {
++    std::set<std::string> owned;
++    const std::vector<std::set<std::string>> needed = {
++        {}, {}, {}, {}, {"sword", "boomerang", "doubleJump"}};
++    for (int n = 1; n <= 5; ++n) {
++        for (const std::string& ability : needed[static_cast<std::size_t>(n - 1)])
++            EXPECT_TRUE(owned.count(ability)) << "level " << n << " needs " << ability;
++        for (const TiledObject& o : level(n).objects)
++            if (o.type == "AbilityPickup") owned.insert(o.properties.getString("ability"));
++    }
++}
+diff --git a/tests/integration/gameplay/Level2Test.cpp b/tests/integration/gameplay/Level2Test.cpp
+index b5588d6..50b01dc 100644
+--- a/tests/integration/gameplay/Level2Test.cpp
++++ b/tests/integration/gameplay/Level2Test.cpp
+@@ -79,9 +79,10 @@ class Level2Run : public test::HeadlessTest {
+             }
+             if (holdJump > 0 && --holdJump == 0) keys.release(SDL_SCANCODE_SPACE);
+             if (fight && p.feet().x >= kFightFromX && --swingGap <= 0) {
+-                keys.click(SDL_BUTTON_LEFT, true);
+-                keys.click(SDL_BUTTON_LEFT, false);
++                keys.press(SDL_SCANCODE_RIGHT);
+                 swingGap = 14;
++            } else if (swingGap == 12) {
++                keys.release(SDL_SCANCODE_RIGHT);
+             }
+             const auto ev = session->update(keys.input(), kDt);
+             keys.endTick();
+diff --git a/tests/integration/gameplay/Level3Test.cpp b/tests/integration/gameplay/Level3Test.cpp
+index 041d73a..93622e1 100644
+--- a/tests/integration/gameplay/Level3Test.cpp
++++ b/tests/integration/gameplay/Level3Test.cpp
+@@ -82,9 +82,10 @@ class Level3Run : public test::HeadlessTest {
+                 keys.release(SDL_SCANCODE_D);
+             }
+             if (atSpikes && !crossing && throwBoomerang && --throwGap <= 0) {
+-                keys.click(SDL_BUTTON_RIGHT, true);
+-                keys.click(SDL_BUTTON_RIGHT, false);
++                keys.press(SDL_SCANCODE_RIGHT);
+                 throwGap = 45;
++            } else if (throwGap == 40) {
++                keys.release(SDL_SCANCODE_RIGHT);
+             }
+             if (atSpikes && !crossing && out.ticks > 60 * 12) {  // twelve seconds is plenty
+                 crossing = true;
+@@ -137,10 +138,8 @@ TEST_F(Level3Run, TheBoomerangKillsTheBat) {
+     keys.press(SDL_SCANCODE_D);
+     bool batDied = false;
+     for (int i = 0; i < 60 * 20 && !batDied; ++i) {
+-        if (i % 40 == 5) {
+-            keys.click(SDL_BUTTON_RIGHT, true);
+-            keys.click(SDL_BUTTON_RIGHT, false);
+-        }
++        if (i % 40 == 5) keys.press(SDL_SCANCODE_RIGHT);
++        if (i % 40 == 10) keys.release(SDL_SCANCODE_RIGHT);
+         session->update(keys.input(), kDt);
+         keys.endTick();
+         for (Sfx c : session->takeSfx())
+diff --git a/tests/integration/gameplay/Level5Test.cpp b/tests/integration/gameplay/Level5Test.cpp
+index 47d0ff1..aff7bab 100644
+--- a/tests/integration/gameplay/Level5Test.cpp
++++ b/tests/integration/gameplay/Level5Test.cpp
+@@ -89,15 +89,19 @@ class Level5Route : public test::HeadlessTest {
+         releaseAll();
+         wait(30);
+     }
+-    // Jumps and throws up and forward at the lever, then waits to catch the boomerang.
++    // Takes the boomerang, jumps and throws up-right at the lever, then waits to catch it.
+     void jumpThrow() {
++        keys.press(SDL_SCANCODE_2);
++        tick();
++        keys.release(SDL_SCANCODE_2);
+         keys.press(SDL_SCANCODE_SPACE);
+         wait(14);
+-        keys.press(SDL_SCANCODE_W);
+-        keys.click(SDL_BUTTON_RIGHT, true);
+-        tick();
+-        keys.click(SDL_BUTTON_RIGHT, false);
+-        wait(120);
++        keys.press(SDL_SCANCODE_RIGHT);
++        keys.press(SDL_SCANCODE_UP);
++        wait(5);  // the throw leaves after the two-press window
++        keys.release(SDL_SCANCODE_RIGHT);
++        keys.release(SDL_SCANCODE_UP);
++        wait(115);
+         releaseAll();
+         wait(30);
+     }
+diff --git a/tools/make_sample_content.py b/tools/make_sample_content.py
+index 6bdfe26..9a7db7d 100644
+--- a/tools/make_sample_content.py
++++ b/tools/make_sample_content.py
+@@ -236,7 +236,7 @@ def level_02():
+         point_obj(5, "dummy_a", "TrainingDummy", 15 * TILE + 16, 20 * TILE),
+         point_obj(6, "dummy_b", "TrainingDummy", 19 * TILE + 16, 20 * TILE),
+         point_obj(7, "dummy_c", "TrainingDummy", 23 * TILE + 16, 20 * TILE),
+-        hint(8, "hint_swing", 12, 8, "Press {swordAttack} to swing. Click again to chain 3 hits\nHold {moveUp} to strike upward"),
++        hint(8, "hint_swing", 12, 8, "Swing: {attackLeft} {attackRight} {attackUp} {attackDown}. Tap again to chain 3 hits\nPress two together to strike diagonally"),
+         hint(9, "hint_dummies", 20, 8, "Practise on the dummies: they cannot hurt you"),
+         point_obj(10, "checkpoint_a", "Checkpoint", 28 * TILE + 16, 20 * TILE),
+         hint(11, "hint_pit", 27, 4, "Jump across the gap with {jump}"),
+@@ -314,15 +314,15 @@ def level_03():
+     extra = [
+         point_obj(3, "boomerang", "AbilityPickup", 7 * TILE + 16, 20 * TILE, {"ability": "boomerang"}),
+         hint(4, "hint_pickup", 3, 8, "A boomerang! Walk into it to pick it up"),
+-        hint(5, "hint_throw", 10, 10, "Press {boomerangThrow} to throw it. It flies out and comes back\nYou can throw again once you catch it"),
++        hint(5, "hint_throw", 10, 10, "Throw: {attackLeft} {attackRight} {attackUp} {attackDown}. Two together go diagonally\nIt flies straight back. Catch it to throw again"),
+         point_obj(6, "dummy_a", "TrainingDummy", 17 * TILE + 16, 20 * TILE),
+         point_obj(7, "checkpoint_a", "Checkpoint", 21 * TILE + 16, 20 * TILE),
+         point_obj(8, "bat", "Enemy", 29 * TILE + 16, 20 * TILE - 96, {"enemy": "paper_bat"}),
+-        hint(9, "hint_bat", 23, 10, "A paper bat! The boomerang hits it from afar,\nboth on the way out and on the way back"),
++        hint(9, "hint_bat", 23, 10, "A paper bat! Hit it from afar with the boomerang\n{weaponMelee} holds the sword, {weaponRanged} holds the boomerang"),
+         point_obj(10, "checkpoint_b", "Checkpoint", 37 * TILE + 16, 20 * TILE),
+         rect_obj(11, "spikes", "Hazard", 41 * TILE, 20 * TILE - 16, 2 * TILE, 16, {"damage": 1}),
+         rect_obj(12, "lever", "Switch", 44 * TILE + 6, 20 * TILE - 44, 20, 44, {"target": "gate_a"}),
+-        hint(13, "hint_lever", 34, 7, "Spikes block the way, and a gate blocks the exit\nThrow the boomerang at the lever to open it"),
++        hint(13, "hint_lever", 34, 7, "Spikes and a gate block the way\nHold the boomerang ({weaponRanged}) and throw it at the lever"),
+         rect_obj(14, "gate", "Gate", 49 * TILE, 0, TILE, 20 * TILE, {"id": "gate_a"}),
+         point_obj(15, "coin_a", "Coin", 12 * TILE + 16, 20 * TILE - 24),
+         point_obj(16, "coin_b", "Coin", 25 * TILE + 16, 20 * TILE - 24),
+@@ -467,7 +467,7 @@ def level_05():
+         lever(5, "lever_a", 69, 7, "gate_a"),
+         rect_obj(6, "spikes_a", "Hazard", 60 * TILE, 11 * TILE - 16, 6 * TILE, 16, {"damage": 1}),
+         rect_obj(7, "gate_a", "Gate", 74 * TILE, TILE, TILE, 10 * TILE, {"id": "gate_a"}),
+-        hint(8, "hint_lever", 56, 6, 7, "That lever is high up\nJump, hold {moveUp} and press {boomerangThrow}"),
++        hint(8, "hint_lever", 56, 6, 7, "That lever is high up. Hold the boomerang ({weaponRanged}),\njump, then press {attackUp} and {attackRight} together"),
+         point_obj(9, "beetle_a", "Enemy", *stand(84, 11), {"enemy": "moss_beetle"}),
+         point_obj(10, "bat_a", "Enemy", 93 * TILE + 16, 8 * TILE, {"enemy": "paper_bat"}),
+         point_obj(11, "checkpoint_b", "Checkpoint", *stand(103)),
+-- 
+2.43.0

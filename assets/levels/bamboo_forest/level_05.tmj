@@ -4570,7 +4570,7 @@
       {
        "name": "text",
        "type": "string",
-       "value": "That lever is high up\nJump, hold {moveUp} and press {boomerangThrow}"
+       "value": "That lever is high up. Hold the boomerang ({weaponRanged}),\njump, then press {attackUp} and {attackRight} together"
       }
      ]
     },

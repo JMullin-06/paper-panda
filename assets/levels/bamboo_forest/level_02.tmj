@@ -1574,7 +1574,7 @@
       {
        "name": "text",
        "type": "string",
-       "value": "Press {swordAttack} to swing. Click again to chain 3 hits\nHold {moveUp} to strike upward"
+       "value": "Swing: {attackLeft} {attackRight} {attackUp} {attackDown}. Tap again to chain 3 hits\nPress two together to strike diagonally"
       }
      ]
     },
