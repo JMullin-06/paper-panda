@@ -1,0 +1,339 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 84a9c4a..286283a 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -115,6 +115,7 @@ add_library(paperpanda_core STATIC
+   src/world/WorldDatabase.cpp
+   src/world/Level.cpp
+   src/world/LevelSession.cpp
++  src/world/LevelProps.cpp
+   src/gameplay/EnemyDef.cpp
+   src/gameplay/Enemy.cpp
+   src/ui/Hud.cpp
+diff --git a/docs/PHASE3_ROADMAP.md b/docs/PHASE3_ROADMAP.md
+index 16bfb09..f095201 100644
+--- a/docs/PHASE3_ROADMAP.md
++++ b/docs/PHASE3_ROADMAP.md
+@@ -8,8 +8,8 @@ Covers roadmap section 5. Phases 1 and 2 are complete. One patch per task, in or
+ |---|---|---|
+ | P1 | Foreground stays below the play area | Done |
+ | P2 | Platforms contrast with the background | Done |
+-| P3 | Distinct looks for interactive objects and hazards | Next |
+-| P4 | Way-finding and visual cues | To do |
++| P3 | Distinct looks for interactive objects and hazards | Done |
++| P4 | Way-finding and visual cues | Next |
+ | P5 | Directional combat feedback | To do |
+ | P6 | Teaching pass, levels 1 and 2 | To do |
+ | P7 | Teaching pass, levels 3 and 4 | To do |
+@@ -28,15 +28,15 @@ layers behind the level are also fainter so they recede.
+ Ground is slate grey with a pale lip on every standable surface, in both the day and dusk themes.
+ `Island1ReadabilityTest` guards the foreground height and the contrast.
+ 
+-## P3. Interactive objects and hazards
++## P3. Interactive objects and hazards (done)
+ 
+-- Levers, gates and spikes (all in Island 1) each get their own shape and accent color, readable
+-  in day and dusk. Levers should read as "hit me"; a gate should visibly belong to its lever.
+-- Moving, collapsing and breakable platforms are not used in Island 1. Give them distinct colors
+-  in the same pass so later islands start from one visual language.
+-- Files: `LevelSession`, `Platform.cpp`, `Breakable.cpp`, the switch / gate / hazard drawing.
+-- Tests: contrast checks against both themes.
+-- Needs: P2.
++- Levers are a handle on a wall plate that leans left until hit, then right.
++- Gates are barred iron. Each lever wears the same accent color as its gate (amber, cyan,
++  violet), so level 5's two pairs are easy to tell apart.
++- Spikes are red with pale tips and a dark outline. The boss arena seal is a gate banded in red.
++- Moving platforms are blue steel and collapsing ones cracked terracotta (neither is used in
++  Island 1 yet). Breakables keep their brown timber look.
++- Drawing lives in `src/world/LevelProps.cpp`; `Island1ReadabilityTest` checks contrast.
+ 
+ ## P4. Way-finding and cues
+ 
+diff --git a/src/gameplay/Platform.cpp b/src/gameplay/Platform.cpp
+index 7a455fd..b755ee7 100644
+--- a/src/gameplay/Platform.cpp
++++ b/src/gameplay/Platform.cpp
+@@ -134,21 +134,21 @@ void Platform::render(Renderer& r, const Camera& cam, float alpha) const {
+       y += fallOffset_;
+       a = static_cast<Uint8>(std::clamp(timer_ / kFallTime, 0.f, 1.f) * 255.f);
+     }
+-    r.fillRect({x, y, size_.x, size_.y}, {165, 150, 120, a}, cam);
+-    r.fillRect({x, y, size_.x, 3.f}, {200, 188, 150, a}, cam);
++    r.fillRect({x, y, size_.x, size_.y}, {172, 108, 70, a}, cam);
++    r.fillRect({x, y, size_.x, 3.f}, {232, 176, 122, a}, cam);
+     for (float cx = x + 10.f; cx < x + size_.x - 4.f; cx += 16.f) {  // cracks
+-      r.fillRect({cx, y + 3.f, 2.f, size_.y - 3.f}, {110, 98, 80, a}, cam);
++      r.fillRect({cx, y + 3.f, 2.f, size_.y - 3.f}, {92, 50, 34, a}, cam);
+     }
+     return;
+   }
+ 
+   const float x = prev_.x + (pos_.x - prev_.x) * alpha;
+   const float y = prev_.y + (pos_.y - prev_.y) * alpha;
+-  r.fillRect({x, y, size_.x, size_.y}, {140, 100, 62, 255}, cam);
+-  r.fillRect({x, y, size_.x, 3.f}, {190, 150, 100, 255}, cam);
+-  r.fillRect({x, y + size_.y - 2.f, size_.x, 2.f}, {95, 68, 42, 255}, cam);
+-  for (float px = x + 8.f; px < x + size_.x - 4.f; px += 16.f) {  // plank seams
+-    r.fillRect({px, y + 3.f, 2.f, size_.y - 5.f}, {100, 72, 46, 255}, cam);
++  r.fillRect({x, y, size_.x, size_.y}, {66, 104, 140, 255}, cam);
++  r.fillRect({x, y, size_.x, 3.f}, {186, 224, 244, 255}, cam);
++  r.fillRect({x, y + size_.y - 2.f, size_.x, 2.f}, {34, 56, 80, 255}, cam);
++  for (float px = x + 8.f; px < x + size_.x - 4.f; px += 16.f) {  // rivet lines
++    r.fillRect({px, y + 3.f, 2.f, size_.y - 5.f}, {44, 72, 100, 255}, cam);
+   }
+ }
+ 
+diff --git a/src/world/LevelProps.cpp b/src/world/LevelProps.cpp
+new file mode 100644
+index 0000000..cacd574
+--- /dev/null
++++ b/src/world/LevelProps.cpp
+@@ -0,0 +1,81 @@
++#include "world/LevelProps.hpp"
++
++#include <algorithm>
++#include <cmath>
++
++namespace pp::props {
++
++std::size_t linkIndex(const std::vector<std::string>& gateIds, const std::string& id) {
++    std::vector<std::string> seen;
++    for (const std::string& g : gateIds) {
++        if (g == id)
++            break;
++        if (std::find(seen.begin(), seen.end(), g) == seen.end())
++            seen.push_back(g);
++    }
++    return seen.size() % kLinkColors.size();
++}
++
++void drawSpikes(Renderer& r, const Camera& cam, const SDL_FRect& h) {
++    const float q = h.h * 0.25f;
++    r.fillRect({h.x, h.y + 3.f * q, h.w, q}, kSpikeEdge, cam);
++    for (float x = h.x; x + 8.f <= h.x + h.w + 0.01f; x += 8.f) {
++        // A dark outline one step wider than each tier, so the points read on any backdrop.
++        r.fillRect({x, h.y + 2.f * q, 8.f, q}, kSpikeEdge, cam);
++        r.fillRect({x + 1.f, h.y + q, 6.f, q}, kSpikeEdge, cam);
++        r.fillRect({x + 2.f, h.y, 4.f, q}, kSpikeEdge, cam);
++        r.fillRect({x + 1.f, h.y + 2.f * q, 6.f, q}, kSpikeBody, cam);
++        r.fillRect({x + 2.f, h.y + q, 4.f, q}, kSpikeBody, cam);
++        r.fillRect({x + 3.f, h.y + 1.f, 2.f, q - 1.f}, kSpikeTip, cam);
++    }
++}
++
++void drawGate(Renderer& r, const Camera& cam, const SDL_FRect& g, float open, SDL_Color accent) {
++    const float h = g.h * (1.f - open);
++    if (h <= 0.5f)
++        return;
++    r.fillRect({g.x, g.y, g.w, h}, kIron, cam);
++    for (float x = g.x + 6.f; x + 4.f < g.x + g.w; x += 10.f)
++        r.fillRect({x, g.y, 4.f, h}, kIronBar, cam);
++    // Bands in the lever's color, spaced from the bottom edge so they ride up with the gate.
++    for (float y = g.y + h - 12.f; y > g.y; y -= 48.f)
++        r.fillRect({g.x, y, g.w, 6.f}, accent, cam);
++}
++
++void drawLever(Renderer& r, const Camera& cam, const SDL_FRect& rc, bool on, float flash,
++               float clock, SDL_Color accent) {
++    const float cx = rc.x + rc.w * 0.5f;
++    const float base = rc.y + rc.h;
++    r.fillRect({cx - 11.f, base - 10.f, 22.f, 10.f}, kIron, cam);
++    r.fillRect({cx - 11.f, base - 10.f, 22.f, 2.f}, accent, cam);
++
++    // The handle, stepped from the pivot out to the knob.
++    const float side = on ? 1.f : -1.f;
++    const float length = std::max(12.f, rc.h - 18.f);
++    constexpr int kSteps = 6;
++    // Dark outline first, then a light core so the handle still shows against a dusk sky.
++    for (const bool core : {false, true}) {
++        const float half = core ? 2.f : 4.f;
++        for (int i = 0; i <= kSteps; ++i) {
++            const float t = static_cast<float>(i) / kSteps;
++            r.fillRect({cx + side * 9.f * t - half, base - 10.f - length * t, 2.f * half, 6.f},
++                       core ? kHandle : kIron, cam);
++        }
++    }
++    const float kx = cx + side * 9.f;
++    const float ky = base - 10.f - length;
++    const SDL_Color knob = flash > 0.f ? SDL_Color{255, 255, 255, 255} : accent;
++    r.fillRect({kx - 8.f, ky - 8.f, 16.f, 16.f}, kIron, cam);
++    r.fillRect({kx - 6.f, ky - 6.f, 12.f, 12.f}, knob, cam);
++
++    if (!on) { // a pulsing ring says "hit me"
++        const float pulse = 0.5f + 0.5f * std::sin(clock * 6.f);
++        const float grow = 2.f + 2.f * pulse;
++        SDL_Color ring = accent;
++        ring.a = static_cast<Uint8>(90.f + 150.f * pulse);
++        r.strokeRect({kx - 8.f - grow, ky - 8.f - grow, 16.f + 2.f * grow, 16.f + 2.f * grow}, ring,
++                     cam);
++    }
++}
++
++} // namespace pp::props
+diff --git a/src/world/LevelProps.hpp b/src/world/LevelProps.hpp
+new file mode 100644
+index 0000000..94f4c45
+--- /dev/null
++++ b/src/world/LevelProps.hpp
+@@ -0,0 +1,35 @@
++#pragma once
++// Drawing for the level's interactive props and hazards. Each kind has its own silhouette and
++// color, and a lever wears the same accent color as the gate it opens.
++#include "core/Camera.hpp"
++#include "render/Renderer.hpp"
++
++#include <array>
++#include <cstddef>
++#include <string>
++#include <vector>
++
++namespace pp::props {
++
++// Accent colors for lever and gate pairs: amber, cyan, violet. All light, to stand out
++// against the dark iron of the gate and lever plate.
++inline constexpr std::array<SDL_Color, 3> kLinkColors = {
++    {{255, 190, 40, 255}, {70, 215, 235, 255}, {215, 160, 255, 255}}};
++inline constexpr SDL_Color kIron{42, 36, 48, 255};      // gate and lever plate
++inline constexpr SDL_Color kIronBar{92, 86, 104, 255};  // highlights on the iron
++inline constexpr SDL_Color kHandle{214, 208, 224, 255}; // lever handle core
++inline constexpr SDL_Color kSpikeEdge{60, 10, 18, 255};
++inline constexpr SDL_Color kSpikeBody{214, 48, 52, 255};
++inline constexpr SDL_Color kSpikeTip{255, 236, 228, 255};
++
++// Which accent the gate(s) with this id use: ids are numbered in the order they first appear.
++std::size_t linkIndex(const std::vector<std::string>& gateIds, const std::string& id);
++
++void drawSpikes(Renderer& r, const Camera& cam, const SDL_FRect& area);
++// A barred iron gate that retracts upward as `open` goes 0 -> 1.
++void drawGate(Renderer& r, const Camera& cam, const SDL_FRect& gate, float open, SDL_Color accent);
++// A handle on a wall plate: leans left until hit, then right.
++void drawLever(Renderer& r, const Camera& cam, const SDL_FRect& rect, bool on, float flash,
++               float clock, SDL_Color accent);
++
++} // namespace pp::props
+diff --git a/src/world/LevelSession.cpp b/src/world/LevelSession.cpp
+index 5150d93..0c394cd 100644
+--- a/src/world/LevelSession.cpp
++++ b/src/world/LevelSession.cpp
+@@ -1,4 +1,5 @@
+ #include "world/LevelSession.hpp"
++#include "world/LevelProps.hpp"
+ #include <algorithm>
+ #include <cmath>
+ #include <cstdio>
+@@ -44,48 +45,6 @@ void drawSlash(Renderer& r, const Camera& cam, const SlashVisual& s) {
+   }
+ }
+ 
+-// Placeholder spikes: a dark base with a row of three-tier spikes.
+-void drawHazard(Renderer& r, const Camera& cam, const SDL_FRect& h) {
+-  const float q = h.h * 0.25f;
+-  r.fillRect({h.x, h.y + 3.f * q, h.w, q}, {90, 70, 70, 255}, cam);
+-  for (float x = h.x; x + 8.f <= h.x + h.w + 0.01f; x += 8.f) {
+-    r.fillRect({x + 1.f, h.y + 2.f * q, 6.f, q}, {170, 170, 182, 255}, cam);
+-    r.fillRect({x + 2.f, h.y + q, 4.f, q}, {195, 195, 206, 255}, cam);
+-    r.fillRect({x + 3.f, h.y, 2.f, q}, {225, 225, 235, 255}, cam);
+-  }
+-}
+-
+-// Wooden gate that retracts upward as `open` goes 0 -> 1.
+-void drawGate(Renderer& r, const Camera& cam, const SDL_FRect& g, float open) {
+-  const float h = g.h * (1.f - open);
+-  if (h <= 0.5f) return;
+-  r.fillRect({g.x, g.y, g.w, h}, {118, 84, 54, 255}, cam);
+-  for (float y = g.y + 6.f; y < g.y + h - 2.f; y += 16.f) {
+-    r.fillRect({g.x, y, g.w, 3.f}, {75, 52, 34, 255}, cam);
+-  }
+-  r.fillRect({g.x, g.y, 3.f, h}, {75, 52, 34, 255}, cam);
+-  r.fillRect({g.x + g.w - 3.f, g.y, 3.f, h}, {75, 52, 34, 255}, cam);
+-}
+-
+-// A post topped with an orb: red when off, green when on.
+-void drawSwitch(Renderer& r, const Camera& cam, const SDL_FRect& rc, bool on, float flash, float clock) {
+-  const float cx = rc.x + rc.w * 0.5f;
+-  const float base = rc.y + rc.h;
+-  const SDL_Color orb = flash > 0.f ? SDL_Color{255, 255, 255, 255}
+-                        : on        ? SDL_Color{90, 210, 100, 255}
+-                                    : SDL_Color{210, 70, 60, 255};
+-  r.fillRect({cx - 7.f, base - 5.f, 14.f, 5.f}, {85, 70, 60, 255}, cam);
+-  r.fillRect({cx - 2.f, rc.y + 14.f, 4.f, std::max(0.f, rc.h - 18.f)}, {110, 90, 70, 255}, cam);
+-  r.fillRect({cx - 8.f, rc.y, 16.f, 16.f}, {40, 30, 25, 255}, cam);
+-  r.fillRect({cx - 6.f, rc.y + 2.f, 12.f, 12.f}, orb, cam);
+-  if (!on) {  // a pulsing ring says "hit me"
+-    const float pulse = 0.5f + 0.5f * std::sin(clock * 6.f);
+-    const auto a = static_cast<Uint8>(90.f + 150.f * pulse);
+-    const float grow = 2.f + 2.f * pulse;
+-    r.strokeRect({cx - 8.f - grow, rc.y - grow, 16.f + 2.f * grow, 16.f + 2.f * grow}, {255, 225, 110, a}, cam);
+-  }
+-}
+-
+ // Applies one weapon hit (sword strike or boomerang leg) to every living target
+ // it overlaps (once per attack id, enforced by each target) and spawns feedback.
+ bool overlaps(const SDL_FRect& area, const SDL_FRect& box) { return SDL_HasRectIntersectionFloat(&area, &box); }
+@@ -831,10 +790,17 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
+                           float alpha, bool debugBoxes) const {
+   level_.render(r, cam);
+   for (const Platform& p : platforms_) p.render(r, cam, alpha);
+-  for (const Gate& g : gates_) drawGate(r, cam, g.rect, g.openAmount);
++  std::vector<std::string> gateIds;
++  for (const Gate& g : gates_) gateIds.push_back(g.id);
++  const auto accent = [&](const std::string& id) {
++    return props::kLinkColors[props::linkIndex(gateIds, id)];
++  };
++  for (const Gate& g : gates_) props::drawGate(r, cam, g.rect, g.openAmount, accent(g.id));
+   for (const Checkpoint& c : checkpoints_) c.render(r, cam);
+-  for (const Hazard& h : hazards_) drawHazard(r, cam, h.rect);
+-  for (const Switch& s : switches_) drawSwitch(r, cam, s.rect, s.on, s.flash, clock_);
++  for (const Hazard& h : hazards_) props::drawSpikes(r, cam, h.rect);
++  for (const Switch& s : switches_) {
++    props::drawLever(r, cam, s.rect, s.on, s.flash, clock_, accent(s.target));
++  }
+   for (const AbilityPickup& p : pickups_) p.render(r, cam);
+   for (const Coin& c : coins_) c.render(r, cam);
+   for (const Collectible& c : collectibles_) c.render(r, cam);
+@@ -843,7 +809,7 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
+   for (const Breakable& b : breakables_) b.render(r, cam);
+   for (const Projectile& p : projectiles_) p.render(r, cam);
+   if (fightStarted_ && !bossHandled_) {
+-    for (const SDL_FRect& s : sealRects_) drawGate(r, cam, s, 0.f);  // sealed behind you
++    for (const SDL_FRect& s : sealRects_) props::drawGate(r, cam, s, 0.f, props::kSpikeBody);  // sealed behind you
+   }
+   for (const Boss& b : bosses_) b.render(r, cam);
+   if (mapPiece_) mapPiece_->render(r, cam);
+diff --git a/tests/integration/gameplay/Island1ReadabilityTest.cpp b/tests/integration/gameplay/Island1ReadabilityTest.cpp
+index 3b38336..d39554b 100644
+--- a/tests/integration/gameplay/Island1ReadabilityTest.cpp
++++ b/tests/integration/gameplay/Island1ReadabilityTest.cpp
+@@ -3,6 +3,7 @@
+ #include "Headless.hpp"
+ #include "TestSupport.hpp"
+ #include "render/Theme.hpp"
++#include "world/LevelProps.hpp"
+ #include "world/TiledMap.hpp"
+ 
+ #include <gtest/gtest.h>
+@@ -95,5 +96,23 @@ TEST_F(Island1Readability, PlatformsContrastWithTheSky) {
+     }
+ }
+ 
++TEST_F(Island1Readability, PropsAndSpikesContrastWithBothSkies) {
++    for (const char* id : kThemes) {
++        const ThemeDef* theme = themes.find(id);
++        ASSERT_NE(theme, nullptr) << id;
++        EXPECT_GE(contrast(props::kIron, theme->skyBottom), 3.f) << id;
++        EXPECT_GE(contrast(props::kSpikeEdge, theme->skyBottom), 3.f) << id;
++    }
++    for (const SDL_Color accent : props::kLinkColors)
++        EXPECT_GE(contrast(accent, props::kIron), 3.f);
++}
++
++TEST_F(Island1Readability, EachGateIdGetsItsOwnAccentSharedByItsParts) {
++    const std::vector<std::string> gates = {"a", "a", "b", "c"};
++    EXPECT_EQ(props::linkIndex(gates, "a"), 0u);
++    EXPECT_EQ(props::linkIndex(gates, "b"), 1u);
++    EXPECT_EQ(props::linkIndex(gates, "c"), 2u);
++}
++
+ } // namespace
+ } // namespace pp
+ 

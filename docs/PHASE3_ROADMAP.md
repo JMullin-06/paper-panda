@@ -8,8 +8,8 @@ Covers roadmap section 5. Phases 1 and 2 are complete. One patch per task, in or
 |---|---|---|
 | P1 | Foreground stays below the play area | Done |
 | P2 | Platforms contrast with the background | Done |
-| P3 | Distinct looks for interactive objects and hazards | Next |
-| P4 | Way-finding and visual cues | To do |
+| P3 | Distinct looks for interactive objects and hazards | Done |
+| P4 | Way-finding and visual cues | Next |
 | P5 | Directional combat feedback | To do |
 | P6 | Teaching pass, levels 1 and 2 | To do |
 | P7 | Teaching pass, levels 3 and 4 | To do |
@@ -28,15 +28,15 @@ layers behind the level are also fainter so they recede.
 Ground is slate grey with a pale lip on every standable surface, in both the day and dusk themes.
 `Island1ReadabilityTest` guards the foreground height and the contrast.
 
-## P3. Interactive objects and hazards
+## P3. Interactive objects and hazards (done)
 
-- Levers, gates and spikes (all in Island 1) each get their own shape and accent color, readable
-  in day and dusk. Levers should read as "hit me"; a gate should visibly belong to its lever.
-- Moving, collapsing and breakable platforms are not used in Island 1. Give them distinct colors
-  in the same pass so later islands start from one visual language.
-- Files: `LevelSession`, `Platform.cpp`, `Breakable.cpp`, the switch / gate / hazard drawing.
-- Tests: contrast checks against both themes.
-- Needs: P2.
+- Levers are a handle on a wall plate that leans left until hit, then right.
+- Gates are barred iron. Each lever wears the same accent color as its gate (amber, cyan,
+  violet), so level 5's two pairs are easy to tell apart.
+- Spikes are red with pale tips and a dark outline. The boss arena seal is a gate banded in red.
+- Moving platforms are blue steel and collapsing ones cracked terracotta (neither is used in
+  Island 1 yet). Breakables keep their brown timber look.
+- Drawing lives in `src/world/LevelProps.cpp`; `Island1ReadabilityTest` checks contrast.
 
 ## P4. Way-finding and cues
 

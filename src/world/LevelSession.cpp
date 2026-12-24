@@ -1,4 +1,5 @@
 #include "world/LevelSession.hpp"
+#include "world/LevelProps.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -41,48 +42,6 @@ void drawSlash(Renderer& r, const Camera& cam, const SlashVisual& s) {
         r.fillRect({p.x - kDot * 0.5f, p.y - kDot * 0.5f, kDot, kDot}, color, cam);
       }
     }
-  }
-}
-
-// Placeholder spikes: a dark base with a row of three-tier spikes.
-void drawHazard(Renderer& r, const Camera& cam, const SDL_FRect& h) {
-  const float q = h.h * 0.25f;
-  r.fillRect({h.x, h.y + 3.f * q, h.w, q}, {90, 70, 70, 255}, cam);
-  for (float x = h.x; x + 8.f <= h.x + h.w + 0.01f; x += 8.f) {
-    r.fillRect({x + 1.f, h.y + 2.f * q, 6.f, q}, {170, 170, 182, 255}, cam);
-    r.fillRect({x + 2.f, h.y + q, 4.f, q}, {195, 195, 206, 255}, cam);
-    r.fillRect({x + 3.f, h.y, 2.f, q}, {225, 225, 235, 255}, cam);
-  }
-}
-
-// Wooden gate that retracts upward as `open` goes 0 -> 1.
-void drawGate(Renderer& r, const Camera& cam, const SDL_FRect& g, float open) {
-  const float h = g.h * (1.f - open);
-  if (h <= 0.5f) return;
-  r.fillRect({g.x, g.y, g.w, h}, {118, 84, 54, 255}, cam);
-  for (float y = g.y + 6.f; y < g.y + h - 2.f; y += 16.f) {
-    r.fillRect({g.x, y, g.w, 3.f}, {75, 52, 34, 255}, cam);
-  }
-  r.fillRect({g.x, g.y, 3.f, h}, {75, 52, 34, 255}, cam);
-  r.fillRect({g.x + g.w - 3.f, g.y, 3.f, h}, {75, 52, 34, 255}, cam);
-}
-
-// A post topped with an orb: red when off, green when on.
-void drawSwitch(Renderer& r, const Camera& cam, const SDL_FRect& rc, bool on, float flash, float clock) {
-  const float cx = rc.x + rc.w * 0.5f;
-  const float base = rc.y + rc.h;
-  const SDL_Color orb = flash > 0.f ? SDL_Color{255, 255, 255, 255}
-                        : on        ? SDL_Color{90, 210, 100, 255}
-                                    : SDL_Color{210, 70, 60, 255};
-  r.fillRect({cx - 7.f, base - 5.f, 14.f, 5.f}, {85, 70, 60, 255}, cam);
-  r.fillRect({cx - 2.f, rc.y + 14.f, 4.f, std::max(0.f, rc.h - 18.f)}, {110, 90, 70, 255}, cam);
-  r.fillRect({cx - 8.f, rc.y, 16.f, 16.f}, {40, 30, 25, 255}, cam);
-  r.fillRect({cx - 6.f, rc.y + 2.f, 12.f, 12.f}, orb, cam);
-  if (!on) {  // a pulsing ring says "hit me"
-    const float pulse = 0.5f + 0.5f * std::sin(clock * 6.f);
-    const auto a = static_cast<Uint8>(90.f + 150.f * pulse);
-    const float grow = 2.f + 2.f * pulse;
-    r.strokeRect({cx - 8.f - grow, rc.y - grow, 16.f + 2.f * grow, 16.f + 2.f * grow}, {255, 225, 110, a}, cam);
   }
 }
 
@@ -831,10 +790,17 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
                           float alpha, bool debugBoxes) const {
   level_.render(r, cam);
   for (const Platform& p : platforms_) p.render(r, cam, alpha);
-  for (const Gate& g : gates_) drawGate(r, cam, g.rect, g.openAmount);
+  std::vector<std::string> gateIds;
+  for (const Gate& g : gates_) gateIds.push_back(g.id);
+  const auto accent = [&](const std::string& id) {
+    return props::kLinkColors[props::linkIndex(gateIds, id)];
+  };
+  for (const Gate& g : gates_) props::drawGate(r, cam, g.rect, g.openAmount, accent(g.id));
   for (const Checkpoint& c : checkpoints_) c.render(r, cam);
-  for (const Hazard& h : hazards_) drawHazard(r, cam, h.rect);
-  for (const Switch& s : switches_) drawSwitch(r, cam, s.rect, s.on, s.flash, clock_);
+  for (const Hazard& h : hazards_) props::drawSpikes(r, cam, h.rect);
+  for (const Switch& s : switches_) {
+    props::drawLever(r, cam, s.rect, s.on, s.flash, clock_, accent(s.target));
+  }
   for (const AbilityPickup& p : pickups_) p.render(r, cam);
   for (const Coin& c : coins_) c.render(r, cam);
   for (const Collectible& c : collectibles_) c.render(r, cam);
@@ -843,7 +809,7 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
   for (const Breakable& b : breakables_) b.render(r, cam);
   for (const Projectile& p : projectiles_) p.render(r, cam);
   if (fightStarted_ && !bossHandled_) {
-    for (const SDL_FRect& s : sealRects_) drawGate(r, cam, s, 0.f);  // sealed behind you
+    for (const SDL_FRect& s : sealRects_) props::drawGate(r, cam, s, 0.f, props::kSpikeBody);  // sealed behind you
   }
   for (const Boss& b : bosses_) b.render(r, cam);
   if (mapPiece_) mapPiece_->render(r, cam);

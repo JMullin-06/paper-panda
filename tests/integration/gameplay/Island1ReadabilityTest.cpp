@@ -3,6 +3,7 @@
 #include "Headless.hpp"
 #include "TestSupport.hpp"
 #include "render/Theme.hpp"
+#include "world/LevelProps.hpp"
 #include "world/TiledMap.hpp"
 
 #include <gtest/gtest.h>
@@ -93,6 +94,24 @@ TEST_F(Island1Readability, PlatformsContrastWithTheSky) {
         ASSERT_NE(theme, nullptr) << id;
         EXPECT_GE(contrast(body, theme->skyBottom), 3.f) << id;
     }
+}
+
+TEST_F(Island1Readability, PropsAndSpikesContrastWithBothSkies) {
+    for (const char* id : kThemes) {
+        const ThemeDef* theme = themes.find(id);
+        ASSERT_NE(theme, nullptr) << id;
+        EXPECT_GE(contrast(props::kIron, theme->skyBottom), 3.f) << id;
+        EXPECT_GE(contrast(props::kSpikeEdge, theme->skyBottom), 3.f) << id;
+    }
+    for (const SDL_Color accent : props::kLinkColors)
+        EXPECT_GE(contrast(accent, props::kIron), 3.f);
+}
+
+TEST_F(Island1Readability, EachGateIdGetsItsOwnAccentSharedByItsParts) {
+    const std::vector<std::string> gates = {"a", "a", "b", "c"};
+    EXPECT_EQ(props::linkIndex(gates, "a"), 0u);
+    EXPECT_EQ(props::linkIndex(gates, "b"), 1u);
+    EXPECT_EQ(props::linkIndex(gates, "c"), 2u);
 }
 
 } // namespace
