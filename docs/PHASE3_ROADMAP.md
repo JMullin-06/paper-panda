@@ -10,8 +10,8 @@ Covers roadmap section 5. Phases 1 and 2 are complete. One patch per task, in or
 | P2 | Platforms contrast with the background | Done |
 | P3 | Distinct looks for interactive objects and hazards | Done |
 | P4 | Way-finding and visual cues | Done |
-| P5 | Directional combat feedback | Next |
-| P6 | Teaching pass, levels 1 and 2 | To do |
+| P5 | Directional combat feedback | Done |
+| P6 | Teaching pass, levels 1 and 2 | Next (needs playthrough notes) |
 | P7 | Teaching pass, levels 3 and 4 | To do |
 | P8 | Level 5 pacing and checkpoints | To do |
 | P9 | Frog Boss presentation and balance | To do |
@@ -47,15 +47,15 @@ Ground is slate grey with a pale lip on every standable surface, in both the day
 - Coin trails and hint trimming moved to P6 and P7, so each level is edited once, with
   playthrough notes in hand.
 
-## P5. Combat feedback
+## P5. Combat feedback (done)
 
-- Poses or slash effects for up, down and diagonal attacks (today there are three forward attack
-  animations: `attack_1` to `attack_3`).
-- Make the boomerang's return and catch readable (trail, catch flash).
-- Clear hit feedback on enemies and dummies for all eight directions.
-- Files: `panda_animations.json`, `Player.cpp`, `Boomerang.cpp`, `Particles`.
-- Tests: the right effect is chosen for each aim.
-- Needs: nothing.
+- The sword leaves a dark-edged crescent that follows all eight aims, turns the other way on
+  alternate hits and is gold on the combo finisher.
+- Hits make a short streak and a spark spray along the knockback, including straight up and down.
+- The boomerang has a dark edge and a wider trail: amber going out, cyan coming back. A ring
+  closes on you when you catch it.
+- Effects live in `src/render/CombatFx.cpp`. New sprite poses for up and down attacks are not
+  included; they belong with final character art.
 
 ## P6 and P7. Teaching passes, levels 1 to 4
 

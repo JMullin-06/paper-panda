@@ -1,4 +1,5 @@
 #include "gameplay/Boomerang.hpp"
+#include "render/CombatFx.hpp"
 
 #include "world/Level.hpp"
 
@@ -134,22 +135,31 @@ void Boomerang::render(Renderer& r, const Camera& cam, float alpha) const {
         return;
     const SDL_FPoint p{prev_.x + (pos_.x - prev_.x) * alpha, prev_.y + (pos_.y - prev_.y) * alpha};
 
-    for (int i = 0; i < trailCount_; ++i) {
+    // Amber going out, cyan coming home, so you can tell at a glance when it is on its way back.
+    const SDL_Color leg = phase_ == Phase::Return ? fx::kTrailBack : fx::kTrailOut;
+    for (int i = trailCount_ - 1; i >= 0; --i) {
         const SDL_FPoint t = trail_[static_cast<std::size_t>(i)];
         const float fade = 1.f - static_cast<float>(i + 1) / static_cast<float>(trailCount_ + 1);
-        r.fillRect({t.x - 2.f, t.y - 2.f, 4.f, 4.f},
-                   {255, 200, 120, static_cast<Uint8>(fade * 120.f)}, cam);
+        const float size = 3.f + 6.f * fade;
+        SDL_Color c = leg;
+        c.a = static_cast<Uint8>(80.f + fade * 160.f);
+        r.fillRect({t.x - size * 0.5f, t.y - size * 0.5f, size, size}, c, cam);
     }
 
     // Two arms of a V, spinning around the center.
     const float a1 = angle_;
     const float a2 = angle_ + 1.9f;
-    for (int i = 1; i <= 4; ++i) {
-        const float d = static_cast<float>(i) * 2.2f;
-        r.fillRect({p.x + std::cos(a1) * d - 1.5f, p.y + std::sin(a1) * d - 1.5f, 3.f, 3.f},
-                   {235, 170, 80, 255}, cam);
-        r.fillRect({p.x + std::cos(a2) * d - 1.5f, p.y + std::sin(a2) * d - 1.5f, 3.f, 3.f},
-                   {235, 170, 80, 255}, cam);
+    for (const bool inner : {false, true}) {
+        const float size = inner ? 3.f : 6.f;
+        const SDL_Color color = inner ? SDL_Color{235, 170, 80, 255} : fx::kEdge;
+        for (int i = 0; i <= 4; ++i) {
+            const float d = static_cast<float>(i) * 2.2f;
+            for (const float a : {a1, a2}) {
+                r.fillRect({p.x + std::cos(a) * d - size * 0.5f, p.y + std::sin(a) * d - size * 0.5f,
+                            size, size},
+                           color, cam);
+            }
+        }
     }
     r.fillRect({p.x - 2.f, p.y - 2.f, 4.f, 4.f}, {150, 95, 45, 255}, cam);
 }

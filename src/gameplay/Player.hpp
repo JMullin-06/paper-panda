@@ -31,6 +31,8 @@ struct SwordStrike {
 struct SlashVisual {
   StrikeArea area;
   float progress;  // 0 at the start of the active window, 1 when fully faded
+  int sweep = 1;   // which way the blade turns; alternates through the combo
+  bool finisher = false;
 };
 
 // A throw the player decided to make this tick; LevelSession spawns the projectile.

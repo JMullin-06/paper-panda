@@ -19,32 +19,6 @@ SDL_FPoint feetOf(const TiledObject& o) {
   return {o.bounds.x + o.bounds.w * 0.5f, o.bounds.y + o.bounds.h};
 }
 
-// Placeholder slash: a lens of strips that sweeps outward from the body and fades.
-void drawSlash(Renderer& r, const Camera& cam, const SlashVisual& s) {
-  constexpr int kStrips = 8;
-  constexpr float kDot = 4.f;
-  const float reveal = std::min(1.f, s.progress * 3.f);
-  const int shown = std::max(1, static_cast<int>(std::ceil(reveal * kStrips)));
-  const Uint8 alpha = static_cast<Uint8>(std::clamp((1.f - s.progress) * 235.f, 0.f, 255.f));
-  const SDL_Color color{255, 250, 235, alpha};
-  const StrikeArea& a = s.area;
-  const float step = (a.to - a.from) / static_cast<float>(kStrips);
-
-  for (int i = 0; i < shown; ++i) {
-    const float lens =
-        std::sin((static_cast<float>(i) + 0.5f) / static_cast<float>(kStrips) * std::numbers::pi_v<float>);
-    const float half = std::max(1.f, a.halfWidth * lens);
-    // Small squares, so the same code draws level, upright and diagonal slashes.
-    for (float along = a.from + step * static_cast<float>(i); along < a.from + step * static_cast<float>(i + 1);
-         along += kDot) {
-      for (float across = -half; across < half; across += kDot) {
-        const SDL_FPoint p = a.at(along + kDot * 0.5f, across + kDot * 0.5f);
-        r.fillRect({p.x - kDot * 0.5f, p.y - kDot * 0.5f, kDot, kDot}, color, cam);
-      }
-    }
-  }
-}
-
 // Applies one weapon hit (sword strike or boomerang leg) to every living target
 // it overlaps (once per attack id, enforced by each target) and spawns feedback.
 bool overlaps(const SDL_FRect& area, const SDL_FRect& box) { return SDL_HasRectIntersectionFloat(&area, &box); }
@@ -60,7 +34,7 @@ SDL_FRect impactRect(const StrikeArea& area, const SDL_FRect& box) { return impa
 
 template <class T, class Area>
 void hitTargets(std::vector<T>& targets, const Area& area, const Hit& hit,
-                ParticleSystem& particles, float& shake, std::vector<Sfx>& sfx) {
+                ParticleSystem& particles, std::vector<fx::Impact>& impacts, float& shake, std::vector<Sfx>& sfx) {
   for (T& t : targets) {
     if (t.dead()) continue;
     const SDL_FRect box = t.hurtbox();
@@ -75,9 +49,10 @@ void hitTargets(std::vector<T>& targets, const Area& area, const Hit& hit,
       sfx.push_back(t.dead() ? Sfx::EnemyDie : Sfx::Hit);
     }
 
-    const float dir = hit.knockback.x >= 0.f ? 1.f : -1.f;
-    particles.burst({overlap.x + overlap.w * 0.5f, overlap.y + overlap.h * 0.5f}, 8,
-                    {255, 240, 200, 255}, 160.f, 0.35f, {dir * 60.f, -40.f});
+    const SDL_FPoint at{overlap.x + overlap.w * 0.5f, overlap.y + overlap.h * 0.5f};
+    const SDL_FPoint dir = fx::hitDirection(hit.knockback);
+    particles.burst(at, 8, {255, 240, 200, 255}, 120.f, 0.35f, {dir.x * 110.f, dir.y * 110.f});
+    impacts.push_back({at, dir});
     shake = std::max(shake, t.dead() ? 4.f : 1.5f);
     if (t.dead()) {
       particles.burst({box.x + box.w * 0.5f, box.y + box.h * 0.5f}, 30, {220, 200, 160, 255}, 220.f,
@@ -355,6 +330,8 @@ void LevelSession::respawnPlayer() {
   }
   projectiles_.clear();
   pulses_.clear();
+  impacts_.clear();
+  catchTime_ = kCatchRingTime;
   particles_.clear();
 }
 
@@ -392,6 +369,7 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
   if (boomerang_.update(dt, level_, playerCenter)) {
     player_.onBoomerangCaught();
     sfx_.push_back(Sfx::Catch);
+    catchTime_ = 0.f;
     particles_.burst(playerCenter, 6, {255, 190, 90, 255}, 120.f, 0.25f);
   }
   if (const auto p = boomerang_.consumeBounce()) {
@@ -417,6 +395,7 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
     if (g.open) g.openAmount = std::min(1.f, g.openAmount + dt / kGateOpenTime);
   }
   particles_.update(dt);
+  updateImpacts(dt);
   for (props::LinkPulse& p : pulses_) {
     p.time += dt;
     if (p.done()) particles_.burst(p.to, 16, p.color, 150.f, 0.45f);
@@ -664,10 +643,10 @@ void LevelSession::resolveSwordHits() {
   const auto strike = player_.activeStrike();
   if (!strike) return;
   const std::size_t sfxBefore = sfx_.size();
-  hitTargets(dummies_, strike->area, strike->hit, particles_, shake_, sfx_);
-  hitTargets(enemies_, strike->area, strike->hit, particles_, shake_, sfx_);
-  hitTargets(bosses_, strike->area, strike->hit, particles_, shake_, sfx_);
-  hitTargets(breakables_, strike->area, strike->hit, particles_, shake_, sfx_);
+  hitTargets(dummies_, strike->area, strike->hit, particles_, impacts_, shake_, sfx_);
+  hitTargets(enemies_, strike->area, strike->hit, particles_, impacts_, shake_, sfx_);
+  hitTargets(bosses_, strike->area, strike->hit, particles_, impacts_, shake_, sfx_);
+  hitTargets(breakables_, strike->area, strike->hit, particles_, impacts_, shake_, sfx_);
   for (Projectile& p : projectiles_) {  // slash enemy shots out of the air
     const SDL_FRect pr = p.rect();
     if (!strike->area.overlaps(pr)) continue;
@@ -695,19 +674,19 @@ void LevelSession::resolveBoomerangHits() {
   // A wall stops the boomerang just short of the wall's hurtbox, so breakables
   // are also tested where it actually struck.
   const auto wallStrike = boomerang_.consumeWallStrike();
-  if (wallStrike) hitTargets(breakables_, wallStrike->box, wallStrike->hit, particles_, shake_, sfx_);
+  if (wallStrike) hitTargets(breakables_, wallStrike->box, wallStrike->hit, particles_, impacts_, shake_, sfx_);
   const SDL_FRect box = boomerang_.hitbox();
   const Hit hit = boomerang_.currentHit();
-  hitTargets(dummies_, box, hit, particles_, shake_, sfx_);
-  hitTargets(enemies_, box, hit, particles_, shake_, sfx_);
-  hitTargets(bosses_, box, hit, particles_, shake_, sfx_);
+  hitTargets(dummies_, box, hit, particles_, impacts_, shake_, sfx_);
+  hitTargets(enemies_, box, hit, particles_, impacts_, shake_, sfx_);
+  hitTargets(bosses_, box, hit, particles_, impacts_, shake_, sfx_);
   if (wallStrike) {  // one bounce is one hit: the return leg must not count it again
     for (Breakable& b : breakables_) {
       const SDL_FRect wall = b.hurtbox();
       if (SDL_HasRectIntersectionFloat(&wallStrike->box, &wall)) b.ignoreAttack(hit.attackId);
     }
   }
-  hitTargets(breakables_, box, hit, particles_, shake_, sfx_);
+  hitTargets(breakables_, box, hit, particles_, impacts_, shake_, sfx_);
   for (Projectile& p : projectiles_) {
     const SDL_FRect pr = p.rect();
     if (!SDL_HasRectIntersectionFloat(&box, &pr)) continue;
@@ -754,6 +733,12 @@ void LevelSession::activateSwitch(Switch& s) {
                      {170, 130, 90, 255}, 160.f, 0.6f);
     shake_ = std::max(shake_, 3.f);
   }
+}
+
+void LevelSession::updateImpacts(float dt) {
+  for (fx::Impact& i : impacts_) i.time += dt;
+  std::erase_if(impacts_, [](const fx::Impact& i) { return i.done(); });
+  catchTime_ = std::min(kCatchRingTime, catchTime_ + dt);
 }
 
 void LevelSession::damagePlayer(int amount, float knockDir) {
@@ -834,9 +819,16 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
     const SDL_FPoint sq = player_.squash();
     r.drawSprite(playerSheet, player_.frame(), sp.x, sp.y, player_.facingLeft(), cam, sq.x, sq.y);
   }
-  if (const auto slash = player_.slashVisual(alpha)) drawSlash(r, cam, *slash);
+  if (const auto slash = player_.slashVisual(alpha)) {
+    fx::drawSlash(r, cam, slash->area, slash->sweep, slash->progress, slash->finisher);
+  }
   boomerang_.render(r, cam, alpha);
   particles_.render(r, cam);
+  for (const fx::Impact& i : impacts_) fx::drawImpact(r, cam, i);
+  if (catchTime_ < kCatchRingTime) {
+    const SDL_FRect b = player_.bounds();
+    fx::drawCatchRing(r, cam, {b.x + b.w * 0.5f, b.y + b.h * 0.5f}, catchTime_ / kCatchRingTime);
+  }
   for (const props::LinkPulse& p : pulses_) props::drawPulse(r, cam, p);
   for (const Secret& s : secrets_) drawSecretCover(r, cam, s.rect, level_.tileW(), s.cover, level_.tint());
 
