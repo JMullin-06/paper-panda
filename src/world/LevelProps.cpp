@@ -78,4 +78,65 @@ void drawLever(Renderer& r, const Camera& cam, const SDL_FRect& rc, bool on, flo
     }
 }
 
+SDL_FPoint LinkPulse::at(float t) const {
+    t = std::clamp(t, 0.f, 1.f);
+    return {from.x + (to.x - from.x) * t,
+            from.y + (to.y - from.y) * t - 40.f * 4.f * t * (1.f - t)};
+}
+
+void drawPulse(Renderer& r, const Camera& cam, const LinkPulse& pulse) {
+    const float head = pulse.time / LinkPulse::kDuration;
+    for (int i = 5; i >= 0; --i) { // tail first, so the head is on top
+        const float t = head - 0.06f * static_cast<float>(i);
+        if (t < 0.f)
+            continue;
+        const SDL_FPoint p = pulse.at(t);
+        const float size = 12.f - 1.5f * static_cast<float>(i);
+        r.fillRect({p.x - size * 0.5f - 1.f, p.y - size * 0.5f - 1.f, size + 2.f, size + 2.f},
+                   kIron, cam);
+        r.fillRect({p.x - size * 0.5f, p.y - size * 0.5f, size, size}, pulse.color, cam);
+    }
+}
+
+void drawExit(Renderer& r, const Camera& cam, const SDL_FRect& e, bool open, float clock) {
+    // Posts and an overhanging double roof beam: a shape nothing else in the level has.
+    r.fillRect({e.x, e.y, e.w, e.h}, kIron, cam);
+    const SDL_FRect door{e.x + 10.f, e.y + 20.f, e.w - 20.f, e.h - 20.f};
+    if (open) {
+        const float glow = 0.5f + 0.5f * std::sin(clock * 3.f);
+        r.fillRect(door, {255, static_cast<Uint8>(214.f + 30.f * glow), 140, 255}, cam);
+        // Arrows drifting upward: "this way".
+        const float shift = std::fmod(clock * 18.f, 22.f);
+        for (float y = door.y + door.h - 12.f - shift; y >= door.y + 4.f; y -= 22.f) {
+            const float cx = door.x + door.w * 0.5f;
+            for (int i = 0; i < 4; ++i) {
+                const float step = static_cast<float>(i) * 4.f;
+                r.fillRect({cx - step - 4.f, y + step, 4.f, 4.f}, kWood, cam);
+                r.fillRect({cx + step, y + step, 4.f, 4.f}, kWood, cam);
+            }
+        }
+    } else {
+        for (float y = door.y + 10.f; y < door.y + door.h - 6.f; y += 22.f)
+            r.fillRect({door.x, y, door.w, 8.f}, kSpikeBody, cam);
+    }
+    for (const float x : {e.x + 2.f, e.x + e.w - 10.f})
+        r.fillRect({x, e.y + 14.f, 8.f, e.h - 14.f}, kWood, cam);
+    r.fillRect({e.x - 10.f, e.y - 4.f, e.w + 20.f, 12.f}, kIron, cam);
+    r.fillRect({e.x - 8.f, e.y - 2.f, e.w + 16.f, 8.f}, open ? kGold : kWood, cam);
+    r.fillRect({e.x - 2.f, e.y + 12.f, e.w + 4.f, 6.f}, kWood, cam);
+}
+
+void drawBossDoor(Renderer& r, const Camera& cam, const SDL_FRect& seal, float clock) {
+    const float top = seal.y + seal.h - 128.f; // measured from the floor, so it stays on screen
+    const float x = seal.x - 16.f;
+    const float w = seal.w + 32.f;
+    r.fillRect({x, top, w, 10.f}, kIron, cam);
+    for (int i = 0; i < 3; ++i) {
+        const float px = x + 4.f + static_cast<float>(i) * (w - 8.f) / 3.f;
+        const float sway = std::sin(clock * 3.f + static_cast<float>(i)) * 1.5f;
+        r.fillRect({px - 1.f + sway, top + 10.f, 16.f, 26.f}, kIron, cam);
+        r.fillRect({px + 1.f + sway, top + 10.f, 12.f, 24.f}, kSpikeBody, cam);
+    }
+}
+
 } // namespace pp::props

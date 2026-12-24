@@ -9,8 +9,8 @@ Covers roadmap section 5. Phases 1 and 2 are complete. One patch per task, in or
 | P1 | Foreground stays below the play area | Done |
 | P2 | Platforms contrast with the background | Done |
 | P3 | Distinct looks for interactive objects and hazards | Done |
-| P4 | Way-finding and visual cues | Next |
-| P5 | Directional combat feedback | To do |
+| P4 | Way-finding and visual cues | Done |
+| P5 | Directional combat feedback | Next |
 | P6 | Teaching pass, levels 1 and 2 | To do |
 | P7 | Teaching pass, levels 3 and 4 | To do |
 | P8 | Level 5 pacing and checkpoints | To do |
@@ -38,14 +38,14 @@ Ground is slate grey with a pale lip on every standable surface, in both the day
   Island 1 yet). Breakables keep their brown timber look.
 - Drawing lives in `src/world/LevelProps.cpp`; `Island1ReadabilityTest` checks contrast.
 
-## P4. Way-finding and cues
+## P4. Way-finding and cues (done)
 
-- Make the exit, checkpoints (inactive and active) and the boss door obvious at a glance.
-- When a lever opens a gate, show the link (a short pulse or camera look).
-- Use coin trails to point the way over gaps and up shafts; trim hints that the art now covers.
-- Files: level files, `tools/make_sample_content.py`, `Checkpoint.cpp`, `LevelSession`.
-- Tests: checkpoint state, gate cue fires once, progression checks still pass.
-- Needs: P3.
+- The exit is a roofed gateway: glowing with rising arrows when open, barred in red when locked.
+- Checkpoints show a furled grey cloth until reached, then a flying gold banner and a lit lamp.
+- Red pennants mark the boss doorway until the fight starts.
+- Hitting a lever sends a spark in the pair's color to its gate.
+- Coin trails and hint trimming moved to P6 and P7, so each level is edited once, with
+  playthrough notes in hand.
 
 ## P5. Combat feedback
 
@@ -62,6 +62,8 @@ Ground is slate grey with a pale lip on every standable surface, in both the day
 For each level: clear start and end, a safe place to try the new skill before it matters, fair
 checkpoints, deliberate coin placement, no shortcuts or softlocks.
 
+- In both: use coin trails to point the way over gaps and up shafts, and trim hints that the
+  art now covers.
 - P6: level 1 (movement) and level 2 (sword). Level 2 has one checkpoint; check the run back
   after failing at the pit or the first enemy.
 - P7: level 3 (boomerang, lever) and level 4 (Jump Boots, wall jumps).

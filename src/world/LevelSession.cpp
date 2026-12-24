@@ -354,6 +354,7 @@ void LevelSession::respawnPlayer() {
     for (const int id : sealBlockers_) level_.setBlockerOpen(id, true);
   }
   projectiles_.clear();
+  pulses_.clear();
   particles_.clear();
 }
 
@@ -416,6 +417,11 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
     if (g.open) g.openAmount = std::min(1.f, g.openAmount + dt / kGateOpenTime);
   }
   particles_.update(dt);
+  for (props::LinkPulse& p : pulses_) {
+    p.time += dt;
+    if (p.done()) particles_.burst(p.to, 16, p.color, 150.f, 0.45f);
+  }
+  std::erase_if(pulses_, [](const props::LinkPulse& p) { return p.done(); });
 
   resolveSwordHits();
   resolveBoomerangHits();
@@ -731,12 +737,18 @@ void LevelSession::activateSwitch(Switch& s) {
   sfx_.push_back(Sfx::SwitchOn);
   s.on = true;
   s.flash = 0.2f;
-  particles_.burst({s.rect.x + s.rect.w * 0.5f, s.rect.y + 8.f}, 14, {110, 230, 120, 255}, 150.f,
-                   0.5f, {0.f, -40.f});
+  std::vector<std::string> gateIds;
+  for (const Gate& g : gates_) gateIds.push_back(g.id);
+  const SDL_Color accent = props::kLinkColors[props::linkIndex(gateIds, s.target)];
+  const SDL_FPoint lever{s.rect.x + s.rect.w * 0.5f, s.rect.y + 8.f};
+  particles_.burst(lever, 14, accent, 150.f, 0.5f, {0.f, -40.f});
   for (Gate& g : gates_) {
     if (g.id != s.target || g.open) continue;
     g.open = true;
     sfx_.push_back(Sfx::GateOpen);
+    // Aim for the part of the gate level with the lever: tall gates run far off screen.
+    const float y = std::clamp(lever.y, g.rect.y, g.rect.y + g.rect.h);
+    pulses_.push_back({lever, {g.rect.x + g.rect.w * 0.5f, y}, accent});
     level_.setBlockerOpen(g.blocker, true);
     particles_.burst({g.rect.x + g.rect.w * 0.5f, g.rect.y + g.rect.h * 0.5f}, 24,
                      {170, 130, 90, 255}, 160.f, 0.6f);
@@ -811,6 +823,9 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
   if (fightStarted_ && !bossHandled_) {
     for (const SDL_FRect& s : sealRects_) props::drawGate(r, cam, s, 0.f, props::kSpikeBody);  // sealed behind you
   }
+  if (!fightStarted_ && !bossHandled_ && !bosses_.empty()) {
+    for (const SDL_FRect& seal : sealRects_) props::drawBossDoor(r, cam, seal, clock_);
+  }
   for (const Boss& b : bosses_) b.render(r, cam);
   if (mapPiece_) mapPiece_->render(r, cam);
 
@@ -822,6 +837,7 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
   if (const auto slash = player_.slashVisual(alpha)) drawSlash(r, cam, *slash);
   boomerang_.render(r, cam, alpha);
   particles_.render(r, cam);
+  for (const props::LinkPulse& p : pulses_) props::drawPulse(r, cam, p);
   for (const Secret& s : secrets_) drawSecretCover(r, cam, s.rect, level_.tileW(), s.cover, level_.tint());
 
   if (debugBoxes) {

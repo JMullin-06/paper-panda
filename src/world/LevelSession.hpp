@@ -1,4 +1,5 @@
 #pragma once
+#include "world/LevelProps.hpp"
 #include "audio/Sfx.hpp"
 #include "gameplay/AbilityInfo.hpp"
 #include "gameplay/AbilityPickup.hpp"
@@ -61,6 +62,8 @@ public:
   }
   // One fixed step: player -> physics -> objects -> combat -> rule checks.
   Event update(const InputManager& input, float dt);
+  // Lever-to-gate sparks currently in flight.
+  std::size_t linkPulseCount() const { return pulses_.size(); }
   // Cosmetic-only step, used while gameplay is frozen (intro panel, death, level complete).
   void updateEffects(float dt) { particles_.update(dt); level_.update(dt); }
   // After a death: revive the player at the respawn point and reset every enemy.
@@ -210,6 +213,7 @@ private:
   std::vector<Checkpoint> checkpoints_;
   std::vector<Switch> switches_;
   std::vector<Gate> gates_;
+  std::vector<props::LinkPulse> pulses_;
   std::vector<Platform> platforms_;
   std::vector<Breakable> breakables_;
   std::vector<Projectile> projectiles_;
