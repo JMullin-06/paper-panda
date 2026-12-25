@@ -102,7 +102,7 @@ void Level::readObjects(const std::filesystem::path& mapFile) {
     if (!foundSpawn) {
         throw std::runtime_error(mapFile.string() + ": map has no object with class 'PlayerSpawn'");
     }
-    if (!exit_) {
+    if (!exit_ && !map_.properties.getBool("noExit")) {
         std::fprintf(stderr, "%s: warning: map has no 'LevelExit'; it cannot be completed\n",
                      mapFile.string().c_str());
     }

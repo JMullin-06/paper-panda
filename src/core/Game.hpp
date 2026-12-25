@@ -6,6 +6,7 @@
 #include "gameplay/EnemyDef.hpp"
 #include "gameplay/Loadout.hpp"
 #include "gameplay/PlayerData.hpp"
+#include "hub/HubSession.hpp"
 #include "input/InputManager.hpp"
 #include "progress/Items.hpp"
 #include "progress/ProgressState.hpp"
@@ -55,6 +56,8 @@ class Game {
         Inventory,
         Shop,
         Cosmetics,
+        // Walking the HUB island
+        Hub,
         // In a level
         Playing,
         Paused,
@@ -89,6 +92,8 @@ class Game {
     void updateOverlay();
     std::string overlayTitle() const;
     std::vector<std::string> overlayLines() const;
+
+    void enterHub();
 
     // Menus
     void enterMenu(State menuState, int selected = 0);
@@ -126,6 +131,7 @@ class Game {
     std::unique_ptr<SDL_Window, SdlDeleter> window_;
     std::unique_ptr<Renderer> renderer_;
     SpriteSheet pandaSheet_;
+    SpriteSheet hubSheet_; // the panda seen from the front, back and side
     WorldDatabase worlds_;
     PlayerData playerData_;
     EnemyDatabase enemies_;
@@ -140,6 +146,7 @@ class Game {
     bool musicDucked_ = false;
     float hitStop_ = 0.f; // remaining impact freeze (seconds)
     ThemeDatabase themes_;
+    std::unique_ptr<hub::HubSession> hub_;  // kept, so you return to where you stood
     std::unique_ptr<LevelSession> session_; // null while in the menus
     std::unique_ptr<Backdrop> backdrop_;    // null in menus and when no theme applies
 
@@ -148,7 +155,7 @@ class Game {
     MenuList menu_;
     Navigator nav_;
     std::string menuMessage_;
-    State state_ = State::MainMenu;
+    State state_ = State::Hub;
     State settingsReturn_ = State::MainMenu; // where Back from Settings goes
     bool capturing_ = false;                 // waiting for a key to bind
     Action captureAction_ = Action::Jump;

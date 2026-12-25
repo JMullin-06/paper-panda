@@ -20,6 +20,11 @@ struct GameTestAccess {
         tick(); // swallow the window's start-up events
     }
 
+    // The game starts on the HUB island; the menu tests begin from the menu it opens.
+    void openMenu() {
+        key(SDL_SCANCODE_ESCAPE);
+    }
+
     void tick(int n = 1) {
         for (int i = 0; i < n; ++i) {
             game->handleEvents();
@@ -98,6 +103,23 @@ struct GameTestAccess {
         }
     }
 
+    SDL_FPoint hubFeet() const {
+        return game->hub_->walker().feet();
+    }
+    void hold(SDL_Scancode sc, int ticks) {
+        SDL_Event e{};
+        e.type = SDL_EVENT_KEY_DOWN;
+        e.key.windowID = SDL_GetWindowID(game->window_.get());
+        e.key.scancode = sc;
+        e.key.down = true;
+        SDL_PushEvent(&e);
+        tick(ticks);
+        e.type = SDL_EVENT_KEY_UP;
+        e.key.down = false;
+        SDL_PushEvent(&e);
+        tick();
+    }
+
     // --- shortcuts into level screens ---
     void startFirstLevel() {
         ASSERT_TRUE(game->startLevel(0, 1));
@@ -128,7 +150,35 @@ class MenuNavigation : public ::testing::Test {
   protected:
     test::TempDir dir;
     GameTestAccess g{dir / "save.json"};
+    void SetUp() override {
+        g.openMenu();
+    }
 };
+
+class HubFlow : public ::testing::Test {
+  protected:
+    test::TempDir dir;
+    GameTestAccess g{dir / "save.json"};
+};
+
+TEST_F(HubFlow, TheGameStartsOnTheIslandAndEscTogglesTheMenu) {
+    EXPECT_EQ(g.state(), State::Hub);
+    g.key(SDL_SCANCODE_ESCAPE);
+    EXPECT_EQ(g.state(), State::MainMenu);
+    g.key(SDL_SCANCODE_ESCAPE);
+    EXPECT_EQ(g.state(), State::Hub);
+}
+
+TEST_F(HubFlow, YouKeepYourPlaceAcrossTheMenu) {
+    const SDL_FPoint start = g.hubFeet();
+    g.hold(SDL_SCANCODE_S, 20);
+    const SDL_FPoint walked = g.hubFeet();
+    EXPECT_GT(walked.y, start.y);
+    g.key(SDL_SCANCODE_ESCAPE);
+    g.hold(SDL_SCANCODE_S, 20); // frozen while the menu is up
+    g.key(SDL_SCANCODE_ESCAPE);
+    EXPECT_FLOAT_EQ(g.hubFeet().y, walked.y);
+}
 
 TEST_F(MenuNavigation, HoverHighlightsAndLeftClickActivates) {
     g.move(g.at("Settings"));

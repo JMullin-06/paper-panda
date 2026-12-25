@@ -545,6 +545,140 @@ def level_05():
               extra_objects=extra)
 
 
+# ---------------------------------------------------------------------------
+# HUB island (top down). Gids: 1 grass, 2 flowers, 3 path, 4 plaza, 5 water, 6 tree, 7 dock.
+# ---------------------------------------------------------------------------
+HUB_DIR = "assets/hub"
+HUB_W, HUB_H = 40, 30
+GRASS_T, FLOWERS, PATH, PLAZA, WATER, TREE, DOCK = range(1, 8)
+
+
+def write_hub_tiles():
+    def rnd(x, y, k):
+        return (x * 73 + y * 151 + k * 37 + x * y * 11) % 97
+
+    def tile(kind):
+        rows = []
+        for y in range(TILE):
+            row = []
+            for x in range(TILE):
+                n = rnd(x // 2, y // 2, kind)
+                if kind in (GRASS_T, FLOWERS, TREE):
+                    c = (122, 164, 92) if n > 14 else (106, 148, 80)
+                if kind == FLOWERS:
+                    for fx, fy, col in ((7, 8, (244, 236, 210)), (22, 5, (232, 150, 160)),
+                                        (15, 23, (242, 206, 90)), (27, 20, (244, 236, 210))):
+                        if abs(x - fx) + abs(y - fy) <= 2:
+                            c = col
+                elif kind == PATH:
+                    c = (206, 180, 132) if n > 12 else (184, 156, 112)
+                elif kind == PLAZA:
+                    c = (178, 176, 170) if (x % 16 and (y + 8 * (x // 16)) % 16) else (132, 130, 128)
+                elif kind == WATER:
+                    c = (72, 132, 160)
+                    if (y % 12 == 3 and 4 <= x % 20 < 14) or (y % 12 == 9 and 14 <= x % 20 < 19):
+                        c = (150, 200, 214)
+                elif kind == TREE:  # a clump of bamboo
+                    for bx in (6, 15, 24):
+                        top = 2 if bx == 15 else 7
+                        if bx <= x < bx + 4 and top <= y < 30:
+                            c = (36, 66, 44) if y % 9 == 0 or x == bx else (70, 116, 62)
+                        if abs(y - top - 2) <= 1 and bx - 4 <= x < bx + 8:
+                            c = (52, 96, 56)
+                elif kind == DOCK:
+                    c = (150, 104, 62) if y % 8 else (96, 64, 40)
+                    if x in (2, 29) and y % 8 == 4:
+                        c = (60, 42, 30)
+                row.append(c + (255,))
+            rows.append(row)
+        return rows
+
+    tiles = [tile(k) for k in range(1, 8)]
+    write_png(f"{TILESET_DIR}/hub_tiles.png", TILE * 7, TILE,
+              [[px for t in tiles for px in t[y]] for y in range(TILE)])
+    with open(f"{TILESET_DIR}/hub.tsj", "w") as f:
+        json.dump({"columns": 7, "image": "hub_tiles.png", "imageheight": TILE,
+                   "imagewidth": TILE * 7, "margin": 0, "spacing": 0, "name": "hub",
+                   "tilecount": 7, "tilewidth": TILE, "tileheight": TILE, "type": "tileset",
+                   "version": "1.10", "tiledversion": "1.10.2"}, f, indent=1)
+
+
+def write_hub():
+    write_hub_tiles()
+    os.makedirs(HUB_DIR, exist_ok=True)
+    ground = [[WATER] * HUB_W for _ in range(HUB_H)]
+
+    def fill(c0, r0, c1, r1, kind):
+        for r in range(r0, r1 + 1):
+            for c in range(c0, c1 + 1):
+                ground[r][c] = kind
+
+    # A rounded island with a ring of bamboo on its shore.
+    for r in range(HUB_H):
+        for c in range(HUB_W):
+            d = ((c + .5 - 20) / 17.5) ** 4 + ((r + .5 - 15) / 13.0) ** 4
+            if d <= 1.0:
+                if d > 0.62:
+                    ground[r][c] = TREE
+                else:
+                    ground[r][c] = FLOWERS if (c * 7 + r * 13) % 17 == 0 else GRASS_T
+    for c, r in ((9, 8), (10, 8), (9, 9), (29, 8), (30, 8), (30, 9), (9, 21), (10, 22),
+                 (29, 21), (30, 21), (14, 7), (26, 22), (13, 22), (27, 7)):
+        ground[r][c] = TREE
+
+    fill(15, 11, 24, 18, PLAZA)
+    fill(18, 6, 21, 10, PATH)    # north
+    fill(25, 13, 31, 16, PATH)   # east
+    fill(18, 19, 21, 23, PATH)   # south
+    fill(8, 13, 14, 16, PATH)    # west
+    fill(16, 3, 23, 5, PLAZA)    # colosseum forecourt
+    fill(30, 11, 34, 17, PLAZA)  # shop yard
+    fill(16, 23, 23, 26, PLAZA)  # ancient's clearing
+    fill(2, 14, 7, 15, DOCK)     # jetty out over the water
+
+    objects, oid = [], 1
+
+    def add(obj):
+        nonlocal oid
+        obj["id"] = oid
+        oid += 1
+        objects.append(obj)
+
+    def px(v):
+        return int(v * TILE)
+
+    add(point_obj(0, "spawn", "PlayerSpawn", px(20), px(17.5)))
+    # Landmarks: the rectangle is the solid footprint; the art may rise above it.
+    for name, x, y, w, h in (("monument", 19, 13, 2, 2), ("colosseum", 17, 2, 6, 2),
+                             ("shop", 32, 11.5, 3, 2.5), ("ancient", 18.5, 25, 3, 1.5),
+                             ("boat", 0.25, 15.9, 4, 1.6)):
+        add(rect_obj(0, name, "Landmark", px(x), px(y), px(w), px(h)))
+    # Where each destination is used from (interactions arrive in Phase 6).
+    for name, x, y in (("monument", 20, 15.6), ("colosseum", 20, 4.6), ("shop", 33.5, 14.6),
+                       ("ancient", 20, 24.6), ("boat", 2.6, 15.6)):
+        add(point_obj(0, name, "Destination", px(x), px(y)))
+
+    def layer(lid, name, solid, keep):
+        return {"id": lid, "name": name, "type": "tilelayer", "x": 0, "y": 0,
+                "width": HUB_W, "height": HUB_H, "opacity": 1, "visible": True,
+                "properties": [{"name": "solid", "type": "bool", "value": solid}],
+                "data": [g if keep(g) else 0 for row in ground for g in row]}
+
+    blocking = (WATER, TREE)
+    data = {"compressionlevel": -1, "infinite": False, "width": HUB_W, "height": HUB_H,
+            "tilewidth": TILE, "tileheight": TILE, "orientation": "orthogonal",
+            "renderorder": "right-down", "type": "map", "version": "1.10",
+            "tiledversion": "1.10.2", "nextlayerid": 4, "nextobjectid": oid,
+            "properties": [{"name": "noExit", "type": "bool", "value": True}],
+            "tilesets": [{"firstgid": 1, "source": "../tilesets/hub.tsj"}],
+            "layers": [layer(1, "Ground", False, lambda g: g not in blocking),
+                       layer(2, "Blocking", True, lambda g: g in blocking),
+                       {"id": 3, "name": "Objects", "type": "objectgroup", "draworder": "topdown",
+                        "opacity": 1, "visible": True, "x": 0, "y": 0, "objects": objects}]}
+    with open(f"{HUB_DIR}/hub.tmj", "w") as f:
+        json.dump(data, f, indent=1)
+
+
 if __name__ == "__main__":
     os.makedirs(LEVEL_DIR, exist_ok=True)
     write_tileset()
@@ -553,4 +687,5 @@ if __name__ == "__main__":
     level_03()
     level_04()
     level_05()
-    print("Wrote tileset and 5 levels under assets/")
+    write_hub()
+    print("Wrote tilesets, 5 levels and the hub under assets/")

@@ -132,6 +132,8 @@ add_library(paperpanda_core STATIC
   src/ui/screens/ScreenText.cpp
   src/ui/screens/SettingsScreens.cpp
   src/ui/Navigator.cpp
+  src/hub/TopDownWalker.cpp
+  src/hub/HubSession.cpp
   src/gameplay/BossDef.cpp
   src/gameplay/Boss.cpp
   src/gameplay/Projectile.cpp

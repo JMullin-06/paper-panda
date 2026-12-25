@@ -21,6 +21,8 @@ namespace pp {
 
 namespace {
 constexpr const char* kPandaSheetPath = "assets/sprites/panda.png";
+constexpr const char* kHubSheetPath = "assets/sprites/panda_hub.png";
+constexpr const char* kHubMapPath = "assets/hub/hub.tmj";
 constexpr const char* kWorldsPath = "assets/data/worlds.json";
 constexpr const char* kAnimationsPath = "assets/data/panda_animations.json";
 constexpr const char* kWeaponsPath = "assets/data/weapons.json";
@@ -89,6 +91,11 @@ Game::Game(std::filesystem::path savePath) {
   }
 
   worlds_ = WorldDatabase::load(kWorldsPath);
+  hubSheet_ = renderer_->loadSpriteSheet(kHubSheetPath, 32, 32);
+  if (hubSheet_.columns() < hub::HubSession::kSpriteFrames) {
+    throw std::runtime_error(std::string(kHubSheetPath) + " has too few frames");
+  }
+  hub_ = std::make_unique<hub::HubSession>(*renderer_, kHubMapPath);
 
   save_ = SaveFile(savePath.empty() ? SaveFile::defaultPath() : std::move(savePath));
   std::fprintf(stderr, "Save file: %s\n", save_.path().string().c_str());
@@ -105,13 +112,19 @@ Game::Game(std::filesystem::path savePath) {
   }
   applyCosmetic();
   applySettings();
-  enterMenu(State::MainMenu);
+  if (!loaded.message.empty()) {  // e.g. a recovered save: say so where the game starts
+    toastMessage_ = loaded.message;
+    toastTime_ = 8.f;
+  }
+  enterHub();
 }
 
 Game::~Game() {
   audio_.shutdown();  // the audio stream must close before SDL_Quit
   backdrop_.reset();
   session_.reset();             // level textures + physics bodies first
+  hub_.reset();
+  hubSheet_ = SpriteSheet{};
   pandaSheet_ = SpriteSheet{};  // then our textures, while the renderer is alive
   renderer_.reset();
   window_.reset();
@@ -236,6 +249,7 @@ void Game::applyCosmetic() {
   SDL_Color tint{255, 255, 255, 255};
   if (const CosmeticDef* c = items_.cosmetic(progress_.equippedCosmetic())) tint = c->tint;
   renderer_->setSpriteTint(pandaSheet_, tint);
+  renderer_->setSpriteTint(hubSheet_, tint);
 }
 
 void Game::equipCosmetic(int row) {
@@ -330,6 +344,17 @@ int Game::firstOpenLevel(std::size_t worldIndex) const {
   return std::max(firstEnabled, 0);
 }
 
+void Game::enterHub() {
+  if (saveDirty_) saveGame();
+  backdrop_.reset();
+  session_.reset();
+  state_ = State::Hub;
+  nav_.reset();
+  camera_.setBounds(hub_->widthPx(), hub_->heightPx());
+  camera_.snapTo(hub_->focus().x, hub_->focus().y);
+  SDL_SetWindowTitle(window_.get(), "Paper Panda");
+}
+
 void Game::enterMenu(State menuState, int selected) {
   if (!isMenu(menuState) && menuState != State::Paused) return;
   const int scroll = menuState == state_ ? menu_.first() : 0;  // a rebuilt screen stays put
@@ -405,7 +430,7 @@ void Game::updateMenu() {
   switch (state_) {
     case State::MainMenu:
       if (back) {
-        running_ = false;
+        enterHub();
       } else if (confirm) {
         switch (menu_.selected()) {
           case 0: continueGame(); break;
@@ -786,6 +811,17 @@ void Game::update(float dt) {
     return;
   }
 
+  if (state_ == State::Hub) {
+    // Until the pause menu (Phase 5), Esc opens the main menu; Esc there comes back.
+    if (input_.pressed(Action::Pause) || input_.keyPressed(SDL_SCANCODE_ESCAPE)) {
+      audio_.play(Sfx::MenuBack);
+      enterMenu(State::MainMenu);
+    } else {
+      hub_->update(input_, dt);
+    }
+    return;
+  }
+
   if (input_.pressed(Action::Pause) || input_.keyPressed(SDL_SCANCODE_ESCAPE)) {
     if (state_ == State::Playing) {
       clearHitStop();
@@ -920,6 +956,11 @@ void Game::update(float dt) {
 }
 
 void Game::updateCamera(float alpha, float frameDt) {
+  if (state_ == State::Hub) {
+    camera_.follow(hub_->focus().x, hub_->focus().y, frameDt);
+    camera_.updateShake(frameDt);
+    return;
+  }
   if (!session_) return;
   if (backdrop_ && state_ != State::Paused) backdrop_->update(frameDt);
   const SDL_FPoint c = session_->player().renderCenter(alpha);
@@ -1000,7 +1041,7 @@ void Game::renderMenu(Renderer& r) {
   switch (state_) {
     case State::MainMenu:
       title = "PAPER PANDA";
-      footer = "Arrows or mouse: move   Enter or click: select   Esc: quit";
+      footer = "Arrows or mouse: move   Enter or click: select   Esc: island";
       break;
     case State::WorldSelect:
       title = "SELECT WORLD";
@@ -1060,6 +1101,18 @@ void Game::renderCounters(Renderer& r) {
 void Game::render(float alpha) {
   Renderer& r = *renderer_;
   r.beginFrame({235, 225, 200, 255});  // paper-ish background
+
+  if (state_ == State::Hub) {
+    hub_->render(r, camera_, hubSheet_);
+    r.drawLabel(8.f, static_cast<float>(kLogicalH) - 14.f, "Esc: menu");
+    if (toastTime_ > 0.f) {
+      r.drawLabel((static_cast<float>(kLogicalW) - static_cast<float>(toastMessage_.size() * 8)) * 0.5f,
+                  14.f, toastMessage_);
+    }
+    renderCounters(r);
+    r.endFrame();
+    return;
+  }
 
   if (isMenu(state_) || !session_) {
     renderMenu(r);
