@@ -71,24 +71,40 @@ TEST_F(Island1Readability, NothingToInteractWithSitsBehindTheForeground) {
     }
 }
 
-TEST_F(Island1Readability, PlatformsContrastWithTheSky) {
-    const Texture tiles = renderer().loadImage(gameFile("assets/tilesets/placeholder_tiles.png"));
+TEST(Island1Readability, PlatformsContrastWithTheSky) {
+    const Texture tiles =
+        renderer().loadImage(gameFile("assets/tilesets/placeholder_tiles.png"));
+
     renderer().beginFrame({0, 0, 0, 255});
     renderer().drawImage(tiles, {0.f, 0.f, tiles.width(), tiles.height()},
                          {255, 255, 255, 255});
-    SDL_Surface* shot =
-        SDL_RenderReadPixels(SDL_GetRenderer(SDL_GetWindows(nullptr)[0]), nullptr);
+
+    int windowCount = 0;
+    std::unique_ptr<SDL_Window*, decltype(&SDL_free)> windows(
+        SDL_GetWindows(&windowCount), SDL_free);
+
+    ASSERT_NE(windows, nullptr);
+    ASSERT_GT(windowCount, 0);
+
+    SDL_Renderer* sdlRenderer = SDL_GetRenderer(windows.get()[0]);
+    ASSERT_NE(sdlRenderer, nullptr);
+
+    SDL_Surface* shot = SDL_RenderReadPixels(sdlRenderer, nullptr);
     ASSERT_NE(shot, nullptr);
+
     const auto pixel = [shot](int x, int y) {
         SDL_Color c{};
         SDL_ReadSurfacePixel(shot, x, y, &c.r, &c.g, &c.b, &c.a);
         return c;
     };
-    const SDL_Color body = pixel(8, 16);      // interior tile
-    const SDL_Color lip = pixel(32 + 8, 1);   // top edge of the surface tile
+
+    const SDL_Color body = pixel(8, 16);     // interior tile
+    const SDL_Color lip = pixel(32 + 8, 1);  // top edge of the surface tile
+
     SDL_DestroySurface(shot);
 
     EXPECT_GE(contrast(lip, body), 3.f) << "the standing edge must stand out";
+
     for (const char* id : kThemes) {
         const ThemeDef* theme = themes.find(id);
         ASSERT_NE(theme, nullptr) << id;
