@@ -286,7 +286,6 @@ void Enemy::render(Renderer& r, const Camera& cam) const {
   }
 
   SDL_Color body = def_->color;
-  const bool shooter = def_->shootRange > 0.f;
   const bool windup = state_ == State::Attack && stateTime_ < def_->attackWindup;
   if (flash_ > 0.f) {
     body = {255, 255, 255, 255};
@@ -296,36 +295,17 @@ void Enemy::render(Renderer& r, const Camera& cam) const {
                                                           : SDL_Color{255, 90, 60, 255};
   }
 
-  if (def_->flying) {  // flapping wings
-    const float flap = std::sin(time_ * 18.f) * 4.f;
-    const SDL_Color wing{static_cast<Uint8>(std::min(255, body.r + 40)),
-                         static_cast<Uint8>(std::min(255, body.g + 40)),
-                         static_cast<Uint8>(std::min(255, body.b + 40)), 255};
-    r.fillRect({b.x - 9.f, b.y + 1.f + flap, 10.f, 4.f}, wing, cam);
-    r.fillRect({b.x + b.w - 1.f, b.y + 1.f + flap, 10.f, 4.f}, wing, cam);
-  }
-
-  r.fillRect(b, body, cam);
-  r.fillRect({b.x, b.y + b.h * 0.7f, b.w, b.h * 0.3f}, {40, 30, 25, 90}, cam);  // belly shade
-  if (def_->armor > 0) {                                                        // armor plate
-    r.fillRect({b.x + 2.f, b.y, b.w - 4.f, 4.f}, {70, 74, 86, 255}, cam);
-  }
-
-  // Eye on the facing side.
-  const float ex = facing_ > 0 ? b.x + b.w - 8.f : b.x + 3.f;
-  r.fillRect({ex, b.y + 4.f, 5.f, 5.f}, {255, 255, 255, 255}, cam);
-  r.fillRect({ex + (facing_ > 0 ? 2.f : 1.f), b.y + 5.f, 2.f, 3.f}, {30, 20, 20, 255}, cam);
-
-  if (def_->shielded) {  // shield plate on the facing side
-    const float sx = facing_ > 0 ? b.x + b.w - 3.f : b.x - 3.f;
-    const SDL_Color plate = blockFlash_ > 0.f ? SDL_Color{255, 255, 255, 255}
-                                              : SDL_Color{175, 182, 196, 255};
-    r.fillRect({sx, b.y + 2.f, 6.f, b.h - 4.f}, plate, cam);
-  }
-  if (shooter) {  // a little bow
-    const float bx = facing_ > 0 ? b.x + b.w : b.x - 6.f;
-    r.fillRect({bx, y_ - def_->height * 0.65f, 6.f, 3.f}, {110, 75, 40, 255}, cam);
-  }
+  EnemyPose pose;
+  pose.feet = {x_, y_};
+  pose.width = def_->width;
+  pose.height = def_->height;
+  pose.facing = facing_;
+  pose.time = time_;
+  pose.moving = vx_ != 0.f;
+  pose.color = def_->color;
+  if (flash_ > 0.f || windup) pose.override = body;  // hit flash and attack warning
+  pose.shieldFlash = blockFlash_ > 0.f;
+  drawEnemy(r, cam, def_->look, pose);
 
   if (state_ == State::Detect) drawExclaim(r, cam, x_, b.y - 16.f, {250, 220, 70, 255});
   if (windup) drawExclaim(r, cam, x_, b.y - 16.f, {230, 50, 40, 255});

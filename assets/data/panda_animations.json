@@ -2,19 +2,18 @@
   "frameWidth": 32,
   "frameHeight": 32,
   "animations": {
-    "idle":     { "first": 0,  "count": 1, "fps": 1,  "loop": true },
-    "walk":     { "first": 0,  "count": 4, "fps": 8,  "loop": true },
-    "sprint":   { "first": 0,  "count": 4, "fps": 14, "loop": true },
-    "jump":     { "first": 1,  "count": 1, "fps": 1,  "loop": true },
-    "fall":     { "first": 2,  "count": 1, "fps": 1,  "loop": true },
-    "attack_1": { "first": 4,  "count": 3, "fps": 12, "loop": false },
-    "attack_2": { "first": 7,  "count": 3, "fps": 12, "loop": false },
-    "attack_3": { "first": 10, "count": 3, "fps": 12, "loop": false },
-    "hurt":  { "first": 3, "count": 1, "fps": 1, "loop": true },
-    "death": { "first": 2, "count": 1, "fps": 1, "loop": true },
-    "throw": { "first": 13, "count": 2, "fps": 10, "loop": false },
-    "crouch":     { "first": 0, "count": 1, "fps": 1, "loop": true },
-    "wall_slide": { "first": 2, "count": 1, "fps": 1, "loop": true }
-
+    "idle": {"first": 0, "count": 2, "fps": 2, "loop": true},
+    "walk": {"first": 2, "count": 6, "fps": 10, "loop": true},
+    "jump": {"first": 8, "count": 1, "fps": 1, "loop": true},
+    "fall": {"first": 9, "count": 1, "fps": 1, "loop": true},
+    "hurt": {"first": 10, "count": 1, "fps": 1, "loop": true},
+    "death": {"first": 11, "count": 1, "fps": 1, "loop": true},
+    "attack_1": {"first": 12, "count": 3, "fps": 12, "loop": false},
+    "attack_2": {"first": 15, "count": 3, "fps": 12, "loop": false},
+    "attack_3": {"first": 18, "count": 3, "fps": 12, "loop": false},
+    "throw": {"first": 21, "count": 2, "fps": 10, "loop": false},
+    "crouch": {"first": 23, "count": 1, "fps": 1, "loop": true},
+    "wall_slide": {"first": 24, "count": 1, "fps": 1, "loop": true},
+    "sprint": {"first": 2, "count": 6, "fps": 16, "loop": true}
   }
 }

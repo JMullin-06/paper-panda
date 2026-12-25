@@ -62,6 +62,13 @@ EnemyDatabase EnemyDatabase::load(const std::filesystem::path& file) {
       d.armor = e.value("armor", d.armor);
       d.shielded = e.value("shielded", d.shielded);
 
+      const std::string look = e.value("look", std::string("beetle"));
+      const auto parsed = parseEnemyLook(look);
+      if (!parsed) {
+        throw std::runtime_error(where + ": enemy '" + id + "': unknown look '" + look + "'");
+      }
+      d.look = *parsed;
+
       if (e.contains("color")) {
         const json& c = e["color"];
         if (!c.is_array() || c.size() != 3) {

@@ -11,6 +11,7 @@ Covers roadmap section 5. Phases 1 and 2 are complete. One patch per task, in or
 | P3 | Distinct looks for interactive objects and hazards | Done |
 | P4 | Way-finding and visual cues | Done |
 | P5 | Directional combat feedback | Done |
+| Art | Panda and enemy art, Bristle Boar knockback | Done |
 | P6 | Teaching pass, levels 1 and 2 | Next (needs playthrough notes) |
 | P7 | Teaching pass, levels 3 and 4 | To do |
 | P8 | Level 5 pacing and checkpoints | To do |
@@ -56,6 +57,16 @@ Ground is slate grey with a pale lip on every standable surface, in both the day
   closes on you when you catch it.
 - Effects live in `src/render/CombatFx.cpp`. New sprite poses for up and down attacks are not
   included; they belong with final character art.
+
+## Character art and boar knockback (done, added on request)
+
+- The panda has a generated sprite sheet (`tools/make_sample_sprites.py` writes
+  `assets/sprites/panda.png` and `panda_animations.json`): headband, tunic, walk cycle and
+  separate jump, fall, hurt, swing, throw, crouch and wall-slide poses.
+- All five enemies have detailed outlined art in `src/gameplay/EnemyArt.cpp`, chosen by `look`
+  in `enemies.json`. The Frog Boss and training dummies are unchanged.
+- Bristle Boar `knockbackResist` 0.6 -> 0.2 and `hurtStun` 0.18 -> 0.22. A hit can now push it
+  off a ledge; check the boar fights.
 
 ## P6 and P7. Teaching passes, levels 1 to 4
 

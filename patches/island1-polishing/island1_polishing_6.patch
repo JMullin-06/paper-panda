@@ -1,0 +1,804 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 8fac6e2..5a7ff8d 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -119,6 +119,7 @@ add_library(paperpanda_core STATIC
+   src/render/CombatFx.cpp
+   src/gameplay/EnemyDef.cpp
+   src/gameplay/Enemy.cpp
++  src/gameplay/EnemyArt.cpp
+   src/ui/Hud.cpp
+   src/gameplay/BoomerangConfig.cpp
+   src/gameplay/Boomerang.cpp
+diff --git a/assets/data/enemies.json b/assets/data/enemies.json
+index 7c79cc2..d68197d 100644
+--- a/assets/data/enemies.json
++++ b/assets/data/enemies.json
+@@ -1,6 +1,7 @@
+ {
+   "enemies": {
+     "moss_beetle": {
++      "look": "beetle",
+       "maxHealth": 20, "width": 26, "height": 18, "color": [92, 150, 84],
+       "contactDamage": 1,
+       "patrolSpeed": 36, "idleTime": 1.2, "avoidLedges": true,
+@@ -10,6 +11,7 @@
+       "hurtStun": 0.3, "knockbackResist": 0.0, "deathTime": 0.5
+     },
+     "bristle_boar": {
++      "look": "boar",
+       "maxHealth": 60, "width": 34, "height": 26, "color": [150, 92, 70],
+       "contactDamage": 1, "lungeDamage": 2,
+       "patrolSpeed": 30, "idleTime": 1.5, "avoidLedges": true,
+@@ -17,10 +19,11 @@
+       "reactionTime": 0.5, "chaseSpeed": 85,
+       "attackRange": 90, "attackWindup": 0.5, "attackActive": 0.35,
+       "attackRecovery": 0.6, "attackCooldown": 1.2, "lungeSpeed": 300,
+-      "hurtStun": 0.18, "knockbackResist": 0.6, "deathTime": 0.6
++      "hurtStun": 0.22, "knockbackResist": 0.2, "deathTime": 0.6
+     },
+ 
+     "thorn_archer": {
++      "look": "archer",
+       "maxHealth": 25, "width": 22, "height": 30, "color": [170, 140, 70],
+       "contactDamage": 1,
+       "patrolSpeed": 0, "idleTime": 1.0, "avoidLedges": true,
+@@ -31,6 +34,7 @@
+       "hurtStun": 0.2, "knockbackResist": 0.3, "deathTime": 0.5
+     },
+     "paper_bat": {
++      "look": "bat",
+       "maxHealth": 15, "width": 20, "height": 14, "color": [120, 100, 150],
+       "contactDamage": 1, "flying": true, "hoverAmplitude": 6, "hoverSpeed": 3,
+       "patrolSpeed": 45, "idleTime": 0.6, "avoidLedges": false,
+@@ -39,6 +43,7 @@
+       "hurtStun": 0.25, "knockbackResist": 0.0, "deathTime": 0.4
+     },
+     "iron_beetle": {
++      "look": "ironBeetle",
+       "maxHealth": 40, "width": 30, "height": 22, "color": [110, 120, 140],
+       "contactDamage": 1, "armor": 4, "shielded": true,
+       "patrolSpeed": 24, "idleTime": 1.2, "avoidLedges": true,
+diff --git a/assets/data/panda_animations.json b/assets/data/panda_animations.json
+index 7133ed1..78cd091 100644
+--- a/assets/data/panda_animations.json
++++ b/assets/data/panda_animations.json
+@@ -2,19 +2,18 @@
+   "frameWidth": 32,
+   "frameHeight": 32,
+   "animations": {
+-    "idle":     { "first": 0,  "count": 1, "fps": 1,  "loop": true },
+-    "walk":     { "first": 0,  "count": 4, "fps": 8,  "loop": true },
+-    "sprint":   { "first": 0,  "count": 4, "fps": 14, "loop": true },
+-    "jump":     { "first": 1,  "count": 1, "fps": 1,  "loop": true },
+-    "fall":     { "first": 2,  "count": 1, "fps": 1,  "loop": true },
+-    "attack_1": { "first": 4,  "count": 3, "fps": 12, "loop": false },
+-    "attack_2": { "first": 7,  "count": 3, "fps": 12, "loop": false },
+-    "attack_3": { "first": 10, "count": 3, "fps": 12, "loop": false },
+-    "hurt":  { "first": 3, "count": 1, "fps": 1, "loop": true },
+-    "death": { "first": 2, "count": 1, "fps": 1, "loop": true },
+-    "throw": { "first": 13, "count": 2, "fps": 10, "loop": false },
+-    "crouch":     { "first": 0, "count": 1, "fps": 1, "loop": true },
+-    "wall_slide": { "first": 2, "count": 1, "fps": 1, "loop": true }
+-
++    "idle": {"first": 0, "count": 2, "fps": 2, "loop": true},
++    "walk": {"first": 2, "count": 6, "fps": 10, "loop": true},
++    "jump": {"first": 8, "count": 1, "fps": 1, "loop": true},
++    "fall": {"first": 9, "count": 1, "fps": 1, "loop": true},
++    "hurt": {"first": 10, "count": 1, "fps": 1, "loop": true},
++    "death": {"first": 11, "count": 1, "fps": 1, "loop": true},
++    "attack_1": {"first": 12, "count": 3, "fps": 12, "loop": false},
++    "attack_2": {"first": 15, "count": 3, "fps": 12, "loop": false},
++    "attack_3": {"first": 18, "count": 3, "fps": 12, "loop": false},
++    "throw": {"first": 21, "count": 2, "fps": 10, "loop": false},
++    "crouch": {"first": 23, "count": 1, "fps": 1, "loop": true},
++    "wall_slide": {"first": 24, "count": 1, "fps": 1, "loop": true},
++    "sprint": {"first": 2, "count": 6, "fps": 16, "loop": true}
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/assets/sprites/panda.png b/assets/sprites/panda.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..4be9940dab3ad17d8c633a807324d9199bbc229c
+GIT binary patch
+literal 2975
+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
+Vx&58c&hG#K002ovPDHLkV1m~e;w}IH
+
+literal 0
+HcmV?d00001
+
+diff --git a/docs/PHASE3_ROADMAP.md b/docs/PHASE3_ROADMAP.md
+index 471c163..b803d1e 100644
+--- a/docs/PHASE3_ROADMAP.md
++++ b/docs/PHASE3_ROADMAP.md
+@@ -11,6 +11,7 @@ Covers roadmap section 5. Phases 1 and 2 are complete. One patch per task, in or
+ | P3 | Distinct looks for interactive objects and hazards | Done |
+ | P4 | Way-finding and visual cues | Done |
+ | P5 | Directional combat feedback | Done |
++| Art | Panda and enemy art, Bristle Boar knockback | Done |
+ | P6 | Teaching pass, levels 1 and 2 | Next (needs playthrough notes) |
+ | P7 | Teaching pass, levels 3 and 4 | To do |
+ | P8 | Level 5 pacing and checkpoints | To do |
+@@ -57,6 +58,16 @@ Ground is slate grey with a pale lip on every standable surface, in both the day
+ - Effects live in `src/render/CombatFx.cpp`. New sprite poses for up and down attacks are not
+   included; they belong with final character art.
+ 
++## Character art and boar knockback (done, added on request)
++
++- The panda has a generated sprite sheet (`tools/make_sample_sprites.py` writes
++  `assets/sprites/panda.png` and `panda_animations.json`): headband, tunic, walk cycle and
++  separate jump, fall, hurt, swing, throw, crouch and wall-slide poses.
++- All five enemies have detailed outlined art in `src/gameplay/EnemyArt.cpp`, chosen by `look`
++  in `enemies.json`. The Frog Boss and training dummies are unchanged.
++- Bristle Boar `knockbackResist` 0.6 -> 0.2 and `hurtStun` 0.18 -> 0.22. A hit can now push it
++  off a ledge; check the boar fights.
++
+ ## P6 and P7. Teaching passes, levels 1 to 4
+ 
+ For each level: clear start and end, a safe place to try the new skill before it matters, fair
+diff --git a/src/gameplay/Enemy.cpp b/src/gameplay/Enemy.cpp
+index 019de93..876c6e7 100644
+--- a/src/gameplay/Enemy.cpp
++++ b/src/gameplay/Enemy.cpp
+@@ -286,7 +286,6 @@ void Enemy::render(Renderer& r, const Camera& cam) const {
+   }
+ 
+   SDL_Color body = def_->color;
+-  const bool shooter = def_->shootRange > 0.f;
+   const bool windup = state_ == State::Attack && stateTime_ < def_->attackWindup;
+   if (flash_ > 0.f) {
+     body = {255, 255, 255, 255};
+@@ -296,36 +295,17 @@ void Enemy::render(Renderer& r, const Camera& cam) const {
+                                                           : SDL_Color{255, 90, 60, 255};
+   }
+ 
+-  if (def_->flying) {  // flapping wings
+-    const float flap = std::sin(time_ * 18.f) * 4.f;
+-    const SDL_Color wing{static_cast<Uint8>(std::min(255, body.r + 40)),
+-                         static_cast<Uint8>(std::min(255, body.g + 40)),
+-                         static_cast<Uint8>(std::min(255, body.b + 40)), 255};
+-    r.fillRect({b.x - 9.f, b.y + 1.f + flap, 10.f, 4.f}, wing, cam);
+-    r.fillRect({b.x + b.w - 1.f, b.y + 1.f + flap, 10.f, 4.f}, wing, cam);
+-  }
+-
+-  r.fillRect(b, body, cam);
+-  r.fillRect({b.x, b.y + b.h * 0.7f, b.w, b.h * 0.3f}, {40, 30, 25, 90}, cam);  // belly shade
+-  if (def_->armor > 0) {                                                        // armor plate
+-    r.fillRect({b.x + 2.f, b.y, b.w - 4.f, 4.f}, {70, 74, 86, 255}, cam);
+-  }
+-
+-  // Eye on the facing side.
+-  const float ex = facing_ > 0 ? b.x + b.w - 8.f : b.x + 3.f;
+-  r.fillRect({ex, b.y + 4.f, 5.f, 5.f}, {255, 255, 255, 255}, cam);
+-  r.fillRect({ex + (facing_ > 0 ? 2.f : 1.f), b.y + 5.f, 2.f, 3.f}, {30, 20, 20, 255}, cam);
+-
+-  if (def_->shielded) {  // shield plate on the facing side
+-    const float sx = facing_ > 0 ? b.x + b.w - 3.f : b.x - 3.f;
+-    const SDL_Color plate = blockFlash_ > 0.f ? SDL_Color{255, 255, 255, 255}
+-                                              : SDL_Color{175, 182, 196, 255};
+-    r.fillRect({sx, b.y + 2.f, 6.f, b.h - 4.f}, plate, cam);
+-  }
+-  if (shooter) {  // a little bow
+-    const float bx = facing_ > 0 ? b.x + b.w : b.x - 6.f;
+-    r.fillRect({bx, y_ - def_->height * 0.65f, 6.f, 3.f}, {110, 75, 40, 255}, cam);
+-  }
++  EnemyPose pose;
++  pose.feet = {x_, y_};
++  pose.width = def_->width;
++  pose.height = def_->height;
++  pose.facing = facing_;
++  pose.time = time_;
++  pose.moving = vx_ != 0.f;
++  pose.color = def_->color;
++  if (flash_ > 0.f || windup) pose.override = body;  // hit flash and attack warning
++  pose.shieldFlash = blockFlash_ > 0.f;
++  drawEnemy(r, cam, def_->look, pose);
+ 
+   if (state_ == State::Detect) drawExclaim(r, cam, x_, b.y - 16.f, {250, 220, 70, 255});
+   if (windup) drawExclaim(r, cam, x_, b.y - 16.f, {230, 50, 40, 255});
+diff --git a/src/gameplay/EnemyArt.cpp b/src/gameplay/EnemyArt.cpp
+new file mode 100644
+index 0000000..3df7003
+--- /dev/null
++++ b/src/gameplay/EnemyArt.cpp
+@@ -0,0 +1,217 @@
++#include "gameplay/EnemyArt.hpp"
++
++#include <algorithm>
++#include <cmath>
++#include <vector>
++
++namespace pp {
++
++std::optional<EnemyLook> parseEnemyLook(std::string_view name) {
++    if (name == "beetle")
++        return EnemyLook::Beetle;
++    if (name == "boar")
++        return EnemyLook::Boar;
++    if (name == "archer")
++        return EnemyLook::Archer;
++    if (name == "bat")
++        return EnemyLook::Bat;
++    if (name == "ironBeetle")
++        return EnemyLook::IronBeetle;
++    return std::nullopt;
++}
++
++namespace {
++
++constexpr SDL_Color kEdge{34, 24, 30, 255};
++constexpr SDL_Color kWhite{255, 255, 255, 255};
++constexpr SDL_Color kPupil{30, 16, 16, 255};
++constexpr SDL_Color kIvory{244, 232, 200, 255};
++
++SDL_Color shade(SDL_Color c, float k) {
++    const auto f = [k](Uint8 v) {
++        return static_cast<Uint8>(std::clamp(static_cast<float>(v) * k, 0.f, 255.f));
++    };
++    return {f(c.r), f(c.g), f(c.b), c.a};
++}
++
++// Collects parts in "facing right" coordinates: u from the hitbox's left, v from its top.
++class Sketch {
++  public:
++    explicit Sketch(const EnemyPose& p) : pose_(p) {}
++    void add(float u, float v, float w, float h, SDL_Color c) {
++        parts_.push_back({{u, v, w, h}, c});
++    }
++    void draw(Renderer& r, const Camera& cam) const {
++        const float left = pose_.feet.x - pose_.width * 0.5f;
++        const float top = pose_.feet.y - pose_.height;
++        const auto place = [&](const SDL_FRect& q) {
++            const float u = pose_.facing > 0 ? q.x : pose_.width - q.x - q.w;
++            return SDL_FRect{left + u, top + q.y, q.w, q.h};
++        };
++        for (const Part& p : parts_) {
++            const SDL_FRect d = place(p.rect);
++            r.fillRect({d.x - 1.f, d.y - 1.f, d.w + 2.f, d.h + 2.f}, kEdge, cam);
++        }
++        for (const Part& p : parts_) {
++            SDL_Color c = p.color;
++            if (pose_.override) { // keep a little of each part's shading so the shape stays
++                const float light = (c.r + c.g + c.b) / 765.f;
++                c = shade(*pose_.override, 0.7f + 0.35f * light);
++            }
++            r.fillRect(place(p.rect), c, cam);
++        }
++    }
++
++  private:
++    struct Part {
++        SDL_FRect rect;
++        SDL_Color color;
++    };
++    const EnemyPose& pose_;
++    std::vector<Part> parts_;
++};
++
++// Legs that step in turn while walking.
++void legs(Sketch& s, const EnemyPose& p, int count, float from, float spacing, float len,
++          SDL_Color c) {
++    for (int i = 0; i < count; ++i) {
++        const float lift =
++            p.moving && std::sin(p.time * 14.f + static_cast<float>(i) * 3.14f) > 0.f ? 2.f : 0.f;
++        const float u = from + spacing * static_cast<float>(i);
++        s.add(u, p.height - len, 3.f, len - lift, c);
++        s.add(u, p.height - 2.f - lift, 5.f, 2.f, c);
++    }
++}
++
++void eye(Sketch& s, float u, float v, SDL_Color white) {
++    s.add(u, v, 5.f, 5.f, white);
++    s.add(u + 2.f, v + 1.f, 2.f, 3.f, kPupil);
++}
++
++void beetle(Sketch& s, const EnemyPose& p, bool iron) {
++    const float w = p.width, h = p.height;
++    const SDL_Color c = p.color, dark = shade(c, 0.6f), light = shade(c, 1.35f);
++    legs(s, p, 3, 2.f, (w - 12.f) / 2.f, 6.f, dark);
++    // Domed shell in three tiers, with a seam and a highlight.
++    s.add(5.f, 0.f, w - 15.f, 4.f, c);
++    s.add(2.f, 3.f, w - 9.f, 5.f, c);
++    s.add(0.f, 7.f, w - 5.f, h - 12.f, c);
++    s.add(6.f, 2.f, 6.f, 2.f, light);
++    s.add(w * 0.42f, 1.f, 2.f, h - 6.f, dark);
++    if (iron) { // riveted bands
++        for (const float v : {6.f, h - 9.f}) {
++            s.add(1.f, v, w - 7.f, 2.f, dark);
++            for (float u = 4.f; u < w - 8.f; u += 7.f)
++                s.add(u, v, 2.f, 2.f, {214, 220, 232, 255});
++        }
++    } else { // leaf-green spots
++        s.add(5.f, 8.f, 4.f, 3.f, light);
++        s.add(w * 0.55f, 6.f, 3.f, 3.f, light);
++    }
++    // Head, antennae and pincers
++    s.add(w - 9.f, 6.f, 9.f, h - 11.f, dark);
++    s.add(w - 4.f, 1.f, 2.f, 6.f, dark);
++    s.add(w - 2.f, 0.f, 4.f, 2.f, dark);
++    s.add(w, h - 8.f, 4.f, 2.f, kIvory);
++    s.add(w, h - 5.f, 3.f, 2.f, kIvory);
++    eye(s, w - 7.f, 7.f, {255, 240, 150, 255});
++}
++
++void boar(Sketch& s, const EnemyPose& p) {
++    const float w = p.width, h = p.height;
++    const SDL_Color c = p.color, dark = shade(c, 0.55f), light = shade(c, 1.25f);
++    legs(s, p, 4, 3.f, (w - 13.f) / 3.f, 8.f, dark);
++    // Heavy shoulders, lower hips
++    s.add(2.f, 7.f, w - 12.f, h - 13.f, c);
++    s.add(8.f, 3.f, w - 17.f, 6.f, c);
++    s.add(4.f, h - 9.f, w - 16.f, 3.f, light);  // belly
++    for (float u = 6.f; u < w - 10.f; u += 4.f) // bristle crest
++        s.add(u, u > 9.f ? -1.f : 3.f, 2.f, 5.f, {70, 34, 26, 255});
++    s.add(-1.f, 7.f, 3.f, 2.f, dark); // tail
++    s.add(-3.f, 5.f, 2.f, 3.f, dark);
++    // Head, ear, snout and tusks
++    s.add(w - 13.f, 6.f, 11.f, h - 12.f, c);
++    s.add(w - 12.f, 2.f, 4.f, 5.f, dark);
++    s.add(w - 3.f, 11.f, 6.f, 7.f, {214, 128, 112, 255});
++    s.add(w, 13.f, 2.f, 2.f, kPupil);
++    s.add(w - 4.f, h - 9.f, 7.f, 2.f, kIvory);
++    s.add(w + 1.f, h - 13.f, 2.f, 5.f, kIvory);
++    eye(s, w - 9.f, 7.f, {255, 90, 70, 255});
++}
++
++void archer(Sketch& s, const EnemyPose& p) {
++    const float w = p.width, h = p.height;
++    const SDL_Color c = p.color, dark = shade(c, 0.6f);
++    const SDL_Color cloak{84, 112, 62, 255}, cloakDark{56, 78, 44, 255};
++    legs(s, p, 2, 5.f, w - 14.f, 8.f, cloakDark);
++    s.add(1.f, 9.f, 5.f, h - 17.f, {120, 78, 44, 255}); // quiver
++    s.add(1.f, 5.f, 2.f, 5.f, kIvory);
++    s.add(4.f, 6.f, 2.f, 4.f, kIvory);
++    s.add(4.f, 11.f, w - 8.f, h - 18.f, c); // tunic
++    s.add(4.f, h - 12.f, w - 8.f, 3.f, dark);
++    s.add(3.f, 9.f, 7.f, h - 15.f, cloak);
++    s.add(5.f, 0.f, w - 9.f, 4.f, cloak); // hood
++    s.add(3.f, 3.f, w - 6.f, 8.f, cloak);
++    s.add(9.f, 4.f, w - 11.f, 6.f, {226, 190, 146, 255}); // face in the hood
++    eye(s, w - 8.f, 4.f, kWhite);
++    // Bow held forward, with its string
++    s.add(w - 1.f, 7.f, 3.f, 3.f, {140, 92, 50, 255});
++    s.add(w + 2.f, 10.f, 3.f, h - 20.f, {140, 92, 50, 255});
++    s.add(w - 1.f, h - 10.f, 3.f, 3.f, {140, 92, 50, 255});
++    s.add(w - 2.f, 10.f, 1.f, h - 20.f, kIvory);
++    s.add(w - 7.f, h * 0.5f, 8.f, 3.f, dark); // bow arm
++}
++
++void bat(Sketch& s, const EnemyPose& p) {
++    const float w = p.width, h = p.height;
++    const SDL_Color c = p.color, dark = shade(c, 0.65f), paper = shade(c, 1.45f);
++    const float flap = std::round(std::sin(p.time * 18.f) * 4.f);
++    // Folded-paper wings: stepped panels with a crease
++    for (const int side : {-1, 1}) {
++        const float root = side < 0 ? 3.f : w - 3.f;
++        for (int i = 0; i < 3; ++i) {
++            const float fi = static_cast<float>(i);
++            const float u = side < 0 ? root - 5.f * (fi + 1.f) : root + 5.f * fi;
++            const float v = 2.f + flap * (fi + 1.f) / 3.f;
++            s.add(u, v, 5.f, 8.f - fi * 2.f, i % 2 == 0 ? paper : c);
++            s.add(u, v, 5.f, 1.f, dark);
++        }
++    }
++    s.add(4.f, 2.f, w - 8.f, h - 3.f, c);
++    s.add(4.f, -3.f, 3.f, 6.f, c); // ears
++    s.add(w - 7.f, -3.f, 3.f, 6.f, c);
++    eye(s, 5.f, 4.f, {255, 220, 90, 255});
++    eye(s, w - 9.f, 4.f, {255, 220, 90, 255});
++    s.add(8.f, h - 4.f, 1.f, 3.f, kIvory); // fangs
++    s.add(w - 9.f, h - 4.f, 1.f, 3.f, kIvory);
++}
++
++} // namespace
++
++void drawEnemy(Renderer& r, const Camera& cam, EnemyLook look, const EnemyPose& pose) {
++    Sketch s(pose);
++    switch (look) {
++    case EnemyLook::Beetle:
++        beetle(s, pose, false);
++        break;
++    case EnemyLook::IronBeetle:
++        beetle(s, pose, true);
++        // The shield that blocks frontal hits
++        s.add(pose.width - 1.f, 1.f, 6.f, pose.height - 4.f,
++              pose.shieldFlash ? kWhite : SDL_Color{190, 198, 214, 255});
++        s.add(pose.width + 1.f, pose.height * 0.4f, 2.f, 4.f, {110, 118, 136, 255});
++        break;
++    case EnemyLook::Boar:
++        boar(s, pose);
++        break;
++    case EnemyLook::Archer:
++        archer(s, pose);
++        break;
++    case EnemyLook::Bat:
++        bat(s, pose);
++        break;
++    }
++    s.draw(r, cam);
++}
++
++} // namespace pp
+diff --git a/src/gameplay/EnemyArt.hpp b/src/gameplay/EnemyArt.hpp
+new file mode 100644
+index 0000000..a5d2c05
+--- /dev/null
++++ b/src/gameplay/EnemyArt.hpp
+@@ -0,0 +1,30 @@
++#pragma once
++// Code-drawn enemy art. Each look is a list of rectangles laid out for an enemy facing right,
++// mirrored when it faces left, with a dark outline around the whole silhouette. The hitbox is
++// still width x height above the feet; horns, wings and bows may poke slightly past it.
++#include "core/Camera.hpp"
++#include "render/Renderer.hpp"
++
++#include <optional>
++#include <string_view>
++
++namespace pp {
++
++enum class EnemyLook { Beetle, Boar, Archer, Bat, IronBeetle };
++std::optional<EnemyLook> parseEnemyLook(std::string_view name);
++
++struct EnemyPose {
++    SDL_FPoint feet{};
++    float width = 24.f;
++    float height = 24.f;
++    int facing = 1;
++    float time = 0.f;                  // drives legs, wings and breathing
++    bool moving = false;               // legs walk only while it does
++    SDL_Color color{};                 // the body color from enemies.json
++    std::optional<SDL_Color> override; // hit flash or attack warning: tints every part
++    bool shieldFlash = false;
++};
++
++void drawEnemy(Renderer& r, const Camera& cam, EnemyLook look, const EnemyPose& pose);
++
++} // namespace pp
+diff --git a/src/gameplay/EnemyDef.cpp b/src/gameplay/EnemyDef.cpp
+index 16aa5e4..7eb0c82 100644
+--- a/src/gameplay/EnemyDef.cpp
++++ b/src/gameplay/EnemyDef.cpp
+@@ -62,6 +62,13 @@ EnemyDatabase EnemyDatabase::load(const std::filesystem::path& file) {
+       d.armor = e.value("armor", d.armor);
+       d.shielded = e.value("shielded", d.shielded);
+ 
++      const std::string look = e.value("look", std::string("beetle"));
++      const auto parsed = parseEnemyLook(look);
++      if (!parsed) {
++        throw std::runtime_error(where + ": enemy '" + id + "': unknown look '" + look + "'");
++      }
++      d.look = *parsed;
++
+       if (e.contains("color")) {
+         const json& c = e["color"];
+         if (!c.is_array() || c.size() != 3) {
+diff --git a/src/gameplay/EnemyDef.hpp b/src/gameplay/EnemyDef.hpp
+index 888002e..7e285b1 100644
+--- a/src/gameplay/EnemyDef.hpp
++++ b/src/gameplay/EnemyDef.hpp
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "gameplay/EnemyArt.hpp"
+ #include <SDL3/SDL.h>
+ #include <filesystem>
+ #include <string>
+@@ -13,6 +14,7 @@ struct EnemyDef {
+   float width = 24.f;
+   float height = 24.f;
+   SDL_Color color{90, 140, 70, 255};
++  EnemyLook look = EnemyLook::Beetle;  // which art enemies.json picks
+ 
+   int contactDamage = 1;
+   int lungeDamage = 0;  // damage during the attack's active window; 0 = use contactDamage
+diff --git a/tests/integration/gameplay/BoarKnockbackTest.cpp b/tests/integration/gameplay/BoarKnockbackTest.cpp
+new file mode 100644
+index 0000000..598158b
+--- /dev/null
++++ b/tests/integration/gameplay/BoarKnockbackTest.cpp
+@@ -0,0 +1,57 @@
++// The Bristle Boar is visibly knocked back by the sword, and each enemy picks its own art.
++#include "Headless.hpp"
++#include "TestLevels.hpp"
++#include "gameplay/Enemy.hpp"
++#include "world/Level.hpp"
++
++#include <gtest/gtest.h>
++#include <set>
++
++namespace pp {
++namespace {
++
++constexpr float kFloor = 640.f; // level 1's ground
++
++class BoarKnockback : public test::HeadlessTest {
++  protected:
++    EnemyDatabase db = EnemyDatabase::load(test::assetPath("data/enemies.json"));
++
++    float pushedBy(const Hit& hit) {
++        test::TempDir dir;
++        PhysicsWorld physics;
++        Level level(physics, renderer(),
++                    test::derivedLevel(dir, "levels/bamboo_forest/level_01.tmj", {}));
++        Enemy boar(*db.find("bristle_boar"), {200.f, kFloor});
++        const SDL_FRect farAway{1500.f, 100.f, 20.f, 28.f};
++        const auto x = [&boar] { return boar.hurtbox().x; };
++        boar.update(test::kDt, level, farAway);
++        const float before = x();
++        EXPECT_TRUE(boar.takeHit(hit));
++        while (boar.state() == Enemy::State::Hurt)
++            boar.update(test::kDt, level, farAway);
++        return x() - before;
++    }
++};
++
++TEST_F(BoarKnockback, AnOrdinarySwordHitPushesItWellBack) {
++    EXPECT_GT(pushedBy(Hit{10, {220.f, -120.f}, 1}), 16.f);
++    EXPECT_LT(pushedBy(Hit{10, {-220.f, -120.f}, 1}), -16.f);
++}
++
++TEST_F(BoarKnockback, TheComboFinisherPushesItFurther) {
++    const float ordinary = pushedBy(Hit{10, {220.f, -120.f}, 1});
++    EXPECT_GT(pushedBy(Hit{18, {380.f, -220.f}, 1}), ordinary + 15.f);
++}
++
++TEST_F(BoarKnockback, EveryShippedEnemyHasItsOwnLook) {
++    std::set<EnemyLook> looks;
++    for (const char* id :
++         {"moss_beetle", "bristle_boar", "thorn_archer", "paper_bat", "iron_beetle"}) {
++        ASSERT_NE(db.find(id), nullptr) << id;
++        looks.insert(db.find(id)->look);
++    }
++    EXPECT_EQ(looks.size(), 5u);
++}
++
++} // namespace
++} // namespace pp
+diff --git a/tools/make_sample_sprites.py b/tools/make_sample_sprites.py
+new file mode 100644
+index 0000000..09b4412
+--- /dev/null
++++ b/tools/make_sample_sprites.py
+@@ -0,0 +1,184 @@
++#!/usr/bin/env python3
++"""Draws the panda's sprite sheet (assets/sprites/panda.png) and its animation table.
++
++One row of 32x32 frames, facing right, feet on the bottom row. Run from the repository root."""
++
++import json
++import os
++import struct
++import zlib
++
++F = 32
++EDGE = (38, 28, 34, 255)
++WHITE = (246, 241, 230, 255)
++SHADE = (208, 200, 192, 255)
++BLACK = (52, 44, 54, 255)
++BAND = (206, 52, 52, 255)
++BAND_D = (146, 30, 42, 255)
++TUNIC = (44, 128, 128, 255)
++TUNIC_D = (30, 90, 98, 255)
++GOLD = (238, 190, 70, 255)
++BLADE = (228, 236, 244, 255)
++GRIP = (116, 74, 42, 255)
++EYE = (255, 255, 255, 255)
++PINK = (222, 138, 142, 255)
++
++
++class Frame:
++    def __init__(self):
++        self.px = [[None] * F for _ in range(F)]
++
++    def rect(self, x, y, w, h, c):
++        for j in range(y, y + h):
++            for i in range(x, x + w):
++                if 0 <= i < F and 0 <= j < F:
++                    self.px[j][i] = c
++
++    def oval(self, x, y, w, h, c):
++        cx, cy = x + w / 2, y + h / 2
++        for j in range(y, y + h):
++            for i in range(x, x + w):
++                if ((i + .5 - cx) / (w / 2)) ** 2 + ((j + .5 - cy) / (h / 2)) ** 2 <= 1.02:
++                    self.rect(i, j, 1, 1, c)
++
++    def line(self, x0, y0, x1, y1, c, t=1):
++        n = max(abs(x1 - x0), abs(y1 - y0), 1)
++        for k in range(n + 1):
++            self.rect(round(x0 + (x1 - x0) * k / n), round(y0 + (y1 - y0) * k / n), t, t, c)
++
++    def outline(self):
++        edge = []
++        for j in range(F):
++            for i in range(F):
++                if self.px[j][i] is None and any(
++                        0 <= i + a < F and 0 <= j + b < F and self.px[j + b][i + a] not in (None, EDGE)
++                        for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))):
++                    edge.append((i, j))
++        for i, j in edge:
++            self.px[j][i] = EDGE
++
++
++def panda(bob=0, lean=0, legs=((0, 0), (0, 0)), hand=(21, 22), back=(10, 22), band=0,
++          eyes="open", sword=None):
++    """`legs` and the hands are offsets/positions; `sword` is the tip of a blade from the hand."""
++    f = Frame()
++    y = bob
++    # headband tails stream out behind the head
++    for k, (dy, c) in enumerate(((0, BAND), (3, BAND_D))):
++        f.line(9 + lean, 7 + y + dy, 2 + lean, 8 + y + dy + band + k, c, 2)
++    # back arm, then legs
++    f.line(13 + lean, 19 + y, back[0], back[1] + y, BLACK, 3)
++    for i, (dx, lift) in enumerate(legs):
++        x = (10, 17)[i] + dx
++        top = 24 + y
++        f.rect(x, top, 4, max(2, 30 - top - lift), BLACK)
++        f.rect(x, 29 - lift, 6, 2, BLACK)
++    # body: white belly behind an open tunic with a gold sash
++    f.oval(9 + lean, 16 + y, 14, 11, TUNIC)
++    f.rect(10 + lean, 22 + y, 12, 4, TUNIC_D)
++    f.line(18 + lean, 17 + y, 15 + lean, 21 + y, WHITE, 2)
++    f.rect(10 + lean, 22 + y, 13, 2, GOLD)
++    f.rect(12 + lean, 24 + y, 2, 3, GOLD)
++    # head
++    h = lean * 2
++    f.oval(8 + h, 1 + y, 6, 6, BLACK)    # ears
++    f.oval(21 + h, 1 + y, 6, 6, BLACK)
++    f.rect(10 + h, 3 + y, 2, 2, PINK)
++    f.rect(23 + h, 3 + y, 2, 2, PINK)
++    f.oval(8 + h, 3 + y, 19, 15, WHITE)
++    f.rect(11 + h, 15 + y, 12, 2, SHADE)
++    f.rect(9 + h, 6 + y, 17, 3, BAND)    # headband with its knot
++    f.rect(9 + h, 8 + y, 17, 1, BAND_D)
++    f.rect(8 + h, 6 + y, 2, 4, BAND_D)
++    f.rect(19 + h, 6 + y, 3, 2, GOLD)    # badge
++    f.oval(14 + h, 9 + y, 6, 6, BLACK)   # eye patches
++    f.oval(22 + h, 9 + y, 4, 6, BLACK)
++    if eyes == "open":
++        f.rect(17 + h, 10 + y, 2, 2, EYE)
++        f.rect(23 + h, 10 + y, 2, 2, EYE)
++    elif eyes == "hurt":
++        for x in (16, 22):
++            f.line(x + h, 10 + y, x + 2 + h, 12 + y, EYE)
++            f.line(x + 2 + h, 10 + y, x + h, 12 + y, EYE)
++    else:  # shut
++        f.rect(16 + h, 12 + y, 3, 1, EYE)
++        f.rect(22 + h, 12 + y, 3, 1, EYE)
++    f.rect(21 + h, 13 + y, 3, 2, EDGE)   # nose
++    f.rect(20 + h, 16 + y, 3, 1, EDGE)
++    # front arm and paw, with the sword when swinging
++    f.line(18 + lean, 19 + y, hand[0], hand[1] + y, BLACK, 3)
++    if sword:
++        tx, ty = sword
++        f.line(hand[0] + 1, hand[1] + 1 + y, tx, ty + y, BLADE, 2)
++        f.rect(hand[0], hand[1] + y - 1, 4, 4, GOLD)
++    f.rect(hand[0], hand[1] + y, 3, 3, BLACK)
++    f.outline()
++    return f
++
++
++def frames():
++    """(animation name, fps, loop, list of frames), in sheet order."""
++    idle = [panda(), panda(bob=1, band=1)]
++    steps = [((-3, 0), (3, 2), 0), ((-1, 0), (1, 3), -1), ((2, 1), (-2, 0), 0),
++             ((3, 2), (-3, 0), 0), ((1, 3), (-1, 0), -1), ((-2, 0), (2, 1), 0)]
++    walk = [panda(bob=b, lean=1, legs=(l, r), band=(-2, -1, 0, 1, 0, -1)[i],
++                  hand=(21 - l[0], 21), back=(10 + l[0], 21))
++            for i, (l, r, b) in enumerate(steps)]
++    jump = [panda(legs=((0, 4), (1, 2)), hand=(24, 16), back=(6, 17), band=3)]
++    fall = [panda(legs=((-2, 1), (2, 3)), hand=(25, 15), back=(5, 14), band=-4)]
++    hurt = [panda(lean=-1, legs=((-1, 0), (2, 2)), hand=(23, 14), back=(6, 15), eyes="hurt")]
++    death = [panda(bob=4, lean=-2, legs=((-3, 4), (3, 4)), hand=(23, 21), back=(6, 21),
++                   eyes="shut")]
++    # Three swings: overhead chop, rising backhand, two-handed finisher.
++    a1 = [panda(lean=-1, hand=(19, 11), sword=(10, 3)),
++          panda(lean=1, legs=((-2, 0), (3, 0)), hand=(24, 19), sword=(31, 16)),
++          panda(lean=1, legs=((-2, 0), (3, 0)), hand=(23, 23), sword=(30, 29))]
++    a2 = [panda(lean=1, hand=(21, 24), sword=(29, 30)),
++          panda(lean=1, legs=((-2, 0), (2, 0)), hand=(24, 17), sword=(31, 14)),
++          panda(hand=(22, 12), sword=(28, 2))]
++    a3 = [panda(bob=1, lean=-2, legs=((-2, 0), (2, 0)), hand=(10, 14), back=(8, 16),
++                sword=(1, 8)),
++          panda(lean=2, legs=((-3, 0), (4, 0)), hand=(24, 19), back=(21, 21), sword=(31, 19)),
++          panda(bob=1, lean=2, legs=((-3, 0), (4, 0)), hand=(23, 22), back=(19, 23),
++                sword=(31, 27))]
++    throw = [panda(lean=-1, hand=(8, 15), back=(22, 20)),
++             panda(lean=1, legs=((-2, 0), (3, 0)), hand=(27, 18), back=(7, 20))]
++    crouch = [panda(bob=1, lean=1, legs=((-2, 0), (3, 0)), hand=(23, 23))]
++    wall = [panda(lean=1, legs=((2, 4), (2, 1)), hand=(27, 13), back=(7, 20), band=-3)]
++    return [("idle", 2, True, idle), ("walk", 10, True, walk), ("jump", 1, True, jump),
++            ("fall", 1, True, fall), ("hurt", 1, True, hurt), ("death", 1, True, death),
++            ("attack_1", 12, False, a1), ("attack_2", 12, False, a2),
++            ("attack_3", 12, False, a3), ("throw", 10, False, throw),
++            ("crouch", 1, True, crouch), ("wall_slide", 1, True, wall)]
++
++
++def write_png(path, width, height, rows):
++    def chunk(tag, data):
++        return (struct.pack(">I", len(data)) + tag + data
++                + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
++
++    raw = b"".join(b"\x00" + b"".join(bytes(p or (0, 0, 0, 0)) for p in row) for row in rows)
++    with open(path, "wb") as out:
++        out.write(b"\x89PNG\r\n\x1a\n"
++                  + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
++                  + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
++
++
++def main():
++    sheet, table, first = [], {}, 0
++    for name, fps, loop, group in frames():
++        table[name] = {"first": first, "count": len(group), "fps": fps, "loop": loop}
++        sheet += group
++        first += len(group)
++    table["sprint"] = dict(table["walk"], fps=16)
++    os.makedirs("assets/sprites", exist_ok=True)
++    write_png("assets/sprites/panda.png", F * len(sheet), F,
++              [[p for fr in sheet for p in fr.px[y]] for y in range(F)])
++    body = ",\n".join(f'    "{k}": {json.dumps(v)}' for k, v in table.items())
++    with open("assets/data/panda_animations.json", "w") as out:
++        out.write('{\n  "frameWidth": 32,\n  "frameHeight": 32,\n  "animations": {\n'
++                  + body + "\n  }\n}\n")
++
++
++if __name__ == "__main__":
++    main()
