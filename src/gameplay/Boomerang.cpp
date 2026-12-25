@@ -49,16 +49,20 @@ SDL_FRect Boomerang::hitbox() const {
 }
 
 Hit Boomerang::currentHit() const {
-    // Knocks the way it is travelling. A (near) vertical flight has no sideways push, so like an
-    // up or down sword strike it gets past shields.
+    // Both legs knock the target away from the thrower: coming back, that is against the flight,
+    // so the return hit doesn't undo the outbound one. Shields still judge by the flight. A (near)
+    // vertical flight has no sideways push, so like an up or down sword strike it gets past them.
     float x = dir_.x;
     if (phase_ == Phase::Return) {
         const float speed = std::sqrt(vel_.x * vel_.x + vel_.y * vel_.y);
         x = speed > 0.f ? vel_.x / speed : static_cast<float>(-facing_);
     }
     const float sx = std::fabs(x) > 0.3f ? (x > 0.f ? 1.f : -1.f) : 0.f;
-    return Hit{
-        cfg_->damage + bonus_, {cfg_->knockback.x * sx, cfg_->knockback.y}, kIdBit | (leg_ & 0x7FFFFFFFu)};
+    const float away = phase_ == Phase::Return ? -sx : sx;
+    return Hit{cfg_->damage + bonus_,
+               {cfg_->knockback.x * away, cfg_->knockback.y},
+               kIdBit | (leg_ & 0x7FFFFFFFu),
+               sx};
 }
 
 std::optional<SDL_FPoint> Boomerang::consumeBounce() {

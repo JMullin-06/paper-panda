@@ -12,6 +12,7 @@ Covers roadmap section 5. Phases 1 and 2 are complete. One patch per task, in or
 | P4 | Way-finding and visual cues | Done |
 | P5 | Directional combat feedback | Done |
 | Art | Panda and enemy art, Bristle Boar knockback | Done |
+| Fixes | Boar and boomerang knockback, coin and relic counters | Done |
 | P6 | Teaching pass, levels 1 and 2 | Next (needs playthrough notes) |
 | P7 | Teaching pass, levels 3 and 4 | To do |
 | P8 | Level 5 pacing and checkpoints | To do |
@@ -65,8 +66,15 @@ Ground is slate grey with a pale lip on every standable surface, in both the day
   separate jump, fall, hurt, swing, throw, crouch and wall-slide poses.
 - All five enemies have detailed outlined art in `src/gameplay/EnemyArt.cpp`, chosen by `look`
   in `enemies.json`. The Frog Boss and training dummies are unchanged.
-- Bristle Boar `knockbackResist` 0.6 -> 0.2 and `hurtStun` 0.18 -> 0.22. A hit can now push it
+- Bristle Boar knockback raised (values updated below). A hit can now push it
   off a ledge; check the boar fights.
+
+## Knockback and counters (done, from playtesting)
+
+- The boomerang pushes targets away from the panda on both legs; before, the return leg pulled
+  them back. Shields still judge a hit by which way the boomerang is flying.
+- The Bristle Boar uses the moss beetle's values (`knockbackResist` 0, `hurtStun` 0.3).
+- Coin and relic totals (`found/total`) sit top right on every screen, including menus.
 
 ## P6 and P7. Teaching passes, levels 1 to 4
 

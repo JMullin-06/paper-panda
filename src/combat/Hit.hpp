@@ -82,6 +82,9 @@ struct Hit {
     int damage = 0;
     SDL_FPoint knockback{};     // px/s impulse for the target
     std::uint32_t attackId = 0; // unique per swing, so a target is hit once per attack
+    // Which way the weapon was travelling (-1 / +1), when that differs from the way it pushes.
+    // Shields judge the side of a hit by this; 0 means "same as the knockback".
+    float travelX = 0.f;
 };
 
 // Anything a weapon can hit: training dummies now, enemies and breakables later.

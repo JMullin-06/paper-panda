@@ -19,7 +19,7 @@
       "reactionTime": 0.5, "chaseSpeed": 85,
       "attackRange": 90, "attackWindup": 0.5, "attackActive": 0.35,
       "attackRecovery": 0.6, "attackCooldown": 1.2, "lungeSpeed": 300,
-      "hurtStun": 0.22, "knockbackResist": 0.2, "deathTime": 0.6
+      "hurtStun": 0.3, "knockbackResist": 0.0, "deathTime": 0.6
     },
 
     "thorn_archer": {

@@ -67,8 +67,9 @@ bool Enemy::takeHit(const Hit& hit) {
   // A shield stops hits from the front. The hit pushes the enemy away from the
   // attacker, so the attacker stands on the opposite side of the push. Up and
   // down strikes have no horizontal push and slip past.
-  if (def_->shielded && hit.knockback.x != 0.f) {
-    const int attackerSide = hit.knockback.x > 0.f ? -1 : 1;
+  const float travel = hit.travelX != 0.f ? hit.travelX : hit.knockback.x;
+  if (def_->shielded && travel != 0.f) {
+    const int attackerSide = travel > 0.f ? -1 : 1;
     if (attackerSide == facing_) {
       blockFlash_ = 0.12f;
       block_ = SDL_FPoint{x_ + static_cast<float>(facing_) * def_->width * 0.5f,

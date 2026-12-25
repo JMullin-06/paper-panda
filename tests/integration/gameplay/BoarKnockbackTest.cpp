@@ -43,6 +43,13 @@ TEST_F(BoarKnockback, TheComboFinisherPushesItFurther) {
     EXPECT_GT(pushedBy(Hit{18, {380.f, -220.f}, 1}), ordinary + 15.f);
 }
 
+TEST_F(BoarKnockback, ItTakesKnockbackLikeTheMossBeetle) {
+    const EnemyDef& boar = *db.find("bristle_boar");
+    const EnemyDef& beetle = *db.find("moss_beetle");
+    EXPECT_FLOAT_EQ(boar.knockbackResist, beetle.knockbackResist);
+    EXPECT_FLOAT_EQ(boar.hurtStun, beetle.hurtStun);
+}
+
 TEST_F(BoarKnockback, EveryShippedEnemyHasItsOwnLook) {
     std::set<EnemyLook> looks;
     for (const char* id :
