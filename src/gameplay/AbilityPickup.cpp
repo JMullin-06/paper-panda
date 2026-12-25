@@ -41,6 +41,17 @@ void drawAbilityIcon(Renderer& r, const Camera& cam, std::string_view abilityId,
         return;
     }
 
+    if (abilityId == "doubleJump") {
+        // A pair of boots, toes to the right.
+        for (const float x : {c.x - 11.f, c.x + 1.f}) {
+            r.fillRect({x, c.y - 8.f, 6.f, 12.f}, {110, 70, 40, 255}, cam);        // shaft
+            r.fillRect({x, c.y + 3.f, 10.f, 6.f}, {110, 70, 40, 255}, cam);        // foot
+            r.fillRect({x, c.y - 8.f, 6.f, 3.f}, {110, 220, 255, 255}, cam);       // cuff
+            r.fillRect({x, c.y + 9.f, 10.f, 2.f}, {235, 238, 245, 255}, cam);      // sole
+        }
+        return;
+    }
+
     r.fillRect({c.x - 2.f, c.y - 10.f, 4.f, 14.f}, {235, 238, 245, 255}, cam); // blade
     r.fillRect({c.x - 6.f, c.y + 4.f, 12.f, 3.f}, {200, 160, 60, 255}, cam);   // guard
     r.fillRect({c.x - 2.f, c.y + 7.f, 4.f, 5.f}, {110, 70, 40, 255}, cam);     // grip

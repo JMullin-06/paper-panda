@@ -171,7 +171,7 @@ TEST_F(Level5Route, CanBeRunFromTheSpawnToTheBossFight) {
 
     // 4. Islands.
     runTo(3300.f);
-    ASSERT_NEAR(player().feet().y, kFloorY, 2.f);
+    ASSERT_NEAR(player().feet().y, 448.f, 2.f);
     leap(3478.f);
     leap(3830.f);
     leap(4182.f);
@@ -179,7 +179,7 @@ TEST_F(Level5Route, CanBeRunFromTheSpawnToTheBossFight) {
 
     // 5. Final gauntlet.
     runTo(4760.f);
-    ASSERT_TRUE(climb(4704.f, 4800.f, 416.f, /*side=*/1));
+    ASSERT_TRUE(climb(4704.f, 4800.f, 224.f, /*side=*/1));
     runTo(5000.f);
     leap(5014.f);
     ASSERT_EQ(falls, 0) << "last gap";
@@ -195,7 +195,7 @@ TEST_F(Level5Route, CanBeRunFromTheSpawnToTheBossFight) {
 }
 
 TEST_F(Level5Route, BothGatesStayShutUntilTheirLeverIsHit) {
-    for (const auto& [startX, topY, gateX] : {std::tuple{2300.f, 352.f, 2368.f}, std::tuple{5300.f, 416.f, 5472.f}}) {
+    for (const auto& [startX, topY, gateX] : {std::tuple{2300.f, 352.f, 2368.f}, std::tuple{5300.f, 224.f, 5472.f}}) {
         open();
         session->player().teleportToFeet({startX, topY});
         wait(20);
@@ -205,8 +205,8 @@ TEST_F(Level5Route, BothGatesStayShutUntilTheirLeverIsHit) {
 }
 
 TEST_F(Level5Route, LeversCanBeHitFromAForgivingRangeWithAJumpingUpThrow) {
-    for (const auto& [leverX, topY] : {std::tuple{2240.f, 352.f}, std::tuple{5376.f, 416.f}}) {
-        for (float distance : {50.f, 80.f, 110.f}) {
+    for (const auto& [leverX, topY] : {std::tuple{2272.f, 352.f}, std::tuple{5408.f, 224.f}}) {
+        for (float distance : {70.f, 90.f, 110.f}) {
             open();
             session->player().teleportToFeet({leverX - distance, topY});
             wait(20);

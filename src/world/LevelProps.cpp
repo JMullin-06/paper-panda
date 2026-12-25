@@ -126,17 +126,5 @@ void drawExit(Renderer& r, const Camera& cam, const SDL_FRect& e, bool open, flo
     r.fillRect({e.x - 2.f, e.y + 12.f, e.w + 4.f, 6.f}, kWood, cam);
 }
 
-void drawBossDoor(Renderer& r, const Camera& cam, const SDL_FRect& seal, float clock) {
-    const float top = seal.y + seal.h - 128.f; // measured from the floor, so it stays on screen
-    const float x = seal.x - 16.f;
-    const float w = seal.w + 32.f;
-    r.fillRect({x, top, w, 10.f}, kIron, cam);
-    for (int i = 0; i < 3; ++i) {
-        const float px = x + 4.f + static_cast<float>(i) * (w - 8.f) / 3.f;
-        const float sway = std::sin(clock * 3.f + static_cast<float>(i)) * 1.5f;
-        r.fillRect({px - 1.f + sway, top + 10.f, 16.f, 26.f}, kIron, cam);
-        r.fillRect({px + 1.f + sway, top + 10.f, 12.f, 24.f}, kSpikeBody, cam);
-    }
-}
 
 } // namespace pp::props

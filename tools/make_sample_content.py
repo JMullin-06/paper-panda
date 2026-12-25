@@ -114,6 +114,34 @@ def point_obj(oid, name, cls, x, y, props=None):
     return obj
 
 
+# A coin over a gap or spikes floats this far above the ledge you jump from, on the jump's arc.
+COIN_ARC_HEIGHT = 112
+
+
+def raise_coins(grid, objects):
+    def surface(col, y):
+        """Top of the first solid tile at or below height y in this column, or None (a pit)."""
+        for row in range(max(0, int(y // TILE)), grid.h):
+            if grid.cells[row][col]:
+                return row * TILE
+        return None
+
+    hazards = [o for o in objects if o.get("class") == "Hazard"]
+    for coin in (o for o in objects if o.get("class") == "Coin"):
+        col = int(coin["x"] // TILE)
+        over_hazard = any(h["x"] - TILE <= coin["x"] <= h["x"] + h["width"] + TILE
+                          and 0 <= h["y"] - coin["y"] <= 4 * TILE for h in hazards)
+        if surface(col, coin["y"]) is not None and not over_hazard:
+            continue
+        # The takeoff: the nearest ground to the left that is not itself spiked.
+        for c in range(col, -1, -1):
+            x = c * TILE + 16
+            top = surface(c, coin["y"])
+            if top is not None and not any(h["x"] <= x <= h["x"] + h["width"] for h in hazards):
+                coin["y"] = min(coin["y"], top - COIN_ARC_HEIGHT)
+                break
+
+
 def write_map(path, grid, spawn_feet, exit_rect, extra_objects=(), exit_props=None):
     objects = [
         {"id": 1, "name": "spawn", "class": "PlayerSpawn", "point": True,
@@ -125,6 +153,7 @@ def write_map(path, grid, spawn_feet, exit_rect, extra_objects=(), exit_props=No
          "rotation": 0, "visible": True,
          **({"properties": prop_list(exit_props)} if exit_props else {})},
     ] + list(extra_objects)
+    raise_coins(grid, objects)
     data = {
         "compressionlevel": -1, "infinite": False,
         "width": grid.w, "height": grid.h,
@@ -380,13 +409,14 @@ def _old_level_04_movement_lab():
 def level_04():
     """Jump Boots lab: double-jump practice ledge, a wall-jump shaft, then a shaft whose walls
     start too high to grab without a double jump."""
-    g = Grid(72, 28)
+    g = Grid(84, 28)
     for r in (26, 27):                  # solid floor, no pits: failure here only costs time
-        g.fill(r, 0, 71)
+        g.fill(r, 0, 83)
     g.fill(22, 15, 18)                  # practice ledge, 4 tiles above the floor
     g.fill(18, 19, 21)                  # secret ledge, 4 tiles above the practice ledge
-    for r in range(19, 26):             # shaft 1: walls at cols 29 and 33, 3 tiles apart
+    for r in range(1, 26):              # shaft 1's left wall reaches the ceiling: no way over it
         g.fill(r, 29, 29)
+    for r in range(19, 26):             # ...and its right wall, 3 tiles away
         g.fill(r, 33, 33)
     for r in (24, 25):                  # doorway at the foot of the left wall
         g.cells[r][29] = 0
@@ -395,7 +425,8 @@ def level_04():
         g.fill(r, 46, 46)
     for r in range(17, 22):             # ...right wall starts 4 tiles above the floor: a single jump
         g.fill(r, 50, 50)               # cannot get alongside it, a double jump can
-    g.fill(17, 50, 58)                  # exit ledge on top of the right wall
+    g.fill(17, 50, 54)                  # ledge on top of the right wall
+    g.fill(17, 69, 80)                  # exit ledge, across the crumbling platforms
 
     def hint(oid, name, col, cols, text):
         return rect_obj(oid, name, "Hint", col * TILE, 21 * TILE, cols * TILE, 5 * TILE, {"text": text})
@@ -416,10 +447,18 @@ def level_04():
         hint(15, "hint_combo", 38, 9, "These walls start too high to reach\nDouble jump to grab one, then wall-jump upward"),
         point_obj(16, "coin_f", "Coin", 48 * TILE + 16, 17 * TILE),
         point_obj(17, "coin_g", "Coin", 54 * TILE + 16, 17 * TILE - 24),
+        rect_obj(18, "crumble_a", "CollapsingPlatform", 57 * TILE, 17 * TILE, 2 * TILE, 16,
+                 {"delay": 0.5, "respawn": 3.0}),
+        rect_obj(19, "crumble_b", "CollapsingPlatform", 61 * TILE, 17 * TILE, 2 * TILE, 16,
+                 {"delay": 0.5, "respawn": 3.0}),
+        rect_obj(20, "crumble_c", "CollapsingPlatform", 65 * TILE, 17 * TILE, 2 * TILE, 16,
+                 {"delay": 0.5, "respawn": 3.0}),
+        point_obj(21, "coin_h", "Coin", 60 * TILE, 17 * TILE - 72),
+        point_obj(22, "coin_i", "Coin", 64 * TILE, 17 * TILE - 72),
     ]
     write_map(f"{LEVEL_DIR}/level_04.tmj", g,
               spawn_feet=(2 * TILE + 16, 26 * TILE),
-              exit_rect=(56 * TILE, 14 * TILE, 2 * TILE, 3 * TILE),
+              exit_rect=(76 * TILE, 14 * TILE, 2 * TILE, 3 * TILE),
               extra_objects=extra)
 
 
@@ -443,19 +482,20 @@ def level_05():
     # look up) and overhang their ledge's left edge, so a throw from below-left is not blocked.
     box(70, 71, 7, 7)
     # 4. Mixed combat: islands over pits.
-    box(101, 108, 20, 21)
-    box(115, 119, 20, 21)
-    box(126, 130, 20, 21)
-    box(137, 149, 20, 21)
+    # Only 3 tiles below the plateau, so the next checkpoint is on screen before you drop.
+    box(101, 108, 14, 21)
+    box(115, 119, 14, 21)
+    box(126, 130, 14, 21)
+    box(137, 149, 14, 21)
     # 5. Final gauntlet: shaft, a gap, then a second lever and gate.
-    box(146, 146, 1, 15)
-    box(150, 156, 13, 21)
-    box(168, 169, 9, 9)
-    box(163, 172, 13, 21)
+    box(146, 146, 1, 9)
+    box(150, 156, 7, 21)
+    box(168, 169, 3, 3)
+    box(163, 172, 7, 21)
     # 6. Approach and boss arena (cols 178-197).
-    box(171, 199, 20, 21)
-    box(177, 177, 1, 8)                 # wall above the arena doorway
-    box(198, 198, 1, 19)
+    box(171, 199, 11, 21)               # 4 tiles below the last ledge
+    box(177, 177, 1, 5)                 # wall above the arena doorway
+    box(198, 198, 1, 10)
 
     def hint(oid, name, col, row, cols, text):
         return rect_obj(oid, name, "Hint", col * TILE, row * TILE, cols * TILE, 5 * TILE, {"text": text})
@@ -464,7 +504,10 @@ def level_05():
         return col * TILE + 16, row * TILE
 
     def lever(oid, name, col, row, target):
-        return rect_obj(oid, name, "Switch", col * TILE + 22, row * TILE - 44, 20, 44, {"target": target})
+        # Centered on the two-tile ledge that starts one column to the right of `col`.
+        return rect_obj(oid, name, "Switch", col * TILE + 54, row * TILE - 44, 20, 44,
+                        # The ledge would shield a centered lever from below-left, so it can be hit wider than drawn.
+                        {"target": target, "reach": 32})
 
     extra = [
         hint(3, "hint_start", 2, 15, 6, "The last trial of the Bamboo Forest\nUse everything you have learned"),
@@ -473,30 +516,32 @@ def level_05():
         rect_obj(6, "spikes_a", "Hazard", 60 * TILE, 11 * TILE - 16, 6 * TILE, 16, {"damage": 1}),
         rect_obj(7, "gate_a", "Gate", 74 * TILE, TILE, TILE, 10 * TILE, {"id": "gate_a"}),
         hint(8, "hint_lever", 56, 6, 7, "That lever is high up. Hold the boomerang ({weaponRanged}),\njump, then press {attackUp} and {attackRight} together"),
-        point_obj(9, "beetle_a", "Enemy", *stand(84, 11), {"enemy": "moss_beetle"}),
+        point_obj(9, "beetle_a", "Enemy", *stand(78, 11), {"enemy": "moss_beetle"}),
+        point_obj(34, "boar_a", "Enemy", *stand(89, 11), {"enemy": "bristle_boar"}),
         point_obj(10, "bat_a", "Enemy", 93 * TILE + 16, 8 * TILE, {"enemy": "paper_bat"}),
-        point_obj(11, "checkpoint_b", "Checkpoint", *stand(103)),
-        point_obj(12, "bat_b", "Enemy", 112 * TILE, 17 * TILE, {"enemy": "paper_bat"}),
-        point_obj(13, "beetle_b", "Enemy", *stand(117), {"enemy": "moss_beetle"}),
-        point_obj(14, "bat_c", "Enemy", 123 * TILE, 17 * TILE, {"enemy": "paper_bat"}),
-        point_obj(15, "beetle_c", "Enemy", *stand(128), {"enemy": "moss_beetle"}),
-        point_obj(16, "checkpoint_c", "Checkpoint", *stand(139)),
-        lever(17, "lever_b", 167, 9, "gate_b"),
-        rect_obj(18, "gate_b", "Gate", 171 * TILE, TILE, TILE, 12 * TILE, {"id": "gate_b"}),
-        hint(19, "hint_final", 163, 8, 7, "One more gate. You know what to do"),
-        point_obj(20, "checkpoint_d", "Checkpoint", *stand(174)),
-        point_obj(21, "boss", "Boss", *stand(192), {"boss": "frog_boss"}),
+        point_obj(11, "checkpoint_b", "Checkpoint", *stand(103, 14)),
+        point_obj(12, "bat_b", "Enemy", 112 * TILE, 11 * TILE, {"enemy": "paper_bat"}),
+        point_obj(13, "beetle_b", "Enemy", *stand(117, 14), {"enemy": "moss_beetle"}),
+        point_obj(14, "bat_c", "Enemy", 123 * TILE, 11 * TILE, {"enemy": "paper_bat"}),
+        point_obj(15, "beetle_c", "Enemy", *stand(128, 14), {"enemy": "moss_beetle"}),
+        point_obj(16, "checkpoint_c", "Checkpoint", *stand(139, 14)),
+        lever(17, "lever_b", 167, 3, "gate_b"),
+        point_obj(35, "bat_d", "Enemy", 165 * TILE, 5 * TILE, {"enemy": "paper_bat"}),
+        rect_obj(18, "gate_b", "Gate", 171 * TILE, TILE, TILE, 6 * TILE, {"id": "gate_b"}),
+        hint(19, "hint_final", 163, 2, 7, "One more gate. You know what to do"),
+        point_obj(20, "checkpoint_d", "Checkpoint", *stand(174, 11)),
+        point_obj(21, "boss", "Boss", *stand(192, 11), {"boss": "frog_boss"}),
         # 20x11 tiles = 640x352: exactly one screen, so the camera holds still.
-        rect_obj(22, "arena", "BossArena", 178 * TILE, 9 * TILE, 20 * TILE, 11 * TILE),
-        rect_obj(23, "seal", "ArenaSeal", 177 * TILE, 9 * TILE, TILE, 11 * TILE),
+        rect_obj(22, "arena", "BossArena", 178 * TILE, 0, 20 * TILE, 11 * TILE),
+        rect_obj(23, "seal", "ArenaSeal", 177 * TILE, 6 * TILE, TILE, 5 * TILE),
     ]
-    coins = [(13, 17), (25, 14), (32, 15), (46, 14), (58, 9), (80, 9), (112, 18),
-             (123, 18), (134, 18), (160, 10)]
+    coins = [(13, 17), (25, 14), (32, 15), (46, 14), (58, 9), (80, 9), (112, 12),
+             (123, 12), (134, 12), (160, 4)]
     for i, (col, row) in enumerate(coins):
         extra.append(point_obj(24 + i, f"coin_{i}", "Coin", col * TILE + 16, row * TILE))
     write_map(f"{LEVEL_DIR}/level_05.tmj", g,
               spawn_feet=stand(2),
-              exit_rect=(195 * TILE, 17 * TILE, 2 * TILE, 3 * TILE),
+              exit_rect=(195 * TILE, 8 * TILE, 2 * TILE, 3 * TILE),
               extra_objects=extra)
 
 

@@ -53,7 +53,5 @@ void drawLever(Renderer& r, const Camera& cam, const SDL_FRect& rect, bool on, f
 void drawPulse(Renderer& r, const Camera& cam, const LinkPulse& pulse);
 // A roofed gateway: glowing with rising arrows when open, dark and barred when locked.
 void drawExit(Renderer& r, const Camera& cam, const SDL_FRect& rect, bool open, float clock);
-// Red pennants over the doorway that seals behind you, shown until the fight starts.
-void drawBossDoor(Renderer& r, const Camera& cam, const SDL_FRect& seal, float clock);
 
 } // namespace pp::props

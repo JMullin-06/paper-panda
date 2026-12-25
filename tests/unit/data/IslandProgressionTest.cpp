@@ -32,6 +32,15 @@ TileGrid solidsOf(const TiledMap& m) {
             if (layer.gids[i] != 0)
                 g.solid[i] = 1;
     }
+    // Crumbling platforms hold long enough to jump off, so count them as ground.
+    for (const TiledObject& o : m.objects) {
+        if (o.type != "CollapsingPlatform")
+            continue;
+        const int row = static_cast<int>(o.bounds.y / g.tile);
+        for (int col = static_cast<int>(o.bounds.x / g.tile);
+             col < static_cast<int>((o.bounds.x + o.bounds.w) / g.tile); ++col)
+            g.solid[static_cast<std::size_t>(row * m.width + col)] = 1;
+    }
     return g;
 }
 
@@ -79,7 +88,7 @@ TEST(IslandProgression, EveryLevelCanBeFinishedWithTheAbilitiesEarnedSoFar) {
     for (int n = 1; n <= 5; ++n) {
         const TiledMap m = level(n);
         for (const TiledObject& o : m.objects) // the checker cannot model these yet
-            ASSERT_TRUE(o.type != "MovingPlatform" && o.type != "CollapsingPlatform")
+            ASSERT_TRUE(o.type != "MovingPlatform")
                 << "level " << n;
         const Result r = explore(m, abilities);
         EXPECT_TRUE(r.exit) << "level " << n << ": the exit is out of reach";

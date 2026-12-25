@@ -175,6 +175,7 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
                    where.c_str(), o->name.c_str(), target.c_str());
     }
     switches_.push_back(Switch{rect, target});
+    switches_.back().reach = static_cast<float>(o->properties.getNumber("reach", 0.0));
   }
 
   for (const TiledObject* o : level_.objectsOfType("Coin")) {
@@ -697,7 +698,8 @@ void LevelSession::resolveBoomerangHits() {
 
   for (Switch& s : switches_) {
     if (s.on) continue;
-    if (SDL_HasRectIntersectionFloat(&box, &s.rect)) activateSwitch(s);
+    const SDL_FRect hit = s.hitRect();
+    if (SDL_HasRectIntersectionFloat(&box, &hit)) activateSwitch(s);
   }
 }
 
@@ -807,9 +809,6 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
   for (const Projectile& p : projectiles_) p.render(r, cam);
   if (fightStarted_ && !bossHandled_) {
     for (const SDL_FRect& s : sealRects_) props::drawGate(r, cam, s, 0.f, props::kSpikeBody);  // sealed behind you
-  }
-  if (!fightStarted_ && !bossHandled_ && !bosses_.empty()) {
-    for (const SDL_FRect& seal : sealRects_) props::drawBossDoor(r, cam, seal, clock_);
   }
   for (const Boss& b : bosses_) b.render(r, cam);
   if (mapPiece_) mapPiece_->render(r, cam);

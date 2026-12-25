@@ -195,6 +195,24 @@ TEST_F(Level4Routes, ASingleJumpCannotGetAlongsideTheHighWalls) {
     EXPECT_GT(highest, 704.f + 10.f) << "one jump tops out below the wall bottoms (y = 704)";
 }
 
+TEST_F(Level4Routes, ShaftOnesLeftWallCannotBeJumpedFromTheSecretLedge) {
+    open(true, 660.f, 576.f);  // on the secret ledge (cols 19-21, row 18)
+    keys.press(SDL_SCANCODE_D);
+    for (int i = 0; i < 180; ++i) {
+        if (i % 20 == 5) keys.press(SDL_SCANCODE_SPACE);
+        if (i % 20 == 17) keys.release(SDL_SCANCODE_SPACE);
+        tick();
+        ASSERT_LT(player().feet().x, 29.f * 32.f);
+    }
+    releaseAll();
+}
+
+TEST_F(Level4Routes, FallingFromTheCrumblingPlatformsLandsBackOnTheFloor) {
+    open(true, 58.f * 32.f, 17.f * 32.f);
+    for (int i = 0; i < 150; ++i) tick();
+    EXPECT_NEAR(player().feet().y, kFloorY, 2.f) << "so the shaft has to be climbed again";
+}
+
 TEST_F(Level4Routes, TheWholeLevelCanBeFinishedFromTheSpawn) {
     openAtSpawn();
     // 1. Walk right, picking up the boots on the way, into the first shaft.
@@ -221,9 +239,19 @@ TEST_F(Level4Routes, TheWholeLevelCanBeFinishedFromTheSpawn) {
     // 4. Double jump to a wall and wall-jump up to the exit ledge.
     ASSERT_TRUE(climb(kShaft2Left, kShaft2Right, kShaft2TopY, /*entryDelay=*/12));
 
-    // 5. Walk to the exit.
+    // 5. Hop the crumbling platforms to the exit: jump from each edge before it gives way.
     keys.press(SDL_SCANCODE_D);
     bool reachedExit = false;
-    for (int i = 0; i < 60 * 10 && !reachedExit; ++i) reachedExit = tick() == LevelSession::Event::ReachedExit;
+    const float edges[] = {1752.f, 1880.f, 2008.f, 2136.f};
+    int next = 0, held = 0;
+    for (int i = 0; i < 60 * 10 && !reachedExit; ++i) {
+        if (held > 0 && --held == 0) keys.release(SDL_SCANCODE_SPACE);
+        if (next < 4 && player().grounded() && player().feet().x >= edges[next]) {
+            keys.press(SDL_SCANCODE_SPACE);
+            held = 8;  // a short hop, about one platform and gap
+            ++next;
+        }
+        reachedExit = tick() == LevelSession::Event::ReachedExit;
+    }
     EXPECT_TRUE(reachedExit);
 }

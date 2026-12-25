@@ -177,7 +177,10 @@ private:
     std::string target;  // id of the gate(s) it opens
     bool on = false;
     float flash = 0.f;
-  };
+    // Extra hit width on each side of the drawn lever (the Tiled property "reach").
+  float reach = 0.f;
+  SDL_FRect hitRect() const { return {rect.x - reach, rect.y, rect.w + 2.f * reach, rect.h}; }
+};
   struct Gate {
     std::string id;
     SDL_FRect rect;  // tile-aligned
