@@ -1,0 +1,1265 @@
+From 40303215703374f7876c929cad8571d7cb81b560 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 13:42:14 +0000
+Subject: [PATCH] HUB phase 3: move screen logic into ui/screens, eight
+ islands, save v3 with relic spending
+
+---
+ CMakeLists.txt                                |   3 +
+ assets/data/items.json                        |   8 +-
+ assets/data/worlds.json                       |   8 +-
+ src/core/Game.cpp                             | 365 ++----------------
+ src/core/Game.hpp                             |   2 -
+ src/progress/ProgressState.hpp                |  14 +
+ src/save/SaveFile.cpp                         |   2 +
+ src/save/SaveFile.hpp                         |   2 +-
+ src/ui/screens/InventoryScreens.cpp           | 150 +++++++
+ src/ui/screens/InventoryScreens.hpp           |  44 +++
+ src/ui/screens/ScreenText.cpp                 |  96 +++++
+ src/ui/screens/ScreenText.hpp                 |  22 ++
+ src/ui/screens/SettingsScreens.cpp            |  97 +++++
+ src/ui/screens/SettingsScreens.hpp            |  33 ++
+ tests/unit/progress/AdventureProgressTest.cpp |  62 +++
+ tests/unit/save/SaveFileTest.cpp              |   2 +-
+ tests/unit/ui/ScreensTest.cpp                 |  52 +++
+ 17 files changed, 633 insertions(+), 329 deletions(-)
+ create mode 100644 src/ui/screens/InventoryScreens.cpp
+ create mode 100644 src/ui/screens/InventoryScreens.hpp
+ create mode 100644 src/ui/screens/ScreenText.cpp
+ create mode 100644 src/ui/screens/ScreenText.hpp
+ create mode 100644 src/ui/screens/SettingsScreens.cpp
+ create mode 100644 src/ui/screens/SettingsScreens.hpp
+ create mode 100644 tests/unit/progress/AdventureProgressTest.cpp
+ create mode 100644 tests/unit/ui/ScreensTest.cpp
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 3e02ba1..2918d6a 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -128,6 +128,9 @@ add_library(paperpanda_core STATIC
+   src/gameplay/Coin.cpp
+   src/ui/Menu.cpp
+   src/ui/SelectMenus.cpp
++  src/ui/screens/InventoryScreens.cpp
++  src/ui/screens/ScreenText.cpp
++  src/ui/screens/SettingsScreens.cpp
+   src/ui/Navigator.cpp
+   src/gameplay/BossDef.cpp
+   src/gameplay/Boss.cpp
+diff --git a/assets/data/items.json b/assets/data/items.json
+index 32f530c..a172c82 100644
+--- a/assets/data/items.json
++++ b/assets/data/items.json
+@@ -17,7 +17,13 @@
+     { "id": "map_crimson_wasteland", "name": "Crimson Wasteland Map Piece",
+       "description": "A torn piece of the ancient map. It charts the sea route onward from the Crimson Wasteland." },
+     { "id": "map_shadow_fortress", "name": "Shadow Fortress Map Piece",
+-      "description": "A torn piece of the ancient map. It charts the sea route onward from the Shadow Fortress." }
++      "description": "A torn piece of the ancient map. It charts the sea route onward from the Shadow Fortress." },
++    { "id": "map_island_6", "name": "Island 6 Map Piece",
++      "description": "A torn piece of the ancient map. It charts the sea route onward from Island 6." },
++    { "id": "map_island_7", "name": "Island 7 Map Piece",
++      "description": "A torn piece of the ancient map. It charts the sea route onward from Island 7." },
++    { "id": "map_island_8", "name": "Island 8 Map Piece",
++      "description": "A torn piece of the ancient map. It charts the sea route onward from Island 8." }
+   ],
+   "upgrades": [
+     { "id": "sword_edge", "name": "Sharpened Edge",
+diff --git a/assets/data/worlds.json b/assets/data/worlds.json
+index a0dce55..0c01801 100644
+--- a/assets/data/worlds.json
++++ b/assets/data/worlds.json
+@@ -9,6 +9,12 @@
+     { "id": "crimson_wasteland", "name": "The Crimson Wasteland",       "levelCount": 5,
+       "levelPattern": "assets/levels/crimson_wasteland/level_{NN}.tmj", "mapPiece": "map_crimson_wasteland" },
+     { "id": "shadow_fortress",   "name": "The Shadow Fortress",         "levelCount": 5,
+-      "levelPattern": "assets/levels/shadow_fortress/level_{NN}.tmj", "mapPiece": "map_shadow_fortress" }
++      "levelPattern": "assets/levels/shadow_fortress/level_{NN}.tmj", "mapPiece": "map_shadow_fortress" },
++    { "id": "island_6",          "name": "Island 6",                    "levelCount": 5,
++      "levelPattern": "assets/levels/island_6/level_{NN}.tmj", "mapPiece": "map_island_6" },
++    { "id": "island_7",          "name": "Island 7",                    "levelCount": 5,
++      "levelPattern": "assets/levels/island_7/level_{NN}.tmj", "mapPiece": "map_island_7" },
++    { "id": "island_8",          "name": "Island 8",                    "levelCount": 5,
++      "levelPattern": "assets/levels/island_8/level_{NN}.tmj", "mapPiece": "map_island_8" }
+   ]
+ }
+\ No newline at end of file
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index a16d276..dacbfce 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -1,5 +1,8 @@
+ #include "core/Game.hpp"
+ #include "ui/Hud.hpp"
++#include "ui/screens/InventoryScreens.hpp"
++#include "ui/screens/ScreenText.hpp"
++#include "ui/screens/SettingsScreens.hpp"
+ #include "ui/SelectMenus.hpp"
+ #include <algorithm>
+ #include <array>
+@@ -34,56 +37,6 @@ constexpr float kRespawnDelay = 0.8f;     // death screen shows its prompt after
+ constexpr float kDeathFadeTime = 0.6f;
+ constexpr float kCompleteDelay = 0.4f;    // stray attack keys don't pick a level-complete button
+ 
+-// Order must match the Action enum.
+-constexpr std::array<const char*, kActionCount> kActionLabels = {
+-    "Move left", "Move right", "Move up", "Move down", "Jump",
+-    "Sprint", "Sword attack", "Boomerang", "Interact", "Pause",
+-    "Attack up", "Attack down", "Attack left", "Attack right",
+-    "Melee weapon", "Ranged weapon", "Magic weapon"};
+-
+-constexpr std::array<std::pair<int, int>, 4> kWindowSizes = {
+-    {{960, 540}, {1280, 720}, {1600, 900}, {1920, 1080}}};
+-
+-// Rows of the settings menu (order matches enterMenu).
+-enum SettingsRow {
+-  kRowMaster, kRowMusic, kRowSfx, kRowFullscreen, kRowSize, kRowVsync, kRowScaling,
+-  kRowControls, kRowBack
+-};
+-
+-std::string bindingName(const Binding& b) {
+-  const char* n = SDL_GetScancodeName(static_cast<SDL_Scancode>(b.code));
+-  return (n && *n) ? n : "?";
+-}
+-
+-std::string bindingList(const std::vector<Binding>& list) {
+-  std::string out;
+-  for (const Binding& b : list) {
+-    if (!out.empty()) out += ", ";
+-    out += bindingName(b);
+-  }
+-  return out.empty() ? "(none)" : out;
+-}
+-
+-std::string percent(float v) {
+-  return "< " + std::to_string(static_cast<int>(std::lround(v * 100.f))) + "% >";
+-}
+-
+-std::vector<std::string> wrapText(const std::string& text, std::size_t width) {
+-  std::vector<std::string> out;
+-  std::string line, word;
+-  std::istringstream in(text);
+-  while (in >> word) {
+-    if (!line.empty() && line.size() + 1 + word.size() > width) {
+-      out.push_back(line);
+-      line.clear();
+-    }
+-    if (!line.empty()) line += ' ';
+-    line += word;
+-  }
+-  if (!line.empty()) out.push_back(line);
+-  return out;
+-}
+-
+ // How long the world freezes when a cue plays: a hit "lands" more when it has a pause.
+ float hitStopFor(Sfx s) {
+   switch (s) {
+@@ -260,96 +213,25 @@ void Game::continueGame() {
+ // ---------------------------------------------------------------------------
+ 
+ void Game::adjustSetting(int row, int dir, bool confirm) {
+-  bool changed = false;
+-  auto stepVolume = [&](float& v) {
+-    if (dir == 0) return;
+-    v = std::clamp(std::round((v + static_cast<float>(dir) * 0.1f) * 10.f) / 10.f, 0.f, 1.f);
+-    changed = true;
+-  };
+-  const bool flip = dir != 0 || confirm;
+-
+-  switch (row) {
+-    case kRowMaster: stepVolume(settings_.masterVolume); break;
+-    case kRowMusic: stepVolume(settings_.musicVolume); break;
+-    case kRowSfx: stepVolume(settings_.sfxVolume); break;
+-    case kRowFullscreen:
+-      if (flip) {
+-        captureWindowSettings();  // remember the windowed size first
+-        settings_.fullscreen = !settings_.fullscreen;
+-        applySettings();
+-        changed = true;
+-      }
+-      break;
+-    case kRowSize:
+-      if (dir != 0 && !settings_.fullscreen) {
+-        // Find the nearest preset to the current width, then step from there.
+-        std::size_t best = 0;
+-        int bestDiff = INT_MAX;
+-        for (std::size_t i = 0; i < kWindowSizes.size(); ++i) {
+-          const int diff = std::abs(kWindowSizes[i].first - settings_.windowWidth);
+-          if (diff < bestDiff) {
+-            bestDiff = diff;
+-            best = i;
+-          }
+-        }
+-        const int next = std::clamp(static_cast<int>(best) + dir, 0, static_cast<int>(kWindowSizes.size()) - 1);
+-        settings_.windowWidth = kWindowSizes[static_cast<std::size_t>(next)].first;
+-        settings_.windowHeight = kWindowSizes[static_cast<std::size_t>(next)].second;
+-        applySettings();
+-        changed = true;
+-      }
+-      break;
+-    case kRowVsync:
+-      if (flip) {
+-        settings_.vsync = !settings_.vsync;
+-        applySettings();
+-        changed = true;
+-      }
+-      break;
+-    case kRowScaling:
+-      if (flip) {
+-        settings_.integerScaling = !settings_.integerScaling;
+-        applySettings();
+-        changed = true;
+-      }
+-      break;
+-    case kRowControls:
+-      if (confirm) {
+-        enterMenu(State::Controls, 0);
+-        return;
+-      }
+-      break;
+-    case kRowBack:
+-      if (confirm) {
+-        leaveSettings();
+-        return;
+-      }
+-      break;
+-    default:
+-      break;
+-  }
++  // Remember the windowed size before going fullscreen.
++  if (row == screens::kRowFullscreen && (dir != 0 || confirm)) captureWindowSettings();
+ 
+-  if (changed) {
+-    saveDirty_ = true;
+-    if (row <= kRowSfx) applyAudioSettings();  // sliders take effect immediately
+-    audio_.play(Sfx::MenuMove);                // doubles as a volume preview
+-    enterMenu(State::Settings, row);  // rebuild the rows so the values refresh
++  switch (screens::adjustSetting(settings_, row, dir, confirm)) {
++    case screens::SettingsEffect::None: return;
++    case screens::SettingsEffect::OpenControls: enterMenu(State::Controls, 0); return;
++    case screens::SettingsEffect::Back: leaveSettings(); return;
++    case screens::SettingsEffect::Volume: applyAudioSettings(); break;  // sliders act at once
++    case screens::SettingsEffect::Display: applySettings(); break;
+   }
++  saveDirty_ = true;
++  audio_.play(Sfx::MenuMove);       // doubles as a volume preview
++  enterMenu(State::Settings, row);  // rebuild the rows so the values refresh
+ }
+ 
+ Loadout Game::currentLoadout() const {
+   return progress_.loadout(playerData_.movement.maxHealth, items_);
+ }
+ 
+-const CosmeticDef* Game::cosmeticAtRow(int row) const {
+-  int index = 0;  // row 0 is "Default fur"
+-  for (const CosmeticDef& c : items_.cosmetics()) {
+-    if (!progress_.ownsCosmetic(c.id)) continue;
+-    if (++index == row) return &c;
+-  }
+-  return nullptr;
+-}
+-
+ void Game::applyCosmetic() {
+   SDL_Color tint{255, 255, 255, 255};
+   if (const CosmeticDef* c = items_.cosmetic(progress_.equippedCosmetic())) tint = c->tint;
+@@ -357,56 +239,19 @@ void Game::applyCosmetic() {
+ }
+ 
+ void Game::equipCosmetic(int row) {
+-  if (row == 0) {
+-    progress_.equipCosmetic("");
+-  } else if (const CosmeticDef* c = cosmeticAtRow(row)) {
+-    progress_.equipCosmetic(c->id);
+-  } else {
+-    return;  // the Back row
+-  }
++  if (!screens::equipCosmeticRow(row, progress_, items_)) return;  // the Back row
+   applyCosmetic();
+   saveDirty_ = true;
+   enterMenu(State::Cosmetics, row);
+ }
+ 
+ void Game::buyItem(int row) {
+-  const auto& upgrades = items_.upgrades();
+-  const auto& cosmetics = items_.cosmetics();
+-  const int upgradeCount = static_cast<int>(upgrades.size());
+-  const auto say = [&](const std::string& text) {
+-    menuMessage_ = text;
+-    messageTime_ = 2.5f;
+-  };
+-
+-  if (row < upgradeCount) {
+-    const UpgradeDef& u = upgrades[static_cast<std::size_t>(row)];
+-    const int level = progress_.upgradeLevel(u.id);
+-    if (level >= static_cast<int>(u.prices.size())) {
+-      say("Already fully upgraded");
+-      return;
+-    }
+-    if (!progress_.spendCoins(u.prices[static_cast<std::size_t>(level)])) {
+-      say("Not enough coins");
+-      return;
+-    }
+-    progress_.setUpgradeLevel(u.id, level + 1);
+-    if (session_) session_->applyLoadout(currentLoadout());  // takes effect at once, even mid-level
+-    say(u.name + " upgraded!");
+-  } else if (row - upgradeCount < static_cast<int>(cosmetics.size())) {
+-    const CosmeticDef& c = cosmetics[static_cast<std::size_t>(row - upgradeCount)];
+-    if (progress_.ownsCosmetic(c.id)) {
+-      say("You already own that");
+-      return;
+-    }
+-    if (!progress_.spendCoins(c.price)) {
+-      say("Not enough coins");
+-      return;
+-    }
+-    progress_.addCosmetic(c.id);
+-    say(c.name + " unlocked - equip it in Cosmetics");
+-  } else {
+-    return;  // the Back row
+-  }
++  const screens::Purchase purchase = screens::buy(row, progress_, items_);
++  if (purchase.message.empty()) return;
++  menuMessage_ = purchase.message;
++  messageTime_ = 2.5f;
++  if (!purchase.bought) return;
++  if (session_) session_->applyLoadout(currentLoadout());  // takes effect at once, even mid-level
+   audio_.play(Sfx::Coin);
+   saveGame();
+   enterMenu(State::Shop, row);
+@@ -418,99 +263,18 @@ void Game::leaveInventory() {
+   else enterMenu(State::MainMenu, 2);
+ }
+ 
+-// The first key or button currently bound to an action, for on-screen prompts.
+-std::string Game::keyName(Action a) const {
+-  const auto& list = input_.bindings(a);
+-  return list.empty() ? "(none)" : bindingName(list.front());
+-}
+-
+-// How-to text for an ability, built from the player's CURRENT key bindings.
+-std::vector<std::string> Game::abilityDetail(const std::string& id) const {
+-  const auto keys = [&](Action a) { return bindingList(input_.bindings(a)); };
+-  const auto bound = [&](Action a) { return !input_.bindings(a).empty(); };
+-  if (id == "sword") {
+-    return {"Strike any of 8 ways: " + keys(Action::AttackUp) + ", " + keys(Action::AttackDown) + ", " +
+-                keys(Action::AttackLeft) + ", " + keys(Action::AttackRight) + ".",
+-            bound(Action::SwordAttack) ? "Or " + keys(Action::SwordAttack) + " to strike ahead. Chain 3 hits."
+-                                       : std::string("Chain up to 3 hits."),
+-            "A down-strike on an enemy or spikes bounces you up."};
+-  }
+-  if (id == "doubleJump") {
+-    return {"Press " + keys(Action::Jump) + " again in midair to jump twice.",
+-            "Push into a wall to slide down it, then " + keys(Action::Jump) + " kicks you off.",
+-            "The extra jump comes back when you land or bounce off something."};
+-  }
+-  if (id == "boomerang") {
+-    return {"Throw 8 ways: press " + keys(Action::WeaponRanged) + ", then the arrows.",
+-            bound(Action::BoomerangThrow)
+-                ? "Or " + keys(Action::BoomerangThrow) + " throws straight ahead."
+-                : std::string("It flies straight back to you."),
+-            "It hits on the way out and on the way back.",
+-            "Throw again once it returns. It also trips switches."};
+-  }
+-  return {};
+-}
++std::string Game::keyName(Action a) const { return screens::keyName(input_, a); }
+ 
+ std::vector<std::string> Game::detailLines() const {
+-  std::vector<std::string> raw;
+   const int row = menu_.selected();
+-
+   switch (state_) {
+-    case State::Inventory: {
+-      static const char* const kAbilityIds[] = {"sword", "doubleJump", "boomerang"};
+-      if (row >= 0 && row < 3) {
+-        if (progress_.abilities().has(kAbilityIds[row])) raw = abilityDetail(kAbilityIds[row]);
+-        else raw = {"Not found yet. Explore the levels to find it."};
+-      } else if (row == 3) {
+-        raw = {"Heart containers found: " + std::to_string(progress_.heartCount()) + ".",
+-               "Each one permanently adds 1 max health.",
+-               "Max health: " + std::to_string(playerData_.movement.maxHealth + progress_.heartCount())};
+-      } else if (row == 4) {
+-        if (progress_.relics().empty()) raw = {"No relics yet. They hide in secret places."};
+-        for (const RelicDef& r : items_.relics()) {
+-          if (progress_.ownsRelic(r.id)) raw.push_back(r.name + ": " + r.description);
+-        }
+-      } else if (row == 5) {
+-        raw = {"Change the color of your fur."};
+-      } else if (row == 6) {
+-        raw = {"Spend coins on upgrades and cosmetics."};
+-      }
+-      break;
+-    }
+-    case State::Shop: {
+-      const auto& upgrades = items_.upgrades();
+-      const auto& cosmetics = items_.cosmetics();
+-      if (row >= 0 && row < static_cast<int>(upgrades.size())) {
+-        const UpgradeDef& u = upgrades[static_cast<std::size_t>(row)];
+-        const int level = progress_.upgradeLevel(u.id);
+-        raw.push_back(u.description);
+-        if (level < static_cast<int>(u.prices.size())) {
+-          raw.push_back("Next level costs " + std::to_string(u.prices[static_cast<std::size_t>(level)]) +
+-                        " coins.");
+-        } else {
+-          raw.push_back("Fully upgraded.");
+-        }
+-      } else if (row >= 0 && row - static_cast<int>(upgrades.size()) < static_cast<int>(cosmetics.size())) {
+-        const CosmeticDef& c = cosmetics[static_cast<std::size_t>(row - static_cast<int>(upgrades.size()))];
+-        raw.push_back(progress_.ownsCosmetic(c.id) ? c.name + " is yours."
+-                                                    : c.name + " costs " + std::to_string(c.price) + " coins.");
+-      }
+-      raw.push_back("You have " + std::to_string(progress_.coins()) + " coins.");
+-      break;
+-    }
+-    case State::Cosmetics:
+-      raw = {"Pick a fur. Buy more in the coin shop."};
+-      break;
+-    default:
+-      break;
+-  }
+-
+-  std::vector<std::string> out;  // wrap to the 40 characters the box can show
+-  for (const std::string& s : raw) {
+-    for (const std::string& line : wrapText(s, 40)) out.push_back(line);
++    case State::Inventory:
++      return screens::fitDetailBox(
++          screens::inventoryDetail(row, progress_, items_, input_, playerData_.movement.maxHealth));
++    case State::Shop: return screens::fitDetailBox(screens::shopDetail(row, progress_, items_));
++    case State::Cosmetics: return screens::fitDetailBox({"Pick a fur. Buy more in the coin shop."});
++    default: return {};
+   }
+-  if (out.size() > 7) out.resize(7);
+-  return out;
+ }
+ 
+ void Game::leaveSettings() {
+@@ -522,7 +286,7 @@ void Game::leaveSettings() {
+ void Game::leaveControls() {
+   capturing_ = false;
+   if (saveDirty_) saveGame();
+-  enterMenu(State::Settings, kRowControls);
++  enterMenu(State::Settings, screens::kRowControls);
+ }
+ 
+ void Game::finishCapture(const Binding* binding) {
+@@ -535,7 +299,7 @@ void Game::finishCapture(const Binding* binding) {
+ void Game::rebind(Action action, const Binding& key) {
+   const RebindResult result = input_.rebind(action, key);
+   if (result.conflict) {
+-    const char* other = kActionLabels[static_cast<std::size_t>(*result.conflict)];
++    const char* other = screens::actionLabel(*result.conflict);
+     menuMessage_ = std::string(result.applied ? "Swapped with \"" : "That key is needed by \"") + other + "\"";
+     messageTime_ = 3.f;
+   }
+@@ -590,65 +354,20 @@ void Game::enterMenu(State menuState, int selected) {
+       items.push_back({"Settings", "", true});
+       items.push_back({"Quit to level select", "", true});
+       break;
+-    case State::Inventory: {
+-      const Abilities& ab = progress_.abilities();
+-      const auto owned = [](bool b) { return std::string(b ? "OWNED" : "LOCKED"); };
+-      items.push_back({"Sword", owned(ab.sword), true});
+-      items.push_back({"Jump boots", owned(ab.doubleJump), true});
+-      items.push_back({"Boomerang", owned(ab.boomerang), true});
+-      items.push_back({"Heart containers", "+" + std::to_string(progress_.heartCount()), true});
+-      items.push_back({"Relics", std::to_string(progress_.relics().size()) + "/" +
+-                                     std::to_string(items_.relics().size()), true});
+-      items.push_back({"Cosmetics", "", true});
+-      items.push_back({"Coin shop", std::to_string(progress_.coins()) + "c", true});
+-      items.push_back({"Back", "", true});
++    case State::Inventory:
++      items = screens::inventoryItems(progress_, items_);
+       break;
+-    }
+-    case State::Shop: {
+-      for (const UpgradeDef& u : items_.upgrades()) {
+-        const int level = progress_.upgradeLevel(u.id);
+-        const int max = static_cast<int>(u.prices.size());
+-        items.push_back({u.name + "  " + std::to_string(level) + "/" + std::to_string(max),
+-                         level >= max ? std::string("MAX")
+-                                      : std::to_string(u.prices[static_cast<std::size_t>(level)]) + "c",
+-                         true});
+-      }
+-      for (const CosmeticDef& c : items_.cosmetics()) {
+-        items.push_back({c.name, progress_.ownsCosmetic(c.id) ? std::string("OWNED")
+-                                                              : std::to_string(c.price) + "c", true});
+-      }
+-      items.push_back({"Back", "", true});
++    case State::Shop:
++      items = screens::shopItems(progress_, items_);
+       break;
+-    }
+     case State::Cosmetics:
+-      items.push_back({"Default fur", progress_.equippedCosmetic().empty() ? "EQUIPPED" : "", true});
+-      for (const CosmeticDef& c : items_.cosmetics()) {
+-        if (!progress_.ownsCosmetic(c.id)) continue;
+-        items.push_back({c.name, progress_.equippedCosmetic() == c.id ? "EQUIPPED" : "", true});
+-      }
+-      items.push_back({"Back", "", true});
++      items = screens::cosmeticItems(progress_, items_);
+       break;
+-    case State::Settings: {
+-      const std::string size = std::to_string(settings_.windowWidth) + "x" + std::to_string(settings_.windowHeight);
+-      items.push_back({"Master volume", percent(settings_.masterVolume), true});
+-      items.push_back({"Music volume", percent(settings_.musicVolume), true});
+-      items.push_back({"SFX volume", percent(settings_.sfxVolume), true});
+-      items.push_back({"Fullscreen", settings_.fullscreen ? "< ON >" : "< OFF >", true});
+-      items.push_back({"Window size", "< " + size + " >", !settings_.fullscreen});
+-      items.push_back({"VSync", settings_.vsync ? "< ON >" : "< OFF >", true});
+-      items.push_back({"Pixel scaling", settings_.integerScaling ? "< INTEGER >" : "< FIT >", true});
+-      items.push_back({"Controls", "", true});
+-      items.push_back({"Back", "", true});
++    case State::Settings:
++      items = screens::settingsItems(settings_);
+       break;
+-    }
+     case State::Controls:
+-      for (std::size_t i = 0; i < kActionCount; ++i) {
+-        const Action a = static_cast<Action>(i);
+-        const bool waiting = capturing_ && a == captureAction_;
+-        items.push_back({kActionLabels[i], waiting ? "press a key..." : bindingList(input_.bindings(a)), true});
+-      }
+-      items.push_back({"Reset to defaults", "", true});
+-      items.push_back({"Back", "", true});
++      items = screens::controlsItems(input_, capturing_ ? std::optional<Action>(captureAction_) : std::nullopt);
+       break;
+     case State::ConfirmNew:
+       items.push_back({"Cancel", "", true});
+@@ -1228,11 +947,11 @@ std::string Game::overlayTitle() const {
+ std::vector<std::string> Game::overlayLines() const {
+   std::vector<std::string> lines;
+   if (state_ == State::AbilityIntro) {
+-    if (const AbilityInfo* info = session_->lastUnlocked()) lines = abilityDetail(std::string(info->id));
++    if (const AbilityInfo* info = session_->lastUnlocked()) lines = screens::abilityDetail(input_, std::string(info->id));
+   } else if (state_ == State::MapPieceReward) {
+     if (const MapPieceDef* piece = items_.mapPiece(session_->mapPieceId())) {
+       lines.push_back(piece->name);
+-      for (const std::string& line : wrapText(piece->description, 56)) lines.push_back(line);
++      for (const std::string& line : screens::wrapText(piece->description, 56)) lines.push_back(line);
+       lines.emplace_back();
+     }
+     lines.emplace_back("Island complete!");
+@@ -1326,7 +1045,7 @@ void Game::renderMenu(Renderer& r) {
+   drawMenu(r, menuFrame(), title, menu_, footer, look);
+   if (state_ == State::Cosmetics) {  // preview the highlighted fur next to the list
+     const Camera screen{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
+-    const CosmeticDef* c = cosmeticAtRow(menu_.selected());
++    const CosmeticDef* c = screens::cosmeticAtRow(menu_.selected(), progress_, items_);
+     r.setSpriteTint(pandaSheet_, c ? c->tint : SDL_Color{255, 255, 255, 255});
+     r.drawSprite(pandaSheet_, 0, 500.f, 110.f, false, screen, 2.f, 2.f);
+     applyCosmetic();  // back to what is actually equipped
+@@ -1363,7 +1082,7 @@ void Game::render(float alpha) {
+   if (const std::string* hint = session_->activeHint()) {
+     drawHint(r, expandHintText(*hint, [this](std::string_view id) -> std::optional<std::string> {
+                for (std::size_t i = 0; i < kActionCount; ++i) {
+-                 if (id == kActionIds[i]) return bindingList(input_.bindings(static_cast<Action>(i)));
++                 if (id == kActionIds[i]) return screens::bindingList(input_.bindings(static_cast<Action>(i)));
+                }
+                return std::nullopt;
+              }),
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index 707f936..05569b8 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -105,10 +105,8 @@ class Game {
+     void buyItem(int row);
+     void equipCosmetic(int row);
+     void applyCosmetic();
+-    const CosmeticDef* cosmeticAtRow(int row) const; // nullptr for "Default fur" or out of range
+     Loadout currentLoadout() const;
+     std::string keyName(Action a) const;
+-    std::vector<std::string> abilityDetail(const std::string& id) const;
+     std::vector<std::string> detailLines() const; // text box under the highlighted menu row
+     void finishCapture(const Binding* binding); // nullptr = cancelled
+     void rebind(Action action, const Binding& binding);
+diff --git a/src/progress/ProgressState.hpp b/src/progress/ProgressState.hpp
+index c7eefc7..dd7f206 100644
+--- a/src/progress/ProgressState.hpp
++++ b/src/progress/ProgressState.hpp
+@@ -4,6 +4,7 @@
+ #include "progress/Items.hpp"
+ #include "progress/LevelRecord.hpp"
+ #include "world/WorldDatabase.hpp"
++#include <algorithm>
+ #include <cstddef>
+ #include <map>
+ #include <optional>
+@@ -75,6 +76,18 @@ public:
+   bool ownsRelic(const std::string& id) const { return relics_.count(id) > 0; }
+   const std::set<std::string>& relics() const { return relics_; }
+ 
++  // Relics are kept for good; the Ancient spends a balance of found minus spent.
++  int relicsSpent() const { return relicsSpent_; }
++  int relicBalance() const { return static_cast<int>(relics_.size()) - relicsSpent_; }
++  bool spendRelics(int amount) {
++    if (amount < 0 || amount > relicBalance()) return false;
++    relicsSpent_ += amount;
++    return true;
++  }
++  void restoreRelicsSpent(int spent) {  // after the relics themselves are restored
++    relicsSpent_ = std::clamp(spent, 0, static_cast<int>(relics_.size()));
++  }
++
+   // --- Map pieces: dropped by island bosses, they open the way to the next island ---
+   bool addMapPiece(const std::string& id) { return mapPieces_.insert(id).second; }
+   bool ownsMapPiece(const std::string& id) const { return mapPieces_.count(id) > 0; }
+@@ -108,6 +121,7 @@ private:
+   int coins_ = 0;
+   std::string lastPlayed_;
+   std::set<std::string> relics_;
++  int relicsSpent_ = 0;
+   std::set<std::string> mapPieces_;
+   std::map<std::string, int> upgrades_;
+   std::set<std::string> cosmetics_;
+diff --git a/src/save/SaveFile.cpp b/src/save/SaveFile.cpp
+index cee1873..cc09def 100644
+--- a/src/save/SaveFile.cpp
++++ b/src/save/SaveFile.cpp
+@@ -47,6 +47,7 @@ json toJson(const SaveData& d) {
+   json relics = json::array();
+   for (const std::string& id : d.progress.relics()) relics.push_back(id);
+   progress["relics"] = relics;
++  progress["relicsSpent"] = d.progress.relicsSpent();
+   json mapPieces = json::array();
+   for (const std::string& id : d.progress.mapPieces()) mapPieces.push_back(id);
+   progress["mapPieces"] = mapPieces;
+@@ -134,6 +135,7 @@ SaveData fromJson(const json& root) {
+     if (p.contains("relics")) {
+       for (const json& v : p["relics"]) d.progress.addRelic(v.get<std::string>());
+     }
++    d.progress.restoreRelicsSpent(p.value("relicsSpent", 0));  // absent before version 3
+     if (p.contains("upgrades")) {
+       for (const auto& [id, level] : p["upgrades"].items()) {
+         d.progress.setUpgradeLevel(id, std::max(0, level.get<int>()));
+diff --git a/src/save/SaveFile.hpp b/src/save/SaveFile.hpp
+index ca0974b..ae89eb2 100644
+--- a/src/save/SaveFile.hpp
++++ b/src/save/SaveFile.hpp
+@@ -17,7 +17,7 @@ struct SaveData {
+ 
+ class SaveFile {
+ public:
+-  static constexpr int kVersion = 2;
++  static constexpr int kVersion = 3;  // 3 added relicsSpent
+ 
+   enum class LoadStatus { Missing, Loaded, Recovered, Unreadable };
+   struct LoadResult {
+diff --git a/src/ui/screens/InventoryScreens.cpp b/src/ui/screens/InventoryScreens.cpp
+new file mode 100644
+index 0000000..79a12b0
+--- /dev/null
++++ b/src/ui/screens/InventoryScreens.cpp
+@@ -0,0 +1,150 @@
++#include "ui/screens/InventoryScreens.hpp"
++
++#include "ui/screens/ScreenText.hpp"
++
++namespace pp::screens {
++
++const CosmeticDef* cosmeticAtRow(int row, const ProgressState& progress, const ItemDatabase& items) {
++    int index = 0; // row 0 is "Default fur"
++    for (const CosmeticDef& c : items.cosmetics()) {
++        if (!progress.ownsCosmetic(c.id))
++            continue;
++        if (++index == row)
++            return &c;
++    }
++    return nullptr;
++}
++
++std::vector<MenuItem> inventoryItems(const ProgressState& progress, const ItemDatabase& items) {
++    const Abilities& ab = progress.abilities();
++    const auto owned = [](bool b) { return std::string(b ? "OWNED" : "LOCKED"); };
++    return {{"Sword", owned(ab.sword), true},
++            {"Jump boots", owned(ab.doubleJump), true},
++            {"Boomerang", owned(ab.boomerang), true},
++            {"Heart containers", "+" + std::to_string(progress.heartCount()), true},
++            {"Relics", std::to_string(progress.relics().size()) + "/" + std::to_string(items.relics().size()), true},
++            {"Cosmetics", "", true},
++            {"Coin shop", std::to_string(progress.coins()) + "c", true},
++            {"Back", "", true}};
++}
++
++std::vector<MenuItem> shopItems(const ProgressState& progress, const ItemDatabase& items) {
++    std::vector<MenuItem> rows;
++    for (const UpgradeDef& u : items.upgrades()) {
++        const int level = progress.upgradeLevel(u.id);
++        const int max = static_cast<int>(u.prices.size());
++        rows.push_back({u.name + "  " + std::to_string(level) + "/" + std::to_string(max),
++                        level >= max ? std::string("MAX")
++                                     : std::to_string(u.prices[static_cast<std::size_t>(level)]) + "c",
++                        true});
++    }
++    for (const CosmeticDef& c : items.cosmetics()) {
++        rows.push_back(
++            {c.name, progress.ownsCosmetic(c.id) ? std::string("OWNED") : std::to_string(c.price) + "c", true});
++    }
++    rows.push_back({"Back", "", true});
++    return rows;
++}
++
++std::vector<MenuItem> cosmeticItems(const ProgressState& progress, const ItemDatabase& items) {
++    std::vector<MenuItem> rows;
++    rows.push_back({"Default fur", progress.equippedCosmetic().empty() ? "EQUIPPED" : "", true});
++    for (const CosmeticDef& c : items.cosmetics()) {
++        if (!progress.ownsCosmetic(c.id))
++            continue;
++        rows.push_back({c.name, progress.equippedCosmetic() == c.id ? "EQUIPPED" : "", true});
++    }
++    rows.push_back({"Back", "", true});
++    return rows;
++}
++
++std::vector<std::string> inventoryDetail(int row, const ProgressState& progress, const ItemDatabase& items,
++                                         const InputManager& input, int baseMaxHealth) {
++    static const char* const kAbilityIds[] = {"sword", "doubleJump", "boomerang"};
++    if (row >= kInvSword && row <= kInvBoomerang) {
++        if (progress.abilities().has(kAbilityIds[row]))
++            return abilityDetail(input, kAbilityIds[row]);
++        return {"Not found yet. Explore the levels to find it."};
++    }
++    switch (row) {
++    case kInvHearts:
++        return {"Heart containers found: " + std::to_string(progress.heartCount()) + ".",
++                "Each one permanently adds 1 max health.",
++                "Max health: " + std::to_string(baseMaxHealth + progress.heartCount())};
++    case kInvRelics: {
++        if (progress.relics().empty())
++            return {"No relics yet. They hide in secret places."};
++        std::vector<std::string> out;
++        for (const RelicDef& r : items.relics())
++            if (progress.ownsRelic(r.id))
++                out.push_back(r.name + ": " + r.description);
++        return out;
++    }
++    case kInvCosmetics:
++        return {"Change the color of your fur."};
++    case kInvShop:
++        return {"Spend coins on upgrades and cosmetics."};
++    default:
++        return {};
++    }
++}
++
++std::vector<std::string> shopDetail(int row, const ProgressState& progress, const ItemDatabase& items) {
++    std::vector<std::string> out;
++    const int upgrades = static_cast<int>(items.upgrades().size());
++    const int cosmetics = static_cast<int>(items.cosmetics().size());
++    if (row >= 0 && row < upgrades) {
++        const UpgradeDef& u = items.upgrades()[static_cast<std::size_t>(row)];
++        const int level = progress.upgradeLevel(u.id);
++        out.push_back(u.description);
++        if (level < static_cast<int>(u.prices.size()))
++            out.push_back("Next level costs " + std::to_string(u.prices[static_cast<std::size_t>(level)]) +
++                          " coins.");
++        else
++            out.push_back("Fully upgraded.");
++    } else if (row >= 0 && row - upgrades < cosmetics) {
++        const CosmeticDef& c = items.cosmetics()[static_cast<std::size_t>(row - upgrades)];
++        out.push_back(progress.ownsCosmetic(c.id) ? c.name + " is yours."
++                                                  : c.name + " costs " + std::to_string(c.price) + " coins.");
++    }
++    out.push_back("You have " + std::to_string(progress.coins()) + " coins.");
++    return out;
++}
++
++Purchase buy(int row, ProgressState& progress, const ItemDatabase& items) {
++    const int upgrades = static_cast<int>(items.upgrades().size());
++    if (row >= 0 && row < upgrades) {
++        const UpgradeDef& u = items.upgrades()[static_cast<std::size_t>(row)];
++        const int level = progress.upgradeLevel(u.id);
++        if (level >= static_cast<int>(u.prices.size()))
++            return {false, "Already fully upgraded"};
++        if (!progress.spendCoins(u.prices[static_cast<std::size_t>(level)]))
++            return {false, "Not enough coins"};
++        progress.setUpgradeLevel(u.id, level + 1);
++        return {true, u.name + " upgraded!"};
++    }
++    if (row >= upgrades && row - upgrades < static_cast<int>(items.cosmetics().size())) {
++        const CosmeticDef& c = items.cosmetics()[static_cast<std::size_t>(row - upgrades)];
++        if (progress.ownsCosmetic(c.id))
++            return {false, "You already own that"};
++        if (!progress.spendCoins(c.price))
++            return {false, "Not enough coins"};
++        progress.addCosmetic(c.id);
++        return {true, c.name + " unlocked - equip it in Cosmetics"};
++    }
++    return {}; // the Back row
++}
++
++bool equipCosmeticRow(int row, ProgressState& progress, const ItemDatabase& items) {
++    if (row == 0) {
++        progress.equipCosmetic("");
++        return true;
++    }
++    const CosmeticDef* c = cosmeticAtRow(row, progress, items);
++    if (!c)
++        return false; // the Back row
++    progress.equipCosmetic(c->id);
++    return true;
++}
++
++} // namespace pp::screens
+diff --git a/src/ui/screens/InventoryScreens.hpp b/src/ui/screens/InventoryScreens.hpp
+new file mode 100644
+index 0000000..9963b83
+--- /dev/null
++++ b/src/ui/screens/InventoryScreens.hpp
+@@ -0,0 +1,44 @@
++#pragma once
++#include "input/InputManager.hpp"
++#include "progress/Items.hpp"
++#include "progress/ProgressState.hpp"
++#include "ui/Menu.hpp"
++
++#include <string>
++#include <vector>
++
++// The inventory, coin shop and cosmetics screens: what they list and what their rows do.
++// No window, sound or saving here; Game does those.
++namespace pp::screens {
++
++enum InventoryRow {
++    kInvSword,
++    kInvBoots,
++    kInvBoomerang,
++    kInvHearts,
++    kInvRelics,
++    kInvCosmetics,
++    kInvShop,
++    kInvBack
++};
++
++std::vector<MenuItem> inventoryItems(const ProgressState& progress, const ItemDatabase& items);
++std::vector<MenuItem> shopItems(const ProgressState& progress, const ItemDatabase& items);
++std::vector<MenuItem> cosmeticItems(const ProgressState& progress, const ItemDatabase& items);
++
++std::vector<std::string> inventoryDetail(int row, const ProgressState& progress, const ItemDatabase& items,
++                                         const InputManager& input, int baseMaxHealth);
++std::vector<std::string> shopDetail(int row, const ProgressState& progress, const ItemDatabase& items);
++
++struct Purchase {
++    bool bought = false;
++    std::string message; // empty when the row sells nothing
++};
++// Buys whatever shop row `row` sells, if it can be afforded.
++Purchase buy(int row, ProgressState& progress, const ItemDatabase& items);
++// The fur shown on cosmetics row `row` (null for "Default fur" and "Back").
++const CosmeticDef* cosmeticAtRow(int row, const ProgressState& progress, const ItemDatabase& items);
++// Equips the fur on cosmetics row `row`. False if the row is not a fur.
++bool equipCosmeticRow(int row, ProgressState& progress, const ItemDatabase& items);
++
++} // namespace pp::screens
+diff --git a/src/ui/screens/ScreenText.cpp b/src/ui/screens/ScreenText.cpp
+new file mode 100644
+index 0000000..d1a0a81
+--- /dev/null
++++ b/src/ui/screens/ScreenText.cpp
+@@ -0,0 +1,96 @@
++#include "ui/screens/ScreenText.hpp"
++
++#include <SDL3/SDL.h>
++
++#include <array>
++#include <sstream>
++
++namespace pp::screens {
++
++namespace {
++// Order must match the Action enum.
++constexpr std::array<const char*, kActionCount> kActionLabels = {
++    "Move left", "Move right", "Move up", "Move down", "Jump",
++    "Sprint", "Sword attack", "Boomerang", "Interact", "Pause",
++    "Attack up", "Attack down", "Attack left", "Attack right",
++    "Melee weapon", "Ranged weapon", "Magic weapon"};
++
++} // namespace
++
++const char* actionLabel(Action a) {
++    return kActionLabels[static_cast<std::size_t>(a)];
++}
++
++std::string bindingName(const Binding& b) {
++  const char* n = SDL_GetScancodeName(static_cast<SDL_Scancode>(b.code));
++  return (n && *n) ? n : "?";
++}
++
++std::string bindingList(const std::vector<Binding>& list) {
++  std::string out;
++  for (const Binding& b : list) {
++    if (!out.empty()) out += ", ";
++    out += bindingName(b);
++  }
++  return out.empty() ? "(none)" : out;
++}
++
++std::string keyName(const InputManager& input, Action a) {
++    const auto& list = input.bindings(a);
++    return list.empty() ? "(none)" : bindingName(list.front());
++}
++
++std::vector<std::string> wrapText(const std::string& text, std::size_t width) {
++  std::vector<std::string> out;
++  std::string line, word;
++  std::istringstream in(text);
++  while (in >> word) {
++    if (!line.empty() && line.size() + 1 + word.size() > width) {
++      out.push_back(line);
++      line.clear();
++    }
++    if (!line.empty()) line += ' ';
++    line += word;
++  }
++  if (!line.empty()) out.push_back(line);
++  return out;
++}
++
++// How-to text for an ability, built from the player's CURRENT key bindings.
++std::vector<std::string> abilityDetail(const InputManager& input, const std::string& id) {
++  const auto keys = [&](Action a) { return bindingList(input.bindings(a)); };
++  const auto bound = [&](Action a) { return !input.bindings(a).empty(); };
++  if (id == "sword") {
++    return {"Strike any of 8 ways: " + keys(Action::AttackUp) + ", " + keys(Action::AttackDown) + ", " +
++                keys(Action::AttackLeft) + ", " + keys(Action::AttackRight) + ".",
++            bound(Action::SwordAttack) ? "Or " + keys(Action::SwordAttack) + " to strike ahead. Chain 3 hits."
++                                       : std::string("Chain up to 3 hits."),
++            "A down-strike on an enemy or spikes bounces you up."};
++  }
++  if (id == "doubleJump") {
++    return {"Press " + keys(Action::Jump) + " again in midair to jump twice.",
++            "Push into a wall to slide down it, then " + keys(Action::Jump) + " kicks you off.",
++            "The extra jump comes back when you land or bounce off something."};
++  }
++  if (id == "boomerang") {
++    return {"Throw 8 ways: press " + keys(Action::WeaponRanged) + ", then the arrows.",
++            bound(Action::BoomerangThrow)
++                ? "Or " + keys(Action::BoomerangThrow) + " throws straight ahead."
++                : std::string("It flies straight back to you."),
++            "It hits on the way out and on the way back.",
++            "Throw again once it returns. It also trips switches."};
++  }
++  return {};
++}
++
++std::vector<std::string> fitDetailBox(const std::vector<std::string>& raw) {
++    std::vector<std::string> out; // wrap to the 40 characters the box can show
++    for (const std::string& s : raw)
++        for (const std::string& line : wrapText(s, 40))
++            out.push_back(line);
++    if (out.size() > 7)
++        out.resize(7);
++    return out;
++}
++
++} // namespace pp::screens
+diff --git a/src/ui/screens/ScreenText.hpp b/src/ui/screens/ScreenText.hpp
+new file mode 100644
+index 0000000..c2b142a
+--- /dev/null
++++ b/src/ui/screens/ScreenText.hpp
+@@ -0,0 +1,22 @@
++#pragma once
++#include "input/InputManager.hpp"
++
++#include <cstddef>
++#include <string>
++#include <vector>
++
++// Text shared by the menu screens and on-screen prompts.
++namespace pp::screens {
++
++const char* actionLabel(Action a);
++std::string bindingName(const Binding& b);
++std::string bindingList(const std::vector<Binding>& list);
++// The first key bound to an action, for prompts ("(none)" if unbound).
++std::string keyName(const InputManager& input, Action a);
++std::vector<std::string> wrapText(const std::string& text, std::size_t width);
++// How-to text for an ability, built from the player's CURRENT key bindings.
++std::vector<std::string> abilityDetail(const InputManager& input, const std::string& id);
++// Wraps and trims lines to what the detail box under a menu can show.
++std::vector<std::string> fitDetailBox(const std::vector<std::string>& raw);
++
++} // namespace pp::screens
+diff --git a/src/ui/screens/SettingsScreens.cpp b/src/ui/screens/SettingsScreens.cpp
+new file mode 100644
+index 0000000..2059f4d
+--- /dev/null
++++ b/src/ui/screens/SettingsScreens.cpp
+@@ -0,0 +1,97 @@
++#include "ui/screens/SettingsScreens.hpp"
++
++#include "ui/screens/ScreenText.hpp"
++
++#include <algorithm>
++#include <array>
++#include <climits>
++#include <cmath>
++#include <cstdlib>
++#include <string>
++#include <utility>
++
++namespace pp::screens {
++
++namespace {
++
++constexpr std::array<std::pair<int, int>, 4> kWindowSizes = {
++    {{960, 540}, {1280, 720}, {1600, 900}, {1920, 1080}}};
++
++std::string percent(float v) {
++    return "< " + std::to_string(static_cast<int>(std::lround(v * 100.f))) + "% >";
++}
++
++} // namespace
++
++std::vector<MenuItem> settingsItems(const Settings& s) {
++    const std::string size = std::to_string(s.windowWidth) + "x" + std::to_string(s.windowHeight);
++    return {{"Master volume", percent(s.masterVolume), true},
++            {"Music volume", percent(s.musicVolume), true},
++            {"SFX volume", percent(s.sfxVolume), true},
++            {"Fullscreen", s.fullscreen ? "< ON >" : "< OFF >", true},
++            {"Window size", "< " + size + " >", !s.fullscreen},
++            {"VSync", s.vsync ? "< ON >" : "< OFF >", true},
++            {"Pixel scaling", s.integerScaling ? "< INTEGER >" : "< FIT >", true},
++            {"Controls", "", true},
++            {"Back", "", true}};
++}
++
++std::vector<MenuItem> controlsItems(const InputManager& input, std::optional<Action> waiting) {
++    std::vector<MenuItem> rows;
++    for (std::size_t i = 0; i < kActionCount; ++i) {
++        const Action a = static_cast<Action>(i);
++        rows.push_back(
++            {actionLabel(a), waiting == a ? "press a key..." : bindingList(input.bindings(a)), true});
++    }
++    rows.push_back({"Reset to defaults", "", true});
++    rows.push_back({"Back", "", true});
++    return rows;
++}
++
++SettingsEffect adjustSetting(Settings& settings, int row, int dir, bool confirm) {
++    const bool flip = dir != 0 || confirm;
++    const auto volume = [&](float& v) {
++        if (dir == 0)
++            return SettingsEffect::None;
++        v = std::clamp(std::round((v + static_cast<float>(dir) * 0.1f) * 10.f) / 10.f, 0.f, 1.f);
++        return SettingsEffect::Volume;
++    };
++    const auto toggle = [&](bool& value) {
++        if (!flip)
++            return SettingsEffect::None;
++        value = !value;
++        return SettingsEffect::Display;
++    };
++
++    switch (row) {
++    case kRowMaster: return volume(settings.masterVolume);
++    case kRowMusic: return volume(settings.musicVolume);
++    case kRowSfx: return volume(settings.sfxVolume);
++    case kRowFullscreen: return toggle(settings.fullscreen);
++    case kRowVsync: return toggle(settings.vsync);
++    case kRowScaling: return toggle(settings.integerScaling);
++    case kRowSize: {
++        if (dir == 0 || settings.fullscreen)
++            return SettingsEffect::None;
++        // Find the nearest preset to the current width, then step from there.
++        std::size_t best = 0;
++        int bestDiff = INT_MAX;
++        for (std::size_t i = 0; i < kWindowSizes.size(); ++i) {
++            const int diff = std::abs(kWindowSizes[i].first - settings.windowWidth);
++            if (diff < bestDiff) {
++                bestDiff = diff;
++                best = i;
++            }
++        }
++        const int next = std::clamp(static_cast<int>(best) + dir, 0, static_cast<int>(kWindowSizes.size()) - 1);
++        settings.windowWidth = kWindowSizes[static_cast<std::size_t>(next)].first;
++        settings.windowHeight = kWindowSizes[static_cast<std::size_t>(next)].second;
++        return SettingsEffect::Display;
++    }
++    case kRowControls: return confirm ? SettingsEffect::OpenControls : SettingsEffect::None;
++    case kRowBack: return confirm ? SettingsEffect::Back : SettingsEffect::None;
++    default: return SettingsEffect::None;
++    }
++}
++
++} // namespace pp::screens
+diff --git a/src/ui/screens/SettingsScreens.hpp b/src/ui/screens/SettingsScreens.hpp
+new file mode 100644
+index 0000000..ff0bd45
+--- /dev/null
++++ b/src/ui/screens/SettingsScreens.hpp
+@@ -0,0 +1,33 @@
++#pragma once
++#include "input/InputManager.hpp"
++#include "settings/Settings.hpp"
++#include "ui/Menu.hpp"
++
++#include <optional>
++#include <vector>
++
++// The settings and controls screens.
++namespace pp::screens {
++
++// Rows of the settings menu.
++enum SettingsRow {
++    kRowMaster,
++    kRowMusic,
++    kRowSfx,
++    kRowFullscreen,
++    kRowSize,
++    kRowVsync,
++    kRowScaling,
++    kRowControls,
++    kRowBack
++};
++
++std::vector<MenuItem> settingsItems(const Settings& settings);
++// One row per action, then "Reset to defaults" and "Back". `waiting`: the action being rebound.
++std::vector<MenuItem> controlsItems(const InputManager& input, std::optional<Action> waiting);
++
++enum class SettingsEffect { None, Volume, Display, OpenControls, Back };
++// Applies a left/right step (`dir`) or a confirm on `row` and says what Game has to do next.
++SettingsEffect adjustSetting(Settings& settings, int row, int dir, bool confirm);
++
++} // namespace pp::screens
+diff --git a/tests/unit/progress/AdventureProgressTest.cpp b/tests/unit/progress/AdventureProgressTest.cpp
+new file mode 100644
+index 0000000..3af0066
+--- /dev/null
++++ b/tests/unit/progress/AdventureProgressTest.cpp
+@@ -0,0 +1,62 @@
++// Eight islands, the relic balance, and saves from earlier versions.
++#include "progress/ProgressState.hpp"
++#include "save/SaveFile.hpp"
++
++#include "TestSupport.hpp"
++
++#include <gtest/gtest.h>
++
++namespace pp {
++namespace {
++
++TEST(AdventureProgress, EightIslandsUnlockOneMapPieceAtATime) {
++    const WorldDatabase db = WorldDatabase::load(test::assetPath("data/worlds.json"));
++    const ItemDatabase items = ItemDatabase::load(test::assetPath("data/items.json"));
++    ASSERT_EQ(db.worlds().size(), 8u);
++    ProgressState progress;
++    for (std::size_t i = 0; i + 1 < db.worlds().size(); ++i) {
++        const std::string& piece = db.worlds()[i].mapPiece;
++        ASSERT_NE(items.mapPiece(piece), nullptr) << piece;
++        EXPECT_FALSE(progress.worldUnlocked(db, i + 1)) << i;
++        progress.addMapPiece(piece);
++        EXPECT_TRUE(progress.worldUnlocked(db, i + 1)) << i;
++    }
++}
++
++TEST(AdventureProgress, RelicsAreKeptWhileTheirBalanceIsSpent) {
++    ProgressState progress;
++    progress.addRelic("jade_charm");
++    progress.addRelic("master_seal");
++    EXPECT_FALSE(progress.spendRelics(3));
++    EXPECT_TRUE(progress.spendRelics(1));
++    EXPECT_EQ(progress.relicBalance(), 1);
++    EXPECT_EQ(progress.relics().size(), 2u);
++}
++
++TEST(AdventureProgress, CurrenciesSurviveASaveAndOlderSavesLoadWithNothingSpent) {
++    test::TempDir dir;
++    SaveFile file(dir / "save.json");
++    SaveData data;
++    data.progress.restoreCoins(42);
++    data.progress.addRelic("jade_charm");
++    data.progress.spendRelics(1);
++    file.save(data);
++    SaveData loaded = file.load().data;
++    EXPECT_EQ(loaded.progress.coins(), 42);
++    EXPECT_EQ(loaded.progress.relicsSpent(), 1);
++
++    dir.write("save.json", R"({"version":2,"progress":{"coins":7,"relics":["jade_charm"],
++                              "mapPieces":["map_bamboo_forest"]}})");
++    loaded = file.load().data;
++    EXPECT_EQ(loaded.progress.coins(), 7);
++    EXPECT_EQ(loaded.progress.relicBalance(), 1);
++    EXPECT_TRUE(loaded.progress.ownsMapPiece("map_bamboo_forest"));
++
++    dir.write("save.json", R"({"version":1,"progress":{"coins":5,"relics":["jade_charm"]}})");
++    loaded = file.load().data;
++    EXPECT_EQ(loaded.progress.coins(), 5);
++    EXPECT_EQ(loaded.progress.relicBalance(), 1);
++}
++
++} // namespace
++} // namespace pp
+diff --git a/tests/unit/save/SaveFileTest.cpp b/tests/unit/save/SaveFileTest.cpp
+index 11d7c30..adb2d52 100644
+--- a/tests/unit/save/SaveFileTest.cpp
++++ b/tests/unit/save/SaveFileTest.cpp
+@@ -172,7 +172,7 @@ TEST_P(BadSaveDocuments, AreRejectedAsUnreadableWithoutThrowing) {
+ INSTANTIATE_TEST_SUITE_P(
+     Cases, BadSaveDocuments,
+     ::testing::Values("", "null", "[]", "42", "\"str\"", "{}",                    // wrong shape / no version
+-                      R"({"version":0})", R"({"version":3})", R"({"version":-1})", // version outside [1,kVersion]
++                      R"({"version":0})", R"({"version":4})", R"({"version":-1})", // version outside [1,kVersion]
+                       R"({"version":"1"})",                                        // wrong type for version
+                       R"({"version":1,"progress":{"levels":{"w/01":{"coins":["x"]}}}})",
+                       R"({"version":1,"progress":{"relics":[1,2]}})",
+diff --git a/tests/unit/ui/ScreensTest.cpp b/tests/unit/ui/ScreensTest.cpp
+new file mode 100644
+index 0000000..1de8e36
+--- /dev/null
++++ b/tests/unit/ui/ScreensTest.cpp
+@@ -0,0 +1,52 @@
++#include "ui/screens/InventoryScreens.hpp"
++#include "ui/screens/SettingsScreens.hpp"
++
++#include "TestSupport.hpp"
++
++#include <gtest/gtest.h>
++
++namespace pp {
++namespace {
++
++class ShopScreen : public ::testing::Test {
++  protected:
++    ItemDatabase items = ItemDatabase::load(test::assetPath("data/items.json"));
++    ProgressState progress;
++};
++
++TEST_F(ShopScreen, BuyingSpendsCoinsOnceAndRefusesWithoutThem) {
++    const int firstPrice = items.upgrades().front().prices.front();
++    EXPECT_FALSE(screens::buy(0, progress, items).bought);
++    progress.restoreCoins(firstPrice);
++    EXPECT_TRUE(screens::buy(0, progress, items).bought);
++    EXPECT_EQ(progress.coins(), 0);
++    EXPECT_EQ(progress.upgradeLevel(items.upgrades().front().id), 1);
++}
++
++TEST_F(ShopScreen, TheBackRowSellsNothing) {
++    const int back = static_cast<int>(screens::shopItems(progress, items).size()) - 1;
++    EXPECT_TRUE(screens::buy(back, progress, items).message.empty());
++}
++
++TEST_F(ShopScreen, OnlyOwnedFursCanBeEquipped) {
++    progress.addCosmetic("jade");
++    EXPECT_TRUE(screens::equipCosmeticRow(1, progress, items));
++    EXPECT_EQ(progress.equippedCosmetic(), "jade");
++    EXPECT_FALSE(screens::equipCosmeticRow(2, progress, items)) << "that row is Back";
++    EXPECT_TRUE(screens::equipCosmeticRow(0, progress, items));
++    EXPECT_EQ(progress.equippedCosmetic(), "");
++}
++
++TEST(SettingsScreen, AdjustingReportsWhatMustBeApplied) {
++    Settings s;
++    s.masterVolume = 0.5f;
++    EXPECT_EQ(screens::adjustSetting(s, screens::kRowMaster, 1, false), screens::SettingsEffect::Volume);
++    EXPECT_FLOAT_EQ(s.masterVolume, 0.6f);
++    EXPECT_EQ(screens::adjustSetting(s, screens::kRowMaster, 0, true), screens::SettingsEffect::None);
++    s.fullscreen = true;
++    EXPECT_EQ(screens::adjustSetting(s, screens::kRowSize, 1, false), screens::SettingsEffect::None);
++    EXPECT_EQ(screens::adjustSetting(s, screens::kRowBack, 0, true), screens::SettingsEffect::Back);
++}
++
++} // namespace
++} // namespace pp
+-- 
+2.43.0

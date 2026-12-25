@@ -172,7 +172,7 @@ TEST_P(BadSaveDocuments, AreRejectedAsUnreadableWithoutThrowing) {
 INSTANTIATE_TEST_SUITE_P(
     Cases, BadSaveDocuments,
     ::testing::Values("", "null", "[]", "42", "\"str\"", "{}",                    // wrong shape / no version
-                      R"({"version":0})", R"({"version":3})", R"({"version":-1})", // version outside [1,kVersion]
+                      R"({"version":0})", R"({"version":4})", R"({"version":-1})", // version outside [1,kVersion]
                       R"({"version":"1"})",                                        // wrong type for version
                       R"({"version":1,"progress":{"levels":{"w/01":{"coins":["x"]}}}})",
                       R"({"version":1,"progress":{"relics":[1,2]}})",

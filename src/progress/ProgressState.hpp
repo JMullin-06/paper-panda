@@ -4,6 +4,7 @@
 #include "progress/Items.hpp"
 #include "progress/LevelRecord.hpp"
 #include "world/WorldDatabase.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <map>
 #include <optional>
@@ -75,6 +76,18 @@ public:
   bool ownsRelic(const std::string& id) const { return relics_.count(id) > 0; }
   const std::set<std::string>& relics() const { return relics_; }
 
+  // Relics are kept for good; the Ancient spends a balance of found minus spent.
+  int relicsSpent() const { return relicsSpent_; }
+  int relicBalance() const { return static_cast<int>(relics_.size()) - relicsSpent_; }
+  bool spendRelics(int amount) {
+    if (amount < 0 || amount > relicBalance()) return false;
+    relicsSpent_ += amount;
+    return true;
+  }
+  void restoreRelicsSpent(int spent) {  // after the relics themselves are restored
+    relicsSpent_ = std::clamp(spent, 0, static_cast<int>(relics_.size()));
+  }
+
   // --- Map pieces: dropped by island bosses, they open the way to the next island ---
   bool addMapPiece(const std::string& id) { return mapPieces_.insert(id).second; }
   bool ownsMapPiece(const std::string& id) const { return mapPieces_.count(id) > 0; }
@@ -108,6 +121,7 @@ private:
   int coins_ = 0;
   std::string lastPlayed_;
   std::set<std::string> relics_;
+  int relicsSpent_ = 0;
   std::set<std::string> mapPieces_;
   std::map<std::string, int> upgrades_;
   std::set<std::string> cosmetics_;

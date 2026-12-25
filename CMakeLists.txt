@@ -128,6 +128,9 @@ add_library(paperpanda_core STATIC
   src/gameplay/Coin.cpp
   src/ui/Menu.cpp
   src/ui/SelectMenus.cpp
+  src/ui/screens/InventoryScreens.cpp
+  src/ui/screens/ScreenText.cpp
+  src/ui/screens/SettingsScreens.cpp
   src/ui/Navigator.cpp
   src/gameplay/BossDef.cpp
   src/gameplay/Boss.cpp

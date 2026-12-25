@@ -17,7 +17,13 @@
     { "id": "map_crimson_wasteland", "name": "Crimson Wasteland Map Piece",
       "description": "A torn piece of the ancient map. It charts the sea route onward from the Crimson Wasteland." },
     { "id": "map_shadow_fortress", "name": "Shadow Fortress Map Piece",
-      "description": "A torn piece of the ancient map. It charts the sea route onward from the Shadow Fortress." }
+      "description": "A torn piece of the ancient map. It charts the sea route onward from the Shadow Fortress." },
+    { "id": "map_island_6", "name": "Island 6 Map Piece",
+      "description": "A torn piece of the ancient map. It charts the sea route onward from Island 6." },
+    { "id": "map_island_7", "name": "Island 7 Map Piece",
+      "description": "A torn piece of the ancient map. It charts the sea route onward from Island 7." },
+    { "id": "map_island_8", "name": "Island 8 Map Piece",
+      "description": "A torn piece of the ancient map. It charts the sea route onward from Island 8." }
   ],
   "upgrades": [
     { "id": "sword_edge", "name": "Sharpened Edge",

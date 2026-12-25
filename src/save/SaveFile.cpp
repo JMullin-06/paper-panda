@@ -47,6 +47,7 @@ json toJson(const SaveData& d) {
   json relics = json::array();
   for (const std::string& id : d.progress.relics()) relics.push_back(id);
   progress["relics"] = relics;
+  progress["relicsSpent"] = d.progress.relicsSpent();
   json mapPieces = json::array();
   for (const std::string& id : d.progress.mapPieces()) mapPieces.push_back(id);
   progress["mapPieces"] = mapPieces;
@@ -134,6 +135,7 @@ SaveData fromJson(const json& root) {
     if (p.contains("relics")) {
       for (const json& v : p["relics"]) d.progress.addRelic(v.get<std::string>());
     }
+    d.progress.restoreRelicsSpent(p.value("relicsSpent", 0));  // absent before version 3
     if (p.contains("upgrades")) {
       for (const auto& [id, level] : p["upgrades"].items()) {
         d.progress.setUpgradeLevel(id, std::max(0, level.get<int>()));

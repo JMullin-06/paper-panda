@@ -9,6 +9,12 @@
     { "id": "crimson_wasteland", "name": "The Crimson Wasteland",       "levelCount": 5,
       "levelPattern": "assets/levels/crimson_wasteland/level_{NN}.tmj", "mapPiece": "map_crimson_wasteland" },
     { "id": "shadow_fortress",   "name": "The Shadow Fortress",         "levelCount": 5,
-      "levelPattern": "assets/levels/shadow_fortress/level_{NN}.tmj", "mapPiece": "map_shadow_fortress" }
+      "levelPattern": "assets/levels/shadow_fortress/level_{NN}.tmj", "mapPiece": "map_shadow_fortress" },
+    { "id": "island_6",          "name": "Island 6",                    "levelCount": 5,
+      "levelPattern": "assets/levels/island_6/level_{NN}.tmj", "mapPiece": "map_island_6" },
+    { "id": "island_7",          "name": "Island 7",                    "levelCount": 5,
+      "levelPattern": "assets/levels/island_7/level_{NN}.tmj", "mapPiece": "map_island_7" },
+    { "id": "island_8",          "name": "Island 8",                    "levelCount": 5,
+      "levelPattern": "assets/levels/island_8/level_{NN}.tmj", "mapPiece": "map_island_8" }
   ]
 }

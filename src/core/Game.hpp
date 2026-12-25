@@ -105,10 +105,8 @@ class Game {
     void buyItem(int row);
     void equipCosmetic(int row);
     void applyCosmetic();
-    const CosmeticDef* cosmeticAtRow(int row) const; // nullptr for "Default fur" or out of range
     Loadout currentLoadout() const;
     std::string keyName(Action a) const;
-    std::vector<std::string> abilityDetail(const std::string& id) const;
     std::vector<std::string> detailLines() const; // text box under the highlighted menu row
     void finishCapture(const Binding* binding); // nullptr = cancelled
     void rebind(Action action, const Binding& binding);
