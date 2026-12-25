@@ -77,14 +77,10 @@ json toJson(const SaveData& d) {
   for (std::size_t i = 0; i < kActionCount; ++i) {
     json list = json::array();
     for (const Binding& b : d.bindings[i]) {
+      const char* name = SDL_GetScancodeName(static_cast<SDL_Scancode>(b.code));
+      if (!name || !*name) continue;
       json entry = json::object();
-      if (b.device == Binding::Device::Key) {
-        const char* name = SDL_GetScancodeName(static_cast<SDL_Scancode>(b.code));
-        if (!name || !*name) continue;
-        entry["key"] = name;
-      } else {
-        entry["mouse"] = b.code;
-      }
+      entry["key"] = name;
       list.push_back(entry);
     }
     bindings[kActionIds[i]] = list;
@@ -184,10 +180,9 @@ SaveData fromJson(const json& root) {
           } else {
             list.push_back(Binding::key(sc));
           }
-        } else if (b.contains("mouse")) {
-          const int button = b["mouse"].get<int>();
-          if (button >= 1 && button <= 5) list.push_back(Binding::mouse(button));
         }
+        // Older saves may hold {"mouse": n} entries. Mouse buttons no longer drive any
+        // action, so they are dropped here and disappear at the next save.
       }
       d.bindings[i] = std::move(list);  // an empty list keeps the default binding
     }

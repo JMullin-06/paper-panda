@@ -123,14 +123,15 @@ TEST_F(DirectionalSword, HoldingAnArrowSwingsOnlyOnce) {
     EXPECT_FALSE(player().attacking());
 }
 
-TEST_F(DirectionalSword, ArrowsDoNothingWhileTheBoomerangIsInHandButTheMouseStillSwings) {
+TEST_F(DirectionalSword, ArrowsDoNothingWhileTheBoomerangIsInHandButABoundAttackKeyStillSwings) {
     open();
     keys.press(SDL_SCANCODE_2);
     tick();
     press({1, 0});
     wait(2);
     EXPECT_FALSE(player().attacking());
-    keys.click(SDL_BUTTON_LEFT, true);
+    keys.manager().setBindings(Action::SwordAttack, {Binding::key(SDL_SCANCODE_J)});
+    keys.press(SDL_SCANCODE_J);
     tick();
     EXPECT_TRUE(player().attacking());
 }

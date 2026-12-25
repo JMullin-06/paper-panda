@@ -135,7 +135,7 @@ class Game {
     std::string menuMessage_;
     State state_ = State::MainMenu;
     State settingsReturn_ = State::MainMenu; // where Back from Settings goes
-    bool capturing_ = false;                 // waiting for a key or mouse button to bind
+    bool capturing_ = false;                 // waiting for a key to bind
     Action captureAction_ = Action::Jump;
     std::size_t worldIndex_ = 0;
     int levelNumber_ = 1;

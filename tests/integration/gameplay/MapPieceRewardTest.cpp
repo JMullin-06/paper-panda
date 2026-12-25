@@ -53,9 +53,9 @@ class MapPieceReward : public test::HeadlessTest {
         wait(150);  // intro: it cannot be hurt yet
         stand(kBossX - 55.f);
         for (int i = 0; i < 40 && stings == 0; ++i) {
-            keys.click(SDL_BUTTON_LEFT, true);
+            keys.press(SDL_SCANCODE_RIGHT);
             tick();
-            keys.click(SDL_BUTTON_LEFT, false);
+            keys.release(SDL_SCANCODE_RIGHT);
             wait(20);
         }
     }

@@ -1,30 +1,97 @@
 #include "input/InputManager.hpp"
 
+#include <algorithm>
+
 namespace pp {
 
 InputManager::InputManager() {
     resetToDefaults();
 }
 
-void InputManager::resetToDefaults() {
+BindingTable InputManager::defaultBindings() {
     using B = Binding;
-    bindings_[idx(Action::MoveLeft)] = {B::key(SDL_SCANCODE_A)};
-    bindings_[idx(Action::MoveRight)] = {B::key(SDL_SCANCODE_D)};
-    bindings_[idx(Action::MoveUp)] = {B::key(SDL_SCANCODE_W)};
-    bindings_[idx(Action::MoveDown)] = {B::key(SDL_SCANCODE_S)};
-    bindings_[idx(Action::Jump)] = {B::key(SDL_SCANCODE_SPACE)};
-    bindings_[idx(Action::Sprint)] = {B::key(SDL_SCANCODE_LSHIFT), B::key(SDL_SCANCODE_RSHIFT)};
-    bindings_[idx(Action::SwordAttack)] = {B::mouse(SDL_BUTTON_LEFT)};
-    bindings_[idx(Action::BoomerangThrow)] = {B::mouse(SDL_BUTTON_RIGHT)};
-    bindings_[idx(Action::Interact)] = {B::key(SDL_SCANCODE_E)};
-    bindings_[idx(Action::Pause)] = {B::key(SDL_SCANCODE_ESCAPE)};
-    bindings_[idx(Action::AttackUp)] = {B::key(SDL_SCANCODE_UP)};
-    bindings_[idx(Action::AttackDown)] = {B::key(SDL_SCANCODE_DOWN)};
-    bindings_[idx(Action::AttackLeft)] = {B::key(SDL_SCANCODE_LEFT)};
-    bindings_[idx(Action::AttackRight)] = {B::key(SDL_SCANCODE_RIGHT)};
-    bindings_[idx(Action::WeaponMelee)] = {B::key(SDL_SCANCODE_1)};
-    bindings_[idx(Action::WeaponRanged)] = {B::key(SDL_SCANCODE_2)};
-    bindings_[idx(Action::WeaponMagic)] = {B::key(SDL_SCANCODE_3)};
+    BindingTable t;
+    t[idx(Action::MoveLeft)] = {B::key(SDL_SCANCODE_A)};
+    t[idx(Action::MoveRight)] = {B::key(SDL_SCANCODE_D)};
+    t[idx(Action::MoveUp)] = {B::key(SDL_SCANCODE_W)};
+    t[idx(Action::MoveDown)] = {B::key(SDL_SCANCODE_S)};
+    t[idx(Action::Jump)] = {B::key(SDL_SCANCODE_SPACE)};
+    t[idx(Action::Sprint)] = {B::key(SDL_SCANCODE_LSHIFT), B::key(SDL_SCANCODE_RSHIFT)};
+    // SwordAttack and BoomerangThrow ("attack straight ahead") start unbound: the arrow
+    // keys already attack. Players may give them a key in the Controls menu.
+    t[idx(Action::Interact)] = {B::key(SDL_SCANCODE_E)};
+    t[idx(Action::Pause)] = {B::key(SDL_SCANCODE_ESCAPE)};
+    t[idx(Action::AttackUp)] = {B::key(SDL_SCANCODE_UP)};
+    t[idx(Action::AttackDown)] = {B::key(SDL_SCANCODE_DOWN)};
+    t[idx(Action::AttackLeft)] = {B::key(SDL_SCANCODE_LEFT)};
+    t[idx(Action::AttackRight)] = {B::key(SDL_SCANCODE_RIGHT)};
+    t[idx(Action::WeaponMelee)] = {B::key(SDL_SCANCODE_1)};
+    t[idx(Action::WeaponRanged)] = {B::key(SDL_SCANCODE_2)};
+    t[idx(Action::WeaponMagic)] = {B::key(SDL_SCANCODE_3)};
+    return t;
+}
+
+void InputManager::resetToDefaults() {
+    bindings_ = defaultBindings();
+}
+
+RebindResult InputManager::rebind(Action action, const Binding& key) {
+    const BindingTable defaults = defaultBindings();
+    const std::vector<Binding> old = bindings_[idx(action)];
+    const auto uses = [&](std::size_t i) {
+        return i != idx(action) &&
+               std::find(bindings_[i].begin(), bindings_[i].end(), key) != bindings_[i].end();
+    };
+
+    if (old.empty()) { // nothing to swap back, so check nobody would be stranded
+        for (std::size_t i = 0; i < kActionCount; ++i) {
+            if (uses(i) && bindings_[i].size() == 1 && !defaults[i].empty())
+                return {false, static_cast<Action>(i)};
+        }
+    }
+
+    RebindResult result;
+    for (std::size_t i = 0; i < kActionCount; ++i) {
+        if (!uses(i))
+            continue;
+        std::vector<Binding> list;
+        for (Binding b : bindings_[i]) {
+            if (b == key) {
+                if (old.empty())
+                    continue;
+                b = old.front();
+            }
+            if (std::find(list.begin(), list.end(), b) == list.end())
+                list.push_back(b);
+        }
+        bindings_[i] = std::move(list);
+        result.conflict = static_cast<Action>(i);
+    }
+    bindings_[idx(action)] = {key};
+    return result;
+}
+
+void InputManager::applySavedBindings(const BindingTable& saved) {
+    const BindingTable defaults = defaultBindings();
+    bindings_ = defaults;
+    for (std::size_t i = 0; i < kActionCount; ++i) {
+        if (!saved[i].empty())
+            bindings_[i] = saved[i];
+    }
+    for (std::size_t i = 0; i < kActionCount; ++i) {
+        if (!saved[i].empty())
+            continue;
+        for (std::size_t j = 0; j < kActionCount; ++j) {
+            if (saved[j].empty())
+                continue;
+            for (const Binding& claimed : defaults[i])
+                std::erase(bindings_[j], claimed);
+        }
+    }
+    for (std::size_t i = 0; i < kActionCount; ++i) {
+        if (bindings_[i].empty())
+            bindings_[i] = defaults[i];
+    }
 }
 
 void InputManager::setBindings(Action a, std::vector<Binding> bindings) {
@@ -36,10 +103,7 @@ const std::vector<Binding>& InputManager::bindings(Action a) const {
 }
 
 bool InputManager::isDown(const Binding& b) const {
-    if (b.device == Binding::Device::Key) {
-        return b.code >= 0 && b.code < SDL_SCANCODE_COUNT && keys_[b.code];
-    }
-    return b.code >= 0 && b.code < static_cast<int>(mouse_.size()) && mouse_[b.code];
+    return b.code >= 0 && b.code < SDL_SCANCODE_COUNT && keys_[b.code];
 }
 
 void InputManager::dispatch(const Binding& b, bool isPress) {
@@ -74,24 +138,9 @@ void InputManager::processEvent(const SDL_Event& e) {
         dispatch(Binding::key(e.key.scancode), false);
         break;
     }
-    case SDL_EVENT_MOUSE_BUTTON_DOWN: {
-        if (e.button.button >= mouse_.size())
-            break;
-        mouse_[e.button.button] = true;
-        dispatch(Binding::mouse(e.button.button), true);
-        break;
-    }
-    case SDL_EVENT_MOUSE_BUTTON_UP: {
-        if (e.button.button >= mouse_.size())
-            break;
-        mouse_[e.button.button] = false;
-        dispatch(Binding::mouse(e.button.button), false);
-        break;
-    }
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         // Avoid "stuck" keys when the window loses focus mid-press.
         keys_.fill(false);
-        mouse_.fill(false);
         break;
     default:
         break;

@@ -2,6 +2,7 @@
 #include <SDL3/SDL.h>
 #include <array>
 #include <cstddef>
+#include <optional>
 #include <vector>
 
 namespace pp {
@@ -35,19 +36,23 @@ inline constexpr std::array<const char*, kActionCount> kActionIds = {
     "attackUp", "attackDown", "attackLeft", "attackRight",
     "weaponMelee", "weaponRanged", "weaponMagic"};
 
-// A single physical input: a keyboard scancode or a mouse button.
+// A keyboard key bound to an action. Mouse buttons can't be bound: they are reserved for
+// the interface, so no click can ever reach a gameplay action.
 struct Binding {
-    enum class Device { Key, Mouse };
-    Device device = Device::Key;
-    int code = 0;
+    int code = 0; // SDL_Scancode
 
     static Binding key(SDL_Scancode sc) {
-        return {Device::Key, static_cast<int>(sc)};
-    }
-    static Binding mouse(int button) {
-        return {Device::Mouse, button};
+        return {static_cast<int>(sc)};
     }
     bool operator==(const Binding&) const = default;
+};
+
+// One list per action, as stored in the save file.
+using BindingTable = std::array<std::vector<Binding>, kActionCount>;
+
+struct RebindResult {
+    bool applied = true;
+    std::optional<Action> conflict; // the other action that was using the key
 };
 
 class InputManager {
@@ -81,18 +86,26 @@ class InputManager {
     const std::vector<Binding>& bindings(Action a) const;
     void resetToDefaults();
 
+    // Gives `a` the single key `key`. An action already using it takes over `a`'s old key,
+    // or just gives the key up if `a` had none. Refused (nothing changes) when that would
+    // leave an action that needs a key without one.
+    RebindResult rebind(Action a, const Binding& key);
+    // Applies bindings from a save. An empty list means "use the default", and that default
+    // key is taken away from any other action, so old saves can't end up with clashes.
+    void applySavedBindings(const BindingTable& saved);
+
   private:
     static constexpr std::size_t idx(Action a) {
         return static_cast<std::size_t>(a);
     }
     bool isDown(const Binding& b) const;
     void dispatch(const Binding& b, bool isPress);
+    static BindingTable defaultBindings();
 
-    std::array<std::vector<Binding>, kActionCount> bindings_;
+    BindingTable bindings_;
     std::array<bool, SDL_SCANCODE_COUNT> keys_{};
     std::array<bool, SDL_SCANCODE_COUNT> keyEdges_{};
     bool holdEdges_ = false;
-    std::array<bool, 8> mouse_{};
     std::array<bool, kActionCount> pressed_{};
     std::array<bool, kActionCount> released_{};
 };

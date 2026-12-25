@@ -50,14 +50,6 @@ enum SettingsRow {
 };
 
 std::string bindingName(const Binding& b) {
-  if (b.device == Binding::Device::Mouse) {
-    switch (b.code) {
-      case 1: return "Left Click";
-      case 2: return "Middle Click";
-      case 3: return "Right Click";
-      default: return "Mouse " + std::to_string(b.code);
-    }
-  }
   const char* n = SDL_GetScancodeName(static_cast<SDL_Scancode>(b.code));
   return (n && *n) ? n : "?";
 }
@@ -151,11 +143,7 @@ Game::Game() {
       loaded.status == SaveFile::LoadStatus::Recovered) {
     progress_ = loaded.data.progress;
     settings_ = loaded.data.settings;
-    for (std::size_t i = 0; i < kActionCount; ++i) {
-      if (!loaded.data.bindings[i].empty()) {
-        input_.setBindings(static_cast<Action>(i), loaded.data.bindings[i]);
-      }
-    }
+    input_.applySavedBindings(loaded.data.bindings);
   }
   if (!loaded.message.empty()) {
     menuMessage_ = loaded.message;
@@ -438,10 +426,12 @@ std::string Game::keyName(Action a) const {
 // How-to text for an ability, built from the player's CURRENT key bindings.
 std::vector<std::string> Game::abilityDetail(const std::string& id) const {
   const auto keys = [&](Action a) { return bindingList(input_.bindings(a)); };
+  const auto bound = [&](Action a) { return !input_.bindings(a).empty(); };
   if (id == "sword") {
     return {"Strike any of 8 ways: " + keys(Action::AttackUp) + ", " + keys(Action::AttackDown) + ", " +
                 keys(Action::AttackLeft) + ", " + keys(Action::AttackRight) + ".",
-            "Or " + keys(Action::SwordAttack) + " to strike ahead. Chain 3 hits.",
+            bound(Action::SwordAttack) ? "Or " + keys(Action::SwordAttack) + " to strike ahead. Chain 3 hits."
+                                       : std::string("Chain up to 3 hits."),
             "A down-strike on an enemy or spikes bounces you up."};
   }
   if (id == "doubleJump") {
@@ -450,8 +440,10 @@ std::vector<std::string> Game::abilityDetail(const std::string& id) const {
             "The extra jump comes back when you land or bounce off something."};
   }
   if (id == "boomerang") {
-    return {"Throw 8 ways: press " + keys(Action::WeaponRanged) + ", then the arrows,",
-            "or " + keys(Action::BoomerangThrow) + ". It flies straight back to you.",
+    return {"Throw 8 ways: press " + keys(Action::WeaponRanged) + ", then the arrows.",
+            bound(Action::BoomerangThrow)
+                ? "Or " + keys(Action::BoomerangThrow) + " throws straight ahead."
+                : std::string("It flies straight back to you."),
             "It hits on the way out and on the way back.",
             "Throw again once it returns. It also trips switches."};
   }
@@ -539,35 +531,14 @@ void Game::finishCapture(const Binding* binding) {
   enterMenu(State::Controls, static_cast<int>(captureAction_));
 }
 
-void Game::rebind(Action action, const Binding& nb) {
-  const std::vector<Binding> old = input_.bindings(action);
-  const bool hadOld = !old.empty();
-
-  // If another action already uses this input, that action takes over our old
-  // primary binding (a swap), so nothing is ever left unbound.
-  for (std::size_t i = 0; i < kActionCount; ++i) {
-    const Action other = static_cast<Action>(i);
-    if (other == action) continue;
-    std::vector<Binding> list = input_.bindings(other);
-    bool had = false;
-    for (Binding& b : list) {
-      if (b == nb) {
-        had = true;
-        if (hadOld) b = old.front();
-      }
-    }
-    if (!had) continue;
-    std::vector<Binding> unique;  // drop duplicates the swap may have created
-    for (const Binding& b : list) {
-      if (std::find(unique.begin(), unique.end(), b) == unique.end()) unique.push_back(b);
-    }
-    input_.setBindings(other, unique);
-    menuMessage_ = std::string("Swapped with \"") + kActionLabels[i] + "\"";
+void Game::rebind(Action action, const Binding& key) {
+  const RebindResult result = input_.rebind(action, key);
+  if (result.conflict) {
+    const char* other = kActionLabels[static_cast<std::size_t>(*result.conflict)];
+    menuMessage_ = std::string(result.applied ? "Swapped with \"" : "That key is needed by \"") + other + "\"";
     messageTime_ = 3.f;
   }
-
-  input_.setBindings(action, {nb});
-  saveDirty_ = true;
+  if (result.applied) saveDirty_ = true;
 }
 
 void Game::clearHitStop() {
@@ -955,7 +926,7 @@ void Game::handleEvents() {
   while (SDL_PollEvent(&e)) {
     if (e.type == SDL_EVENT_QUIT) running_ = false;
 
-    if (capturing_) {  // waiting for the player to press the new key or button
+    if (capturing_) {  // waiting for the player to press the new key
       if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
         if (e.key.scancode == SDL_SCANCODE_ESCAPE) {
           finishCapture(nullptr);
@@ -963,11 +934,7 @@ void Game::handleEvents() {
           const Binding b = Binding::key(e.key.scancode);
           finishCapture(&b);
         }
-      } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button <= 5) {
-        const Binding b = Binding::mouse(e.button.button);
-        finishCapture(&b);
-      } else if (e.type == SDL_EVENT_KEY_UP || e.type == SDL_EVENT_MOUSE_BUTTON_UP ||
-                 e.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+      } else if (e.type == SDL_EVENT_KEY_UP || e.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
         input_.processEvent(e);  // releases must still arrive, or keys would get stuck
       }
       continue;
@@ -1283,7 +1250,7 @@ void Game::renderMenu(Renderer& r) {
       break;
     case State::Controls:
       title = "CONTROLS";
-      footer = capturing_ ? "Press a key or mouse button...   Esc: cancel" : keyName(Action::Interact) + ": rebind   Esc: back";
+      footer = capturing_ ? "Press a key...   Esc: cancel" : keyName(Action::Interact) + ": rebind   Esc: back";
       break;
     case State::Inventory:
       title = "INVENTORY";

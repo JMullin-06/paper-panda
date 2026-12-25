@@ -14,10 +14,10 @@ Covers roadmap section 5. Phases 1 and 2 are complete. One patch per task, in or
 | Art | Panda and enemy art, Bristle Boar knockback | Done |
 | Fixes | Boar and boomerang knockback, coin and relic counters | Done |
 | P6 | Teaching pass, levels 1 and 2 | Next (needs playthrough notes) |
-| P7 | Teaching pass, levels 3 and 4 | To do |
-| P8 | Level 5 pacing and checkpoints | To do |
-| P9 | Frog Boss presentation and balance | To do |
-| P10 | Final verification | To do |
+| P7 | Teaching pass, levels 3 and 4 | Done |
+| P8 | Level 5 pacing and checkpoints | Done |
+| P9 | Frog Boss presentation and balance | Done |
+| P10 | Final verification | Done |
 
 ## P1. Foreground (done)
 
