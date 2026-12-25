@@ -72,7 +72,7 @@ TEST_F(Island1Readability, NothingToInteractWithSitsBehindTheForeground) {
     }
 }
 
-TEST(Island1Readability, PlatformsContrastWithTheSky) {
+TEST_F(Island1Readability, PlatformsContrastWithTheSky) {
     const Texture tiles =
         renderer().loadImage(gameFile("assets/tilesets/placeholder_tiles.png"));
 
