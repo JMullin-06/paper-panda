@@ -50,6 +50,18 @@ struct Binding {
 // One list per action, as stored in the save file.
 using BindingTable = std::array<std::vector<Binding>, kActionCount>;
 
+// The mouse / trackpad, used only by menus (never bound to an action). Positions are in
+// logical (640x360) coordinates; the flags cover one update step.
+struct Pointer {
+    float x = -1.f, y = -1.f;
+    bool moved = false;                  // the cursor actually changed position
+    bool pressed = false;                // left button went down ...
+    float pressX = -1.f, pressY = -1.f;  // ... here
+    bool released = false;               // left button came up ...
+    float releaseX = -1.f, releaseY = -1.f;
+    int wheel = 0; // whole scroll steps, positive = up
+};
+
 struct RebindResult {
     bool applied = true;
     std::optional<Action> conflict; // the other action that was using the key
@@ -67,6 +79,10 @@ class InputManager {
     bool down(Action a) const;     // currently held
     bool pressed(Action a) const;  // went down since the last endTick()
     bool released(Action a) const; // went up since the last endTick()
+
+    const Pointer& pointer() const {
+        return pointer_;
+    }
 
     // While true, endTick() keeps the press/release edges instead of clearing them.
     // Hit-stop uses this so inputs made during a freeze are delivered afterwards.
@@ -108,6 +124,8 @@ class InputManager {
     bool holdEdges_ = false;
     std::array<bool, kActionCount> pressed_{};
     std::array<bool, kActionCount> released_{};
+    Pointer pointer_;
+    float wheelRemainder_ = 0.f; // trackpads scroll in fractions of a step
 };
 
 } // namespace pp

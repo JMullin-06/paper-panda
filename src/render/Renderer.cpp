@@ -36,6 +36,10 @@ void Renderer::setIntegerScaling(bool on) {
                                         : SDL_LOGICAL_PRESENTATION_LETTERBOX);
 }
 
+void Renderer::toLogical(SDL_Event& e) {
+    SDL_ConvertEventToRenderCoordinates(renderer_.get(), &e);
+}
+
 void Renderer::beginFrame(SDL_Color c) {
     SDL_SetRenderDrawColor(renderer_.get(), c.r, c.g, c.b, c.a);
     SDL_RenderClear(renderer_.get());

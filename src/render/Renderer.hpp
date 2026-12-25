@@ -18,6 +18,9 @@ class Renderer {
     // true: whole-number scales only (pixel-perfect, borders); false: scale to fit.
     void setIntegerScaling(bool on);
 
+    // Rewrites a mouse event's window coordinates into logical ones (letterbox and scaling).
+    void toLogical(SDL_Event& e);
+
     void beginFrame(SDL_Color clear);
     void endFrame();
 

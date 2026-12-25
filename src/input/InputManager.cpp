@@ -138,9 +138,38 @@ void InputManager::processEvent(const SDL_Event& e) {
         dispatch(Binding::key(e.key.scancode), false);
         break;
     }
+    case SDL_EVENT_MOUSE_MOTION:
+        if (e.motion.x != pointer_.x || e.motion.y != pointer_.y) {
+            pointer_.x = e.motion.x;
+            pointer_.y = e.motion.y;
+            pointer_.moved = true;
+        }
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        if (e.button.button != SDL_BUTTON_LEFT)
+            break;
+        pointer_.pressed = true;
+        pointer_.x = pointer_.pressX = e.button.x;
+        pointer_.y = pointer_.pressY = e.button.y;
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        if (e.button.button != SDL_BUTTON_LEFT)
+            break;
+        pointer_.released = true;
+        pointer_.x = pointer_.releaseX = e.button.x;
+        pointer_.y = pointer_.releaseY = e.button.y;
+        break;
+    case SDL_EVENT_MOUSE_WHEEL: {
+        wheelRemainder_ += e.wheel.y;
+        const int steps = static_cast<int>(wheelRemainder_); // toward zero
+        wheelRemainder_ -= static_cast<float>(steps);
+        pointer_.wheel += steps;
+        break;
+    }
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         // Avoid "stuck" keys when the window loses focus mid-press.
         keys_.fill(false);
+        pointer_.pressed = pointer_.released = false;
         break;
     default:
         break;
@@ -148,6 +177,9 @@ void InputManager::processEvent(const SDL_Event& e) {
 }
 
 void InputManager::endTick() {
+    // Clicks are never held over a hit-stop: a click during play must not reach a later menu.
+    pointer_.moved = pointer_.pressed = pointer_.released = false;
+    pointer_.wheel = 0;
     if (holdEdges_)
         return;
     pressed_.fill(false);

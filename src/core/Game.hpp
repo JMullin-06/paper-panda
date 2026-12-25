@@ -15,10 +15,12 @@
 #include "save/SaveFile.hpp"
 #include "settings/Settings.hpp"
 #include "ui/Menu.hpp"
+#include "ui/Navigator.hpp"
 #include "world/LevelSession.hpp"
 #include "world/WorldDatabase.hpp"
 
 #include <cstddef>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -31,7 +33,8 @@ class Game {
     static constexpr int kLogicalH = 360;
     static constexpr double kDt = 1.0 / 60.0; // fixed update step (seconds)
 
-    Game();
+    // `savePath` empty: the per-user save file. Tests pass their own so it is never touched.
+    explicit Game(std::filesystem::path savePath = {});
     ~Game();
     Game(const Game&) = delete;
     Game& operator=(const Game&) = delete;
@@ -39,6 +42,8 @@ class Game {
     void run();
 
   private:
+    friend struct GameTestAccess; // tests/system drives the real screens through this
+
     enum class State {
         // Full-screen menus (no level needed). Keep these first: isMenu() relies on the order.
         MainMenu,
@@ -58,6 +63,11 @@ class Game {
         LevelComplete,
         Dead
     };
+    // Level screens that show buttons over the game.
+    static bool isOverlay(State s) {
+        return s == State::AbilityIntro || s == State::MapPieceReward || s == State::LevelComplete ||
+               s == State::Dead;
+    }
     static bool isMenu(State s) {
         return static_cast<int>(s) <= static_cast<int>(State::Cosmetics);
     }
@@ -69,10 +79,16 @@ class Game {
     void render(float alpha);
     void renderMenu(Renderer& r);
     void renderCounters(Renderer& r);
-    void drawPanel(Renderer& r, const std::vector<std::string>& lines);
-    void drawAbilityIntro(Renderer& r, float alpha);
-    void drawDeathScreen(Renderer& r);
-    void drawMapPieceReward(Renderer& r, float alpha);
+    void drawOverlay(Renderer& r, float alpha);
+
+    // Navigation shared by menus and overlays.
+    NavResult navigate(bool jumpConfirms);
+    MenuFrame menuFrame() const;
+    void openOverlay(State overlay);
+    bool overlayReady() const; // false while its opening animation still ignores input
+    void updateOverlay();
+    std::string overlayTitle() const;
+    std::vector<std::string> overlayLines() const;
 
     // Menus
     void enterMenu(State menuState, int selected = 0);
@@ -132,6 +148,7 @@ class Game {
     InputManager input_;
     Camera camera_{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
     MenuList menu_;
+    Navigator nav_;
     std::string menuMessage_;
     State state_ = State::MainMenu;
     State settingsReturn_ = State::MainMenu; // where Back from Settings goes
