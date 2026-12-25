@@ -1,0 +1,529 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 286283a..8fac6e2 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -116,6 +116,7 @@ add_library(paperpanda_core STATIC
+   src/world/Level.cpp
+   src/world/LevelSession.cpp
+   src/world/LevelProps.cpp
++  src/render/CombatFx.cpp
+   src/gameplay/EnemyDef.cpp
+   src/gameplay/Enemy.cpp
+   src/ui/Hud.cpp
+diff --git a/docs/PHASE3_ROADMAP.md b/docs/PHASE3_ROADMAP.md
+index 8136a2c..471c163 100644
+--- a/docs/PHASE3_ROADMAP.md
++++ b/docs/PHASE3_ROADMAP.md
+@@ -10,8 +10,8 @@ Covers roadmap section 5. Phases 1 and 2 are complete. One patch per task, in or
+ | P2 | Platforms contrast with the background | Done |
+ | P3 | Distinct looks for interactive objects and hazards | Done |
+ | P4 | Way-finding and visual cues | Done |
+-| P5 | Directional combat feedback | Next |
+-| P6 | Teaching pass, levels 1 and 2 | To do |
++| P5 | Directional combat feedback | Done |
++| P6 | Teaching pass, levels 1 and 2 | Next (needs playthrough notes) |
+ | P7 | Teaching pass, levels 3 and 4 | To do |
+ | P8 | Level 5 pacing and checkpoints | To do |
+ | P9 | Frog Boss presentation and balance | To do |
+@@ -47,15 +47,15 @@ Ground is slate grey with a pale lip on every standable surface, in both the day
+ - Coin trails and hint trimming moved to P6 and P7, so each level is edited once, with
+   playthrough notes in hand.
+ 
+-## P5. Combat feedback
++## P5. Combat feedback (done)
+ 
+-- Poses or slash effects for up, down and diagonal attacks (today there are three forward attack
+-  animations: `attack_1` to `attack_3`).
+-- Make the boomerang's return and catch readable (trail, catch flash).
+-- Clear hit feedback on enemies and dummies for all eight directions.
+-- Files: `panda_animations.json`, `Player.cpp`, `Boomerang.cpp`, `Particles`.
+-- Tests: the right effect is chosen for each aim.
+-- Needs: nothing.
++- The sword leaves a dark-edged crescent that follows all eight aims, turns the other way on
++  alternate hits and is gold on the combo finisher.
++- Hits make a short streak and a spark spray along the knockback, including straight up and down.
++- The boomerang has a dark edge and a wider trail: amber going out, cyan coming back. A ring
++  closes on you when you catch it.
++- Effects live in `src/render/CombatFx.cpp`. New sprite poses for up and down attacks are not
++  included; they belong with final character art.
+ 
+ ## P6 and P7. Teaching passes, levels 1 to 4
+ 
+diff --git a/src/gameplay/Boomerang.cpp b/src/gameplay/Boomerang.cpp
+index 303ab38..8723e17 100644
+--- a/src/gameplay/Boomerang.cpp
++++ b/src/gameplay/Boomerang.cpp
+@@ -1,4 +1,5 @@
+ #include "gameplay/Boomerang.hpp"
++#include "render/CombatFx.hpp"
+ 
+ #include "world/Level.hpp"
+ 
+@@ -134,22 +135,31 @@ void Boomerang::render(Renderer& r, const Camera& cam, float alpha) const {
+         return;
+     const SDL_FPoint p{prev_.x + (pos_.x - prev_.x) * alpha, prev_.y + (pos_.y - prev_.y) * alpha};
+ 
+-    for (int i = 0; i < trailCount_; ++i) {
++    // Amber going out, cyan coming home, so you can tell at a glance when it is on its way back.
++    const SDL_Color leg = phase_ == Phase::Return ? fx::kTrailBack : fx::kTrailOut;
++    for (int i = trailCount_ - 1; i >= 0; --i) {
+         const SDL_FPoint t = trail_[static_cast<std::size_t>(i)];
+         const float fade = 1.f - static_cast<float>(i + 1) / static_cast<float>(trailCount_ + 1);
+-        r.fillRect({t.x - 2.f, t.y - 2.f, 4.f, 4.f},
+-                   {255, 200, 120, static_cast<Uint8>(fade * 120.f)}, cam);
++        const float size = 3.f + 6.f * fade;
++        SDL_Color c = leg;
++        c.a = static_cast<Uint8>(80.f + fade * 160.f);
++        r.fillRect({t.x - size * 0.5f, t.y - size * 0.5f, size, size}, c, cam);
+     }
+ 
+     // Two arms of a V, spinning around the center.
+     const float a1 = angle_;
+     const float a2 = angle_ + 1.9f;
+-    for (int i = 1; i <= 4; ++i) {
+-        const float d = static_cast<float>(i) * 2.2f;
+-        r.fillRect({p.x + std::cos(a1) * d - 1.5f, p.y + std::sin(a1) * d - 1.5f, 3.f, 3.f},
+-                   {235, 170, 80, 255}, cam);
+-        r.fillRect({p.x + std::cos(a2) * d - 1.5f, p.y + std::sin(a2) * d - 1.5f, 3.f, 3.f},
+-                   {235, 170, 80, 255}, cam);
++    for (const bool inner : {false, true}) {
++        const float size = inner ? 3.f : 6.f;
++        const SDL_Color color = inner ? SDL_Color{235, 170, 80, 255} : fx::kEdge;
++        for (int i = 0; i <= 4; ++i) {
++            const float d = static_cast<float>(i) * 2.2f;
++            for (const float a : {a1, a2}) {
++                r.fillRect({p.x + std::cos(a) * d - size * 0.5f, p.y + std::sin(a) * d - size * 0.5f,
++                            size, size},
++                           color, cam);
++            }
++        }
+     }
+     r.fillRect({p.x - 2.f, p.y - 2.f, 4.f, 4.f}, {150, 95, 45, 255}, cam);
+ }
+diff --git a/src/gameplay/Player.cpp b/src/gameplay/Player.cpp
+index 963822f..045cab7 100644
+--- a/src/gameplay/Player.cpp
++++ b/src/gameplay/Player.cpp
+@@ -488,7 +488,9 @@ std::optional<SlashVisual> Player::slashVisual(float alpha) const {
+   if (attackTime_ < s.windup) return std::nullopt;
+   const float progress = (attackTime_ - s.windup) / (s.active + sword().slashFade);
+   if (progress >= 1.f) return std::nullopt;
+-  return SlashVisual{strikeAreaAt(renderCenter(alpha), s), progress};
++  const int sweep = (attackStep_ % 2 == 0 ? 1 : -1) * attackFacing_;
++  const bool finisher = attackStep_ + 1 == static_cast<int>(sword().steps.size());
++  return SlashVisual{strikeAreaAt(renderCenter(alpha), s), progress, sweep, finisher};
+ }
+ 
+ // ---------------------------------------------------------------------------
+diff --git a/src/gameplay/Player.hpp b/src/gameplay/Player.hpp
+index 5e0a754..6ab7120 100644
+--- a/src/gameplay/Player.hpp
++++ b/src/gameplay/Player.hpp
+@@ -31,6 +31,8 @@ struct SwordStrike {
+ struct SlashVisual {
+   StrikeArea area;
+   float progress;  // 0 at the start of the active window, 1 when fully faded
++  int sweep = 1;   // which way the blade turns; alternates through the combo
++  bool finisher = false;
+ };
+ 
+ // A throw the player decided to make this tick; LevelSession spawns the projectile.
+diff --git a/src/render/CombatFx.cpp b/src/render/CombatFx.cpp
+new file mode 100644
+index 0000000..341c376
+--- /dev/null
++++ b/src/render/CombatFx.cpp
+@@ -0,0 +1,97 @@
++#include "render/CombatFx.hpp"
++
++#include <algorithm>
++#include <cmath>
++
++namespace pp::fx {
++
++namespace {
++constexpr int kArcPoints = 14;
++
++void dot(Renderer& r, const Camera& cam, SDL_FPoint p, float size, SDL_Color color) {
++    r.fillRect({p.x - size * 0.5f, p.y - size * 0.5f, size, size}, color, cam);
++}
++} // namespace
++
++std::vector<SDL_FPoint> slashArc(const StrikeArea& a, int sweep, float progress) {
++    const float shown = std::clamp(progress * 3.f, 0.f, 1.f); // the swing itself is quick
++    const int count = std::max(2, static_cast<int>(std::ceil(shown * kArcPoints)));
++    // Widest angle that keeps a circle of radius `to` inside the strike's sides.
++    const float half = std::asin(std::min(1.f, a.halfWidth / std::max(a.to, 1.f)));
++    const float side = sweep < 0 ? -1.f : 1.f;
++
++    std::vector<SDL_FPoint> points;
++    points.reserve(static_cast<std::size_t>(count));
++    for (int i = 0; i < count; ++i) {
++        const float t = static_cast<float>(i) / (kArcPoints - 1);
++        const float angle = side * half * (2.f * t - 1.f);
++        const float radius = a.to - 4.f;
++        points.push_back(a.at(radius * std::cos(angle), radius * std::sin(angle)));
++    }
++    return points;
++}
++
++void drawSlash(Renderer& r, const Camera& cam, const StrikeArea& area, int sweep, float progress,
++               bool finisher) {
++    const auto points = slashArc(area, sweep, progress);
++    const Uint8 alpha = static_cast<Uint8>(std::clamp((1.f - progress) * 320.f, 0.f, 255.f));
++    SDL_Color edge = kEdge;
++    SDL_Color core = finisher ? kFinisher : kBlade;
++    edge.a = core.a = alpha;
++    const float width = finisher ? 10.f : 8.f;
++
++    // A tapered blade: thin at the tail, thick at the leading end. Edge first, then the core.
++    for (const bool inner : {false, true}) {
++        for (std::size_t i = 0; i + 1 < points.size(); ++i) {
++            const float t = static_cast<float>(i + 1) / static_cast<float>(points.size());
++            const float size = 2.f + width * t + (inner ? 0.f : 3.f);
++            for (int step = 0; step < 4; ++step) {
++                const float s = static_cast<float>(step) / 4.f;
++                dot(r, cam,
++                    {points[i].x + (points[i + 1].x - points[i].x) * s,
++                     points[i].y + (points[i + 1].y - points[i].y) * s},
++                    size, inner ? core : edge);
++            }
++        }
++    }
++}
++
++SDL_FPoint hitDirection(SDL_FPoint k) {
++    const float length = std::sqrt(k.x * k.x + k.y * k.y);
++    if (length == 0.f)
++        return {1.f, 0.f};
++    return {k.x / length, k.y / length};
++}
++
++void drawImpact(Renderer& r, const Camera& cam, const Impact& impact) {
++    const float t = std::clamp(impact.time / Impact::kDuration, 0.f, 1.f);
++    const float length = 10.f + 16.f * t;
++    const SDL_FPoint d = impact.dir;
++    for (const bool inner : {false, true}) {
++        const float size = (inner ? 4.f : 7.f) * (1.f - 0.6f * t);
++        const SDL_Color color = inner ? kBlade : kEdge;
++        // A long streak along the hit and a short one across it.
++        for (float s = -1.f; s <= 1.f; s += 0.125f) {
++            dot(r, cam, {impact.pos.x + d.x * s * length, impact.pos.y + d.y * s * length}, size,
++                color);
++            dot(r, cam,
++                {impact.pos.x - d.y * s * length * 0.4f, impact.pos.y + d.x * s * length * 0.4f},
++                size, color);
++        }
++    }
++}
++
++void drawCatchRing(Renderer& r, const Camera& cam, SDL_FPoint center, float progress) {
++    const float t = std::clamp(progress, 0.f, 1.f);
++    const float half = 30.f - 18.f * t;
++    SDL_Color edge = kEdge, ring = kTrailBack;
++    edge.a = ring.a = static_cast<Uint8>((1.f - t) * 255.f);
++    const auto box = [&](float h) {
++        return SDL_FRect{center.x - h, center.y - h, 2.f * h, 2.f * h};
++    };
++    r.strokeRect(box(half + 1.f), edge, cam);
++    r.strokeRect(box(half), ring, cam);
++    r.strokeRect(box(half - 1.f), ring, cam);
++}
++
++} // namespace pp::fx
+diff --git a/src/render/CombatFx.hpp b/src/render/CombatFx.hpp
+new file mode 100644
+index 0000000..338f57b
+--- /dev/null
++++ b/src/render/CombatFx.hpp
+@@ -0,0 +1,44 @@
++#pragma once
++// Combat feedback drawing. Every shape has a dark edge and a light core so it reads against both
++// the pale day sky and dusk.
++#include "combat/Hit.hpp"
++#include "core/Camera.hpp"
++#include "render/Renderer.hpp"
++
++#include <vector>
++
++namespace pp::fx {
++
++inline constexpr SDL_Color kEdge{42, 36, 48, 255};
++inline constexpr SDL_Color kBlade{255, 250, 235, 255};
++inline constexpr SDL_Color kFinisher{255, 214, 90, 255};  // the last hit of the combo
++inline constexpr SDL_Color kTrailOut{255, 176, 60, 255};  // boomerang flying out
++inline constexpr SDL_Color kTrailBack{90, 225, 255, 255}; // and homing back to you
++
++// The crescent a sword swing has drawn so far, as points from its start to its leading end.
++// It follows the aim in all eight directions and never leaves the strike area. `sweep` (+1 / -1)
++// is which way round it turns; `progress` runs 0..1.
++std::vector<SDL_FPoint> slashArc(const StrikeArea& area, int sweep, float progress);
++void drawSlash(Renderer& r, const Camera& cam, const StrikeArea& area, int sweep, float progress,
++               bool finisher);
++
++// A short burst where a hit lands, stretched along the way the target was struck.
++struct Impact {
++    static constexpr float kDuration = 0.12f;
++    SDL_FPoint pos{};
++    SDL_FPoint dir{1.f, 0.f}; // unit length
++    float time = 0.f;
++
++    bool done() const {
++        return time >= kDuration;
++    }
++};
++
++// The unit direction of a knockback; `{1, 0}` if there is none.
++SDL_FPoint hitDirection(SDL_FPoint knockback);
++void drawImpact(Renderer& r, const Camera& cam, const Impact& impact);
++
++// A ring that closes on the player as the boomerang is caught; `progress` runs 0..1.
++void drawCatchRing(Renderer& r, const Camera& cam, SDL_FPoint center, float progress);
++
++} // namespace pp::fx
+diff --git a/src/world/LevelSession.cpp b/src/world/LevelSession.cpp
+index 5b39ac8..57c9fba 100644
+--- a/src/world/LevelSession.cpp
++++ b/src/world/LevelSession.cpp
+@@ -19,32 +19,6 @@ SDL_FPoint feetOf(const TiledObject& o) {
+   return {o.bounds.x + o.bounds.w * 0.5f, o.bounds.y + o.bounds.h};
+ }
+ 
+-// Placeholder slash: a lens of strips that sweeps outward from the body and fades.
+-void drawSlash(Renderer& r, const Camera& cam, const SlashVisual& s) {
+-  constexpr int kStrips = 8;
+-  constexpr float kDot = 4.f;
+-  const float reveal = std::min(1.f, s.progress * 3.f);
+-  const int shown = std::max(1, static_cast<int>(std::ceil(reveal * kStrips)));
+-  const Uint8 alpha = static_cast<Uint8>(std::clamp((1.f - s.progress) * 235.f, 0.f, 255.f));
+-  const SDL_Color color{255, 250, 235, alpha};
+-  const StrikeArea& a = s.area;
+-  const float step = (a.to - a.from) / static_cast<float>(kStrips);
+-
+-  for (int i = 0; i < shown; ++i) {
+-    const float lens =
+-        std::sin((static_cast<float>(i) + 0.5f) / static_cast<float>(kStrips) * std::numbers::pi_v<float>);
+-    const float half = std::max(1.f, a.halfWidth * lens);
+-    // Small squares, so the same code draws level, upright and diagonal slashes.
+-    for (float along = a.from + step * static_cast<float>(i); along < a.from + step * static_cast<float>(i + 1);
+-         along += kDot) {
+-      for (float across = -half; across < half; across += kDot) {
+-        const SDL_FPoint p = a.at(along + kDot * 0.5f, across + kDot * 0.5f);
+-        r.fillRect({p.x - kDot * 0.5f, p.y - kDot * 0.5f, kDot, kDot}, color, cam);
+-      }
+-    }
+-  }
+-}
+-
+ // Applies one weapon hit (sword strike or boomerang leg) to every living target
+ // it overlaps (once per attack id, enforced by each target) and spawns feedback.
+ bool overlaps(const SDL_FRect& area, const SDL_FRect& box) { return SDL_HasRectIntersectionFloat(&area, &box); }
+@@ -60,7 +34,7 @@ SDL_FRect impactRect(const StrikeArea& area, const SDL_FRect& box) { return impa
+ 
+ template <class T, class Area>
+ void hitTargets(std::vector<T>& targets, const Area& area, const Hit& hit,
+-                ParticleSystem& particles, float& shake, std::vector<Sfx>& sfx) {
++                ParticleSystem& particles, std::vector<fx::Impact>& impacts, float& shake, std::vector<Sfx>& sfx) {
+   for (T& t : targets) {
+     if (t.dead()) continue;
+     const SDL_FRect box = t.hurtbox();
+@@ -75,9 +49,10 @@ void hitTargets(std::vector<T>& targets, const Area& area, const Hit& hit,
+       sfx.push_back(t.dead() ? Sfx::EnemyDie : Sfx::Hit);
+     }
+ 
+-    const float dir = hit.knockback.x >= 0.f ? 1.f : -1.f;
+-    particles.burst({overlap.x + overlap.w * 0.5f, overlap.y + overlap.h * 0.5f}, 8,
+-                    {255, 240, 200, 255}, 160.f, 0.35f, {dir * 60.f, -40.f});
++    const SDL_FPoint at{overlap.x + overlap.w * 0.5f, overlap.y + overlap.h * 0.5f};
++    const SDL_FPoint dir = fx::hitDirection(hit.knockback);
++    particles.burst(at, 8, {255, 240, 200, 255}, 120.f, 0.35f, {dir.x * 110.f, dir.y * 110.f});
++    impacts.push_back({at, dir});
+     shake = std::max(shake, t.dead() ? 4.f : 1.5f);
+     if (t.dead()) {
+       particles.burst({box.x + box.w * 0.5f, box.y + box.h * 0.5f}, 30, {220, 200, 160, 255}, 220.f,
+@@ -355,6 +330,8 @@ void LevelSession::respawnPlayer() {
+   }
+   projectiles_.clear();
+   pulses_.clear();
++  impacts_.clear();
++  catchTime_ = kCatchRingTime;
+   particles_.clear();
+ }
+ 
+@@ -392,6 +369,7 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
+   if (boomerang_.update(dt, level_, playerCenter)) {
+     player_.onBoomerangCaught();
+     sfx_.push_back(Sfx::Catch);
++    catchTime_ = 0.f;
+     particles_.burst(playerCenter, 6, {255, 190, 90, 255}, 120.f, 0.25f);
+   }
+   if (const auto p = boomerang_.consumeBounce()) {
+@@ -417,6 +395,7 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
+     if (g.open) g.openAmount = std::min(1.f, g.openAmount + dt / kGateOpenTime);
+   }
+   particles_.update(dt);
++  updateImpacts(dt);
+   for (props::LinkPulse& p : pulses_) {
+     p.time += dt;
+     if (p.done()) particles_.burst(p.to, 16, p.color, 150.f, 0.45f);
+@@ -664,10 +643,10 @@ void LevelSession::resolveSwordHits() {
+   const auto strike = player_.activeStrike();
+   if (!strike) return;
+   const std::size_t sfxBefore = sfx_.size();
+-  hitTargets(dummies_, strike->area, strike->hit, particles_, shake_, sfx_);
+-  hitTargets(enemies_, strike->area, strike->hit, particles_, shake_, sfx_);
+-  hitTargets(bosses_, strike->area, strike->hit, particles_, shake_, sfx_);
+-  hitTargets(breakables_, strike->area, strike->hit, particles_, shake_, sfx_);
++  hitTargets(dummies_, strike->area, strike->hit, particles_, impacts_, shake_, sfx_);
++  hitTargets(enemies_, strike->area, strike->hit, particles_, impacts_, shake_, sfx_);
++  hitTargets(bosses_, strike->area, strike->hit, particles_, impacts_, shake_, sfx_);
++  hitTargets(breakables_, strike->area, strike->hit, particles_, impacts_, shake_, sfx_);
+   for (Projectile& p : projectiles_) {  // slash enemy shots out of the air
+     const SDL_FRect pr = p.rect();
+     if (!strike->area.overlaps(pr)) continue;
+@@ -695,19 +674,19 @@ void LevelSession::resolveBoomerangHits() {
+   // A wall stops the boomerang just short of the wall's hurtbox, so breakables
+   // are also tested where it actually struck.
+   const auto wallStrike = boomerang_.consumeWallStrike();
+-  if (wallStrike) hitTargets(breakables_, wallStrike->box, wallStrike->hit, particles_, shake_, sfx_);
++  if (wallStrike) hitTargets(breakables_, wallStrike->box, wallStrike->hit, particles_, impacts_, shake_, sfx_);
+   const SDL_FRect box = boomerang_.hitbox();
+   const Hit hit = boomerang_.currentHit();
+-  hitTargets(dummies_, box, hit, particles_, shake_, sfx_);
+-  hitTargets(enemies_, box, hit, particles_, shake_, sfx_);
+-  hitTargets(bosses_, box, hit, particles_, shake_, sfx_);
++  hitTargets(dummies_, box, hit, particles_, impacts_, shake_, sfx_);
++  hitTargets(enemies_, box, hit, particles_, impacts_, shake_, sfx_);
++  hitTargets(bosses_, box, hit, particles_, impacts_, shake_, sfx_);
+   if (wallStrike) {  // one bounce is one hit: the return leg must not count it again
+     for (Breakable& b : breakables_) {
+       const SDL_FRect wall = b.hurtbox();
+       if (SDL_HasRectIntersectionFloat(&wallStrike->box, &wall)) b.ignoreAttack(hit.attackId);
+     }
+   }
+-  hitTargets(breakables_, box, hit, particles_, shake_, sfx_);
++  hitTargets(breakables_, box, hit, particles_, impacts_, shake_, sfx_);
+   for (Projectile& p : projectiles_) {
+     const SDL_FRect pr = p.rect();
+     if (!SDL_HasRectIntersectionFloat(&box, &pr)) continue;
+@@ -756,6 +735,12 @@ void LevelSession::activateSwitch(Switch& s) {
+   }
+ }
+ 
++void LevelSession::updateImpacts(float dt) {
++  for (fx::Impact& i : impacts_) i.time += dt;
++  std::erase_if(impacts_, [](const fx::Impact& i) { return i.done(); });
++  catchTime_ = std::min(kCatchRingTime, catchTime_ + dt);
++}
++
+ void LevelSession::damagePlayer(int amount, float knockDir) {
+   if (!player_.takeDamage(amount, knockDir)) return;
+   const SDL_FRect b = player_.bounds();
+@@ -834,9 +819,16 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
+     const SDL_FPoint sq = player_.squash();
+     r.drawSprite(playerSheet, player_.frame(), sp.x, sp.y, player_.facingLeft(), cam, sq.x, sq.y);
+   }
+-  if (const auto slash = player_.slashVisual(alpha)) drawSlash(r, cam, *slash);
++  if (const auto slash = player_.slashVisual(alpha)) {
++    fx::drawSlash(r, cam, slash->area, slash->sweep, slash->progress, slash->finisher);
++  }
+   boomerang_.render(r, cam, alpha);
+   particles_.render(r, cam);
++  for (const fx::Impact& i : impacts_) fx::drawImpact(r, cam, i);
++  if (catchTime_ < kCatchRingTime) {
++    const SDL_FRect b = player_.bounds();
++    fx::drawCatchRing(r, cam, {b.x + b.w * 0.5f, b.y + b.h * 0.5f}, catchTime_ / kCatchRingTime);
++  }
+   for (const props::LinkPulse& p : pulses_) props::drawPulse(r, cam, p);
+   for (const Secret& s : secrets_) drawSecretCover(r, cam, s.rect, level_.tileW(), s.cover, level_.tint());
+ 
+diff --git a/src/world/LevelSession.hpp b/src/world/LevelSession.hpp
+index 0c923ed..cadef91 100644
+--- a/src/world/LevelSession.hpp
++++ b/src/world/LevelSession.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+ #include "world/LevelProps.hpp"
++#include "render/CombatFx.hpp"
+ #include "audio/Sfx.hpp"
+ #include "gameplay/AbilityInfo.hpp"
+ #include "gameplay/AbilityPickup.hpp"
+@@ -65,7 +66,7 @@ public:
+   // Lever-to-gate sparks currently in flight.
+   std::size_t linkPulseCount() const { return pulses_.size(); }
+   // Cosmetic-only step, used while gameplay is frozen (intro panel, death, level complete).
+-  void updateEffects(float dt) { particles_.update(dt); level_.update(dt); }
++  void updateEffects(float dt) { particles_.update(dt); updateImpacts(dt); level_.update(dt); }
+   // After a death: revive the player at the respawn point and reset every enemy.
+   void respawnPlayer();
+ 
+@@ -198,6 +199,7 @@ private:
+   void applyFx(const FxCue& fx);
+   void damagePlayer(int amount, float knockDir);
+   void activateSwitch(Switch& s);
++  void updateImpacts(float dt);
+ 
+   // Declaration order is destruction order in reverse:
+   // player's body, then the level's bodies, then the physics world.
+@@ -222,6 +224,9 @@ private:
+   float clock_ = 0.f;            // seconds of level time, for looping visuals
+   bool exitNeedsClear_ = false;  // LevelExit property needsEnemiesDefeated
+   ParticleSystem particles_;
++  std::vector<fx::Impact> impacts_;
++  static constexpr float kCatchRingTime = 0.2f;
++  float catchTime_ = kCatchRingTime;  // counts up from 0 after each catch
+   SDL_FPoint respawnFeet_{};  // level spawn until a checkpoint is touched
+   float shake_ = 0.f;
+   const AbilityInfo* lastUnlocked_ = nullptr;
+diff --git a/tests/unit/gameplay/CombatFxTest.cpp b/tests/unit/gameplay/CombatFxTest.cpp
+new file mode 100644
+index 0000000..cbf94ae
+--- /dev/null
++++ b/tests/unit/gameplay/CombatFxTest.cpp
+@@ -0,0 +1,46 @@
++#include "render/CombatFx.hpp"
++
++#include <cmath>
++#include <gtest/gtest.h>
++
++namespace pp {
++namespace {
++
++TEST(CombatFx, SlashStaysInsideTheStrikeAndPointsWhereYouAimInAllEightDirections) {
++    for (int x = -1; x <= 1; ++x) {
++        for (int y = -1; y <= 1; ++y) {
++            if (x == 0 && y == 0)
++                continue;
++            const StrikeArea area{{100.f, 100.f}, Aim{x, y}.direction(), 10.f, 54.f, 24.f};
++            const auto points = fx::slashArc(area, 1, 1.f);
++            ASSERT_GE(points.size(), 2u);
++            for (const SDL_FPoint& p : points) {
++                const float dx = p.x - 100.f, dy = p.y - 100.f;
++                const float along = dx * area.dir.x + dy * area.dir.y;
++                const float across = dy * area.dir.x - dx * area.dir.y;
++                EXPECT_GT(along, area.from) << x << "," << y;
++                EXPECT_LE(along, area.to) << x << "," << y;
++                EXPECT_LE(std::fabs(across), area.halfWidth) << x << "," << y;
++            }
++        }
++    }
++}
++
++TEST(CombatFx, SlashGrowsAndAlternateSwingsSweepTheOtherWay) {
++    const StrikeArea area{{0.f, 0.f}, {1.f, 0.f}, 10.f, 54.f, 24.f};
++    EXPECT_LT(fx::slashArc(area, 1, 0.05f).size(), fx::slashArc(area, 1, 0.5f).size());
++    EXPECT_LT(fx::slashArc(area, 1, 0.5f).front().y, 0.f);
++    EXPECT_GT(fx::slashArc(area, -1, 0.5f).front().y, 0.f);
++}
++
++TEST(CombatFx, HitSparksFollowTheKnockback) {
++    EXPECT_FLOAT_EQ(fx::hitDirection({0.f, -200.f}).y, -1.f);
++    EXPECT_FLOAT_EQ(fx::hitDirection({0.f, -200.f}).x, 0.f);
++    EXPECT_FLOAT_EQ(fx::hitDirection({-50.f, 0.f}).x, -1.f);
++    const SDL_FPoint diagonal = fx::hitDirection({100.f, 100.f});
++    EXPECT_NEAR(std::hypot(diagonal.x, diagonal.y), 1.f, 1e-5f);
++    EXPECT_FLOAT_EQ(fx::hitDirection({0.f, 0.f}).x, 1.f);
++}
++
++} // namespace
++} // namespace pp

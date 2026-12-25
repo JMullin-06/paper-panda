@@ -13,7 +13,7 @@ using test::kDt;
 
 namespace {
 const char* kLevel5 = "levels/bamboo_forest/level_05.tmj";
-constexpr float kFloor = 640.f;
+constexpr float kFloor = 352.f;
 constexpr float kBossX = 6160.f;  // Level 5's boss spawn
 }  // namespace
 

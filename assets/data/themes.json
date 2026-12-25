@@ -6,11 +6,11 @@
       "back": [
         { "image": "assets/backgrounds/bamboo/mountains.png",   "parallax": 0.08, "tint": [255, 255, 255, 225] },
         { "image": "assets/backgrounds/bamboo/mist.png",        "parallax": 0.15, "autoscroll": 6, "tint": [255, 255, 255, 170] },
-        { "image": "assets/backgrounds/bamboo/stalks_far.png",  "parallax": 0.30 },
-        { "image": "assets/backgrounds/bamboo/stalks_near.png", "parallax": 0.55 }
+        { "image": "assets/backgrounds/bamboo/stalks_far.png",  "parallax": 0.30, "tint": [255, 255, 255, 150] },
+        { "image": "assets/backgrounds/bamboo/stalks_near.png", "parallax": 0.55, "tint": [255, 255, 255, 165] }
       ],
       "front": [
-        { "image": "assets/backgrounds/bamboo/foreground.png",  "parallax": 1.35, "tint": [255, 255, 255, 235] }
+        { "image": "assets/backgrounds/bamboo/foreground.png",  "parallax": 1.35, "anchor": "ground", "tint": [255, 255, 255, 235] }
       ],
       "ambient": { "kind": "leaf", "count": 28,
                    "colors": [[120, 160, 80], [160, 185, 90], [205, 170, 80]],
@@ -28,7 +28,7 @@
         { "image": "assets/backgrounds/bamboo/stalks_near.png", "parallax": 0.55, "tint": [75, 55, 95, 255] }
       ],
       "front": [
-        { "image": "assets/backgrounds/bamboo/foreground.png",  "parallax": 1.35, "tint": [70, 50, 90, 240] }
+        { "image": "assets/backgrounds/bamboo/foreground.png",  "parallax": 1.35, "anchor": "ground", "tint": [70, 50, 90, 240] }
       ],
       "ambient": { "kind": "mote", "count": 24,
                    "colors": [[255, 230, 140], [255, 200, 110]],

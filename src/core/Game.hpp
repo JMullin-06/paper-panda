@@ -68,6 +68,7 @@ class Game {
     void updateCamera(float alpha, float frameDt); // once per rendered frame
     void render(float alpha);
     void renderMenu(Renderer& r);
+    void renderCounters(Renderer& r);
     void drawPanel(Renderer& r, const std::vector<std::string>& lines);
     void drawAbilityIntro(Renderer& r, float alpha);
     void drawDeathScreen(Renderer& r);

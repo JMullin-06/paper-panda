@@ -162,3 +162,16 @@ TEST_F(BoomerangFlight, ArrowsSwingInsteadWhileTheSwordIsInHand) {
     EXPECT_FALSE(flying());
     EXPECT_TRUE(session->player().attacking());
 }
+
+TEST_F(BoomerangFlight, BothLegsPushAwayFromTheThrower) {
+    open();
+    session->player().teleportToFeet({800.f, 320.f});
+    launch(SDL_SCANCODE_RIGHT);
+    EXPECT_GT(session->boomerang().currentHit().knockback.x, 0.f);
+    while (session->boomerang().phase() == Boomerang::Phase::Out) tick();
+    tick();
+    ASSERT_EQ(session->boomerang().phase(), Boomerang::Phase::Return);
+    const Hit back = session->boomerang().currentHit();
+    EXPECT_GT(back.knockback.x, 0.f) << "still away from the panda, not towards it";
+    EXPECT_LT(back.travelX, 0.f) << "shields still see it coming from the far side";
+}

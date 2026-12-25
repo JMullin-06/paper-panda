@@ -134,21 +134,21 @@ void Platform::render(Renderer& r, const Camera& cam, float alpha) const {
       y += fallOffset_;
       a = static_cast<Uint8>(std::clamp(timer_ / kFallTime, 0.f, 1.f) * 255.f);
     }
-    r.fillRect({x, y, size_.x, size_.y}, {165, 150, 120, a}, cam);
-    r.fillRect({x, y, size_.x, 3.f}, {200, 188, 150, a}, cam);
+    r.fillRect({x, y, size_.x, size_.y}, {172, 108, 70, a}, cam);
+    r.fillRect({x, y, size_.x, 3.f}, {232, 176, 122, a}, cam);
     for (float cx = x + 10.f; cx < x + size_.x - 4.f; cx += 16.f) {  // cracks
-      r.fillRect({cx, y + 3.f, 2.f, size_.y - 3.f}, {110, 98, 80, a}, cam);
+      r.fillRect({cx, y + 3.f, 2.f, size_.y - 3.f}, {92, 50, 34, a}, cam);
     }
     return;
   }
 
   const float x = prev_.x + (pos_.x - prev_.x) * alpha;
   const float y = prev_.y + (pos_.y - prev_.y) * alpha;
-  r.fillRect({x, y, size_.x, size_.y}, {140, 100, 62, 255}, cam);
-  r.fillRect({x, y, size_.x, 3.f}, {190, 150, 100, 255}, cam);
-  r.fillRect({x, y + size_.y - 2.f, size_.x, 2.f}, {95, 68, 42, 255}, cam);
-  for (float px = x + 8.f; px < x + size_.x - 4.f; px += 16.f) {  // plank seams
-    r.fillRect({px, y + 3.f, 2.f, size_.y - 5.f}, {100, 72, 46, 255}, cam);
+  r.fillRect({x, y, size_.x, size_.y}, {66, 104, 140, 255}, cam);
+  r.fillRect({x, y, size_.x, 3.f}, {186, 224, 244, 255}, cam);
+  r.fillRect({x, y + size_.y - 2.f, size_.x, 2.f}, {34, 56, 80, 255}, cam);
+  for (float px = x + 8.f; px < x + size_.x - 4.f; px += 16.f) {  // rivet lines
+    r.fillRect({px, y + 3.f, 2.f, size_.y - 5.f}, {44, 72, 100, 255}, cam);
   }
 }
 

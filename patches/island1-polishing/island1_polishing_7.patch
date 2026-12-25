@@ -1,0 +1,297 @@
+diff --git a/assets/data/enemies.json b/assets/data/enemies.json
+index d68197d..39cf3f3 100644
+--- a/assets/data/enemies.json
++++ b/assets/data/enemies.json
+@@ -19,7 +19,7 @@
+       "reactionTime": 0.5, "chaseSpeed": 85,
+       "attackRange": 90, "attackWindup": 0.5, "attackActive": 0.35,
+       "attackRecovery": 0.6, "attackCooldown": 1.2, "lungeSpeed": 300,
+-      "hurtStun": 0.22, "knockbackResist": 0.2, "deathTime": 0.6
++      "hurtStun": 0.3, "knockbackResist": 0.0, "deathTime": 0.6
+     },
+ 
+     "thorn_archer": {
+diff --git a/docs/PHASE3_ROADMAP.md b/docs/PHASE3_ROADMAP.md
+index b803d1e..c2fd06e 100644
+--- a/docs/PHASE3_ROADMAP.md
++++ b/docs/PHASE3_ROADMAP.md
+@@ -12,6 +12,7 @@ Covers roadmap section 5. Phases 1 and 2 are complete. One patch per task, in or
+ | P4 | Way-finding and visual cues | Done |
+ | P5 | Directional combat feedback | Done |
+ | Art | Panda and enemy art, Bristle Boar knockback | Done |
++| Fixes | Boar and boomerang knockback, coin and relic counters | Done |
+ | P6 | Teaching pass, levels 1 and 2 | Next (needs playthrough notes) |
+ | P7 | Teaching pass, levels 3 and 4 | To do |
+ | P8 | Level 5 pacing and checkpoints | To do |
+@@ -65,9 +66,16 @@ Ground is slate grey with a pale lip on every standable surface, in both the day
+   separate jump, fall, hurt, swing, throw, crouch and wall-slide poses.
+ - All five enemies have detailed outlined art in `src/gameplay/EnemyArt.cpp`, chosen by `look`
+   in `enemies.json`. The Frog Boss and training dummies are unchanged.
+-- Bristle Boar `knockbackResist` 0.6 -> 0.2 and `hurtStun` 0.18 -> 0.22. A hit can now push it
++- Bristle Boar knockback raised (values updated below). A hit can now push it
+   off a ledge; check the boar fights.
+ 
++## Knockback and counters (done, from playtesting)
++
++- The boomerang pushes targets away from the panda on both legs; before, the return leg pulled
++  them back. Shields still judge a hit by which way the boomerang is flying.
++- The Bristle Boar uses the moss beetle's values (`knockbackResist` 0, `hurtStun` 0.3).
++- Coin and relic totals (`found/total`) sit top right on every screen, including menus.
++
+ ## P6 and P7. Teaching passes, levels 1 to 4
+ 
+ For each level: clear start and end, a safe place to try the new skill before it matters, fair
+diff --git a/src/combat/Hit.hpp b/src/combat/Hit.hpp
+index ff96a71..b6cd698 100644
+--- a/src/combat/Hit.hpp
++++ b/src/combat/Hit.hpp
+@@ -82,6 +82,9 @@ struct Hit {
+     int damage = 0;
+     SDL_FPoint knockback{};     // px/s impulse for the target
+     std::uint32_t attackId = 0; // unique per swing, so a target is hit once per attack
++    // Which way the weapon was travelling (-1 / +1), when that differs from the way it pushes.
++    // Shields judge the side of a hit by this; 0 means "same as the knockback".
++    float travelX = 0.f;
+ };
+ 
+ // Anything a weapon can hit: training dummies now, enemies and breakables later.
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index bbcfa43..aab4ec4 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -1266,7 +1266,7 @@ void Game::renderMenu(Renderer& r) {
+       break;
+     case State::WorldSelect:
+       title = "SELECT WORLD";
+-      footer = "Coins: " + std::to_string(progress_.coins()) + "    Esc: back";
++      footer = "Esc: back";
+       break;
+     case State::ConfirmNew:
+       title = "ERASE PROGRESS?";
+@@ -1274,7 +1274,7 @@ void Game::renderMenu(Renderer& r) {
+       break;
+     case State::LevelSelect:
+       title = worlds_.worlds()[worldIndex_].name;
+-      footer = "Coins: " + std::to_string(progress_.coins()) + "    Esc: back";
++      footer = "Esc: back";
+       break;
+     case State::Settings:
+       title = "SETTINGS";
+@@ -1287,11 +1287,11 @@ void Game::renderMenu(Renderer& r) {
+       break;
+     case State::Inventory:
+       title = "INVENTORY";
+-      footer = "Coins: " + std::to_string(progress_.coins()) + "    " + keyName(Action::Interact) + ": open   Esc: back";
++      footer = keyName(Action::Interact) + ": open   Esc: back";
+       break;
+     case State::Shop:
+       title = "COIN SHOP";
+-      footer = "Coins: " + std::to_string(progress_.coins()) + "    " + keyName(Action::Interact) + ": buy   Esc: back";
++      footer = keyName(Action::Interact) + ": buy   Esc: back";
+       break;
+     case State::Cosmetics:
+       title = "COSMETICS";
+@@ -1312,12 +1312,18 @@ void Game::renderMenu(Renderer& r) {
+   }
+ }
+ 
++void Game::renderCounters(Renderer& r) {
++  drawCounters(r, progress_.coins(), static_cast<int>(progress_.relics().size()),
++               static_cast<int>(items_.relics().size()), kLogicalW);
++}
++
+ void Game::render(float alpha) {
+   Renderer& r = *renderer_;
+   r.beginFrame({235, 225, 200, 255});  // paper-ish background
+ 
+   if (isMenu(state_) || !session_) {
+     renderMenu(r);
++    renderCounters(r);
+     r.endFrame();
+     return;
+   }
+@@ -1328,7 +1334,7 @@ void Game::render(float alpha) {
+   if (backdrop_) backdrop_->renderFront(r, camera_, levelH);
+ 
+   const Player& player = session_->player();
+-  drawHud(r, player, progress_.coins(), kLogicalW, kLogicalH);
++  drawHud(r, player, kLogicalW, kLogicalH);
+   if (toastTime_ > 0.f) {
+     r.drawLabel((static_cast<float>(kLogicalW) - static_cast<float>(toastMessage_.size() * 8)) * 0.5f,
+                 14.f, toastMessage_);
+@@ -1386,6 +1392,7 @@ void Game::render(float alpha) {
+     lines.emplace_back(hasNextLevel() ? key + ": next level   Esc: level select" : key + ": level select");
+     drawPanel(r, lines);
+   }
++  renderCounters(r);  // last, so no overlay covers them
+   r.endFrame();
+ }
+ 
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index 73d2cb6..b215cbc 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -68,6 +68,7 @@ class Game {
+     void updateCamera(float alpha, float frameDt); // once per rendered frame
+     void render(float alpha);
+     void renderMenu(Renderer& r);
++    void renderCounters(Renderer& r);
+     void drawPanel(Renderer& r, const std::vector<std::string>& lines);
+     void drawAbilityIntro(Renderer& r, float alpha);
+     void drawDeathScreen(Renderer& r);
+diff --git a/src/gameplay/Boomerang.cpp b/src/gameplay/Boomerang.cpp
+index 8723e17..3c96437 100644
+--- a/src/gameplay/Boomerang.cpp
++++ b/src/gameplay/Boomerang.cpp
+@@ -49,16 +49,20 @@ SDL_FRect Boomerang::hitbox() const {
+ }
+ 
+ Hit Boomerang::currentHit() const {
+-    // Knocks the way it is travelling. A (near) vertical flight has no sideways push, so like an
+-    // up or down sword strike it gets past shields.
++    // Both legs knock the target away from the thrower: coming back, that is against the flight,
++    // so the return hit doesn't undo the outbound one. Shields still judge by the flight. A (near)
++    // vertical flight has no sideways push, so like an up or down sword strike it gets past them.
+     float x = dir_.x;
+     if (phase_ == Phase::Return) {
+         const float speed = std::sqrt(vel_.x * vel_.x + vel_.y * vel_.y);
+         x = speed > 0.f ? vel_.x / speed : static_cast<float>(-facing_);
+     }
+     const float sx = std::fabs(x) > 0.3f ? (x > 0.f ? 1.f : -1.f) : 0.f;
+-    return Hit{
+-        cfg_->damage + bonus_, {cfg_->knockback.x * sx, cfg_->knockback.y}, kIdBit | (leg_ & 0x7FFFFFFFu)};
++    const float away = phase_ == Phase::Return ? -sx : sx;
++    return Hit{cfg_->damage + bonus_,
++               {cfg_->knockback.x * away, cfg_->knockback.y},
++               kIdBit | (leg_ & 0x7FFFFFFFu),
++               sx};
+ }
+ 
+ std::optional<SDL_FPoint> Boomerang::consumeBounce() {
+diff --git a/src/gameplay/Enemy.cpp b/src/gameplay/Enemy.cpp
+index 876c6e7..054c104 100644
+--- a/src/gameplay/Enemy.cpp
++++ b/src/gameplay/Enemy.cpp
+@@ -67,8 +67,9 @@ bool Enemy::takeHit(const Hit& hit) {
+   // A shield stops hits from the front. The hit pushes the enemy away from the
+   // attacker, so the attacker stands on the opposite side of the push. Up and
+   // down strikes have no horizontal push and slip past.
+-  if (def_->shielded && hit.knockback.x != 0.f) {
+-    const int attackerSide = hit.knockback.x > 0.f ? -1 : 1;
++  const float travel = hit.travelX != 0.f ? hit.travelX : hit.knockback.x;
++  if (def_->shielded && travel != 0.f) {
++    const int attackerSide = travel > 0.f ? -1 : 1;
+     if (attackerSide == facing_) {
+       blockFlash_ = 0.12f;
+       block_ = SDL_FPoint{x_ + static_cast<float>(facing_) * def_->width * 0.5f,
+diff --git a/src/ui/Hud.cpp b/src/ui/Hud.cpp
+index bca569d..dcbb75e 100644
+--- a/src/ui/Hud.cpp
++++ b/src/ui/Hud.cpp
+@@ -31,7 +31,35 @@ void drawBossBar(Renderer& r, int logicalW, const std::string& name, float fract
+     }
+ }
+ 
+-void drawHud(Renderer& r, const Player& player, int coins, int logicalW, int logicalH) {
++void drawCounters(Renderer& r, int coins, int relicsFound, int relicsTotal, int logicalW) {
++    const Camera screen{static_cast<float>(logicalW), 360.f};
++    constexpr float kPad = 8.f;
++    const std::string coinText = std::to_string(coins);
++    const std::string relicText = std::to_string(relicsFound) + "/" + std::to_string(relicsTotal);
++    // Both rows share a left edge for their icons, so they line up as the numbers grow.
++    const float textW = static_cast<float>(std::max(coinText.size(), relicText.size()) * 8);
++    const float x = static_cast<float>(logicalW) - kPad - textW;
++
++    r.drawLabel(x, kPad + 3.f, coinText);
++    r.fillRect({x - 18.f, kPad, 12.f, 14.f}, {120, 80, 20, 255}, screen);
++    r.fillRect({x - 17.f, kPad + 1.f, 10.f, 12.f}, {250, 205, 60, 255}, screen);
++
++    // Relic: a violet gem.
++    const float gx = x - 12.f, gy = kPad + 20.f;
++    r.drawLabel(x, gy + 3.f, relicText);
++    for (const bool inner : {false, true}) {
++        const float grow = inner ? 0.f : 1.f;
++        const SDL_Color c = inner ? SDL_Color{190, 140, 255, 255} : SDL_Color{50, 30, 70, 255};
++        for (int row = 0; row < 7; ++row) {
++            const float half = static_cast<float>(row < 3 ? 3 + row * 2 : 13 - row * 2) * 0.5f;
++            const float top = gy + static_cast<float>(row) * 2.f;
++            r.fillRect({gx - half - grow, top - grow, 2.f * (half + grow), 2.f + 2.f * grow}, c,
++                       screen);
++        }
++    }
++}
++
++void drawHud(Renderer& r, const Player& player, int logicalW, int logicalH) {
+     // A camera at (0,0) makes world-space draw calls behave as screen space.
+     const Camera screen{static_cast<float>(logicalW), static_cast<float>(logicalH)};
+     constexpr float kPad = 8.f;
+@@ -48,14 +76,6 @@ void drawHud(Renderer& r, const Player& player, int coins, int logicalW, int log
+             r.fillRect({x + 2.f, kPad + 2.f, 4.f, 3.f}, {255, 170, 150, 255}, screen);
+     }
+ 
+-    // Coin counter, top right.
+-    const std::string text = std::to_string(coins);
+-    const float textW = static_cast<float>(text.size() * 8);
+-    const float cx = static_cast<float>(logicalW) - kPad - textW;
+-    r.drawLabel(cx, kPad + 3.f, text);
+-    r.fillRect({cx - 18.f, kPad, 12.f, 14.f}, {120, 80, 20, 255}, screen);
+-    r.fillRect({cx - 17.f, kPad + 1.f, 10.f, 12.f}, {250, 205, 60, 255}, screen);
+-
+     // Weapon slots 1-3 (the active one is framed), then the jump boots.
+     static constexpr SDL_Color kTints[kWeaponSlots] = {
+         {255, 220, 110, 255}, {255, 160, 80, 255}, {190, 140, 255, 255}};
+diff --git a/src/ui/Hud.hpp b/src/ui/Hud.hpp
+index 60cfb7d..dec4e8d 100644
+--- a/src/ui/Hud.hpp
++++ b/src/ui/Hud.hpp
+@@ -7,7 +7,10 @@
+ namespace pp {
+ 
+ // Screen-space HUD: health and ability slots. Placeholder art (plain rectangles).
+-void drawHud(Renderer& r, const Player& player, int coins, int logicalW, int logicalH);
++void drawHud(Renderer& r, const Player& player, int logicalW, int logicalH);
++
++// Coin and relic totals, top right. Drawn over every screen.
++void drawCounters(Renderer& r, int coins, int relicsFound, int relicsTotal, int logicalW);
+ 
+ // Boss health bar (top center). `reveal` (0..1) animates the bar filling in during the intro.
+ void drawBossBar(Renderer& r, int logicalW, const std::string& name, float fraction, float reveal,
+diff --git a/tests/integration/gameplay/BoarKnockbackTest.cpp b/tests/integration/gameplay/BoarKnockbackTest.cpp
+index 598158b..e4a7828 100644
+--- a/tests/integration/gameplay/BoarKnockbackTest.cpp
++++ b/tests/integration/gameplay/BoarKnockbackTest.cpp
+@@ -43,6 +43,13 @@ TEST_F(BoarKnockback, TheComboFinisherPushesItFurther) {
+     EXPECT_GT(pushedBy(Hit{18, {380.f, -220.f}, 1}), ordinary + 15.f);
+ }
+ 
++TEST_F(BoarKnockback, ItTakesKnockbackLikeTheMossBeetle) {
++    const EnemyDef& boar = *db.find("bristle_boar");
++    const EnemyDef& beetle = *db.find("moss_beetle");
++    EXPECT_FLOAT_EQ(boar.knockbackResist, beetle.knockbackResist);
++    EXPECT_FLOAT_EQ(boar.hurtStun, beetle.hurtStun);
++}
++
+ TEST_F(BoarKnockback, EveryShippedEnemyHasItsOwnLook) {
+     std::set<EnemyLook> looks;
+     for (const char* id :
+diff --git a/tests/integration/gameplay/BoomerangFlightTest.cpp b/tests/integration/gameplay/BoomerangFlightTest.cpp
+index 1c7a8f8..a6eca0b 100644
+--- a/tests/integration/gameplay/BoomerangFlightTest.cpp
++++ b/tests/integration/gameplay/BoomerangFlightTest.cpp
+@@ -162,3 +162,16 @@ TEST_F(BoomerangFlight, ArrowsSwingInsteadWhileTheSwordIsInHand) {
+     EXPECT_FALSE(flying());
+     EXPECT_TRUE(session->player().attacking());
+ }
++
++TEST_F(BoomerangFlight, BothLegsPushAwayFromTheThrower) {
++    open();
++    session->player().teleportToFeet({800.f, 320.f});
++    launch(SDL_SCANCODE_RIGHT);
++    EXPECT_GT(session->boomerang().currentHit().knockback.x, 0.f);
++    while (session->boomerang().phase() == Boomerang::Phase::Out) tick();
++    tick();
++    ASSERT_EQ(session->boomerang().phase(), Boomerang::Phase::Return);
++    const Hit back = session->boomerang().currentHit();
++    EXPECT_GT(back.knockback.x, 0.f) << "still away from the panda, not towards it";
++    EXPECT_LT(back.travelX, 0.f) << "shields still see it coming from the far side";
++}

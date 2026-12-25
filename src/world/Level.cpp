@@ -1,4 +1,5 @@
 #include "world/Level.hpp"
+#include "world/LevelProps.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -237,15 +238,8 @@ void Level::render(Renderer& r, const Camera& cam) const {
         }
     }
 
-    if (exit_) { // placeholder door
-        const SDL_FRect& e = *exit_;
-        const SDL_Color frame =
-            exitActive_ ? SDL_Color{150, 100, 40, 255} : SDL_Color{80, 75, 80, 255};
-        const SDL_Color inner =
-            exitActive_ ? SDL_Color{230, 190, 70, 255} : SDL_Color{50, 48, 55, 255};
-        r.fillRect(e, frame, cam);
-        r.fillRect({e.x + 4.f, e.y + 4.f, e.w - 8.f, e.h - 4.f}, inner, cam);
-    }
+    if (exit_)
+        props::drawExit(r, cam, *exit_, exitActive_, time_);
 }
 
 } // namespace pp

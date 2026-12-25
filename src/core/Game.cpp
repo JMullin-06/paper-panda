@@ -1266,7 +1266,7 @@ void Game::renderMenu(Renderer& r) {
       break;
     case State::WorldSelect:
       title = "SELECT WORLD";
-      footer = "Coins: " + std::to_string(progress_.coins()) + "    Esc: back";
+      footer = "Esc: back";
       break;
     case State::ConfirmNew:
       title = "ERASE PROGRESS?";
@@ -1274,7 +1274,7 @@ void Game::renderMenu(Renderer& r) {
       break;
     case State::LevelSelect:
       title = worlds_.worlds()[worldIndex_].name;
-      footer = "Coins: " + std::to_string(progress_.coins()) + "    Esc: back";
+      footer = "Esc: back";
       break;
     case State::Settings:
       title = "SETTINGS";
@@ -1287,11 +1287,11 @@ void Game::renderMenu(Renderer& r) {
       break;
     case State::Inventory:
       title = "INVENTORY";
-      footer = "Coins: " + std::to_string(progress_.coins()) + "    " + keyName(Action::Interact) + ": open   Esc: back";
+      footer = keyName(Action::Interact) + ": open   Esc: back";
       break;
     case State::Shop:
       title = "COIN SHOP";
-      footer = "Coins: " + std::to_string(progress_.coins()) + "    " + keyName(Action::Interact) + ": buy   Esc: back";
+      footer = keyName(Action::Interact) + ": buy   Esc: back";
       break;
     case State::Cosmetics:
       title = "COSMETICS";
@@ -1312,12 +1312,18 @@ void Game::renderMenu(Renderer& r) {
   }
 }
 
+void Game::renderCounters(Renderer& r) {
+  drawCounters(r, progress_.coins(), static_cast<int>(progress_.relics().size()),
+               static_cast<int>(items_.relics().size()), kLogicalW);
+}
+
 void Game::render(float alpha) {
   Renderer& r = *renderer_;
   r.beginFrame({235, 225, 200, 255});  // paper-ish background
 
   if (isMenu(state_) || !session_) {
     renderMenu(r);
+    renderCounters(r);
     r.endFrame();
     return;
   }
@@ -1328,7 +1334,7 @@ void Game::render(float alpha) {
   if (backdrop_) backdrop_->renderFront(r, camera_, levelH);
 
   const Player& player = session_->player();
-  drawHud(r, player, progress_.coins(), kLogicalW, kLogicalH);
+  drawHud(r, player, kLogicalW, kLogicalH);
   if (toastTime_ > 0.f) {
     r.drawLabel((static_cast<float>(kLogicalW) - static_cast<float>(toastMessage_.size() * 8)) * 0.5f,
                 14.f, toastMessage_);
@@ -1386,6 +1392,7 @@ void Game::render(float alpha) {
     lines.emplace_back(hasNextLevel() ? key + ": next level   Esc: level select" : key + ": level select");
     drawPanel(r, lines);
   }
+  renderCounters(r);  // last, so no overlay covers them
   r.endFrame();
 }
 

@@ -62,6 +62,7 @@ class Level3Run : public test::HeadlessTest {
     struct Outcome {
         bool reachedExit = false;
         int ticks = 0;
+        int sparks = 0;
     };
 
     // Walks right and stops at the spikes. With `throwBoomerang` it throws at the lever meanwhile.
@@ -100,8 +101,10 @@ class Level3Run : public test::HeadlessTest {
             }
             if (cooldown > 0) --cooldown;
             if (holdJump > 0 && --holdJump == 0) keys.release(SDL_SCANCODE_SPACE);
+            const std::size_t sparksBefore = session->linkPulseCount();
             const auto ev = session->update(keys.input(), kDt);
             keys.endTick();
+            if (session->linkPulseCount() > sparksBefore) ++out.sparks;
             if (ev == LevelSession::Event::ReachedExit) {
                 out.reachedExit = true;
                 break;
@@ -126,6 +129,8 @@ TEST_F(Level3Run, TheGateStaysShutWithoutTheBoomerang) {
 TEST_F(Level3Run, HittingTheLeverWithTheBoomerangOpensTheWayToTheExit) {
     const Outcome o = run(/*throwBoomerang=*/true);
     EXPECT_TRUE(o.reachedExit) << "gave up after " << o.ticks << " ticks";
+    EXPECT_EQ(o.sparks, 1) << "one spark, however often the used lever is hit";
+    EXPECT_EQ(session->linkPulseCount(), 0u) << "the spark has arrived and gone";
 }
 
 TEST_F(Level3Run, TheBoomerangKillsTheBat) {

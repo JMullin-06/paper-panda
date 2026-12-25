@@ -31,7 +31,35 @@ void drawBossBar(Renderer& r, int logicalW, const std::string& name, float fract
     }
 }
 
-void drawHud(Renderer& r, const Player& player, int coins, int logicalW, int logicalH) {
+void drawCounters(Renderer& r, int coins, int relicsFound, int relicsTotal, int logicalW) {
+    const Camera screen{static_cast<float>(logicalW), 360.f};
+    constexpr float kPad = 8.f;
+    const std::string coinText = std::to_string(coins);
+    const std::string relicText = std::to_string(relicsFound) + "/" + std::to_string(relicsTotal);
+    // Both rows share a left edge for their icons, so they line up as the numbers grow.
+    const float textW = static_cast<float>(std::max(coinText.size(), relicText.size()) * 8);
+    const float x = static_cast<float>(logicalW) - kPad - textW;
+
+    r.drawLabel(x, kPad + 3.f, coinText);
+    r.fillRect({x - 18.f, kPad, 12.f, 14.f}, {120, 80, 20, 255}, screen);
+    r.fillRect({x - 17.f, kPad + 1.f, 10.f, 12.f}, {250, 205, 60, 255}, screen);
+
+    // Relic: a violet gem.
+    const float gx = x - 12.f, gy = kPad + 20.f;
+    r.drawLabel(x, gy + 3.f, relicText);
+    for (const bool inner : {false, true}) {
+        const float grow = inner ? 0.f : 1.f;
+        const SDL_Color c = inner ? SDL_Color{190, 140, 255, 255} : SDL_Color{50, 30, 70, 255};
+        for (int row = 0; row < 7; ++row) {
+            const float half = static_cast<float>(row < 3 ? 3 + row * 2 : 13 - row * 2) * 0.5f;
+            const float top = gy + static_cast<float>(row) * 2.f;
+            r.fillRect({gx - half - grow, top - grow, 2.f * (half + grow), 2.f + 2.f * grow}, c,
+                       screen);
+        }
+    }
+}
+
+void drawHud(Renderer& r, const Player& player, int logicalW, int logicalH) {
     // A camera at (0,0) makes world-space draw calls behave as screen space.
     const Camera screen{static_cast<float>(logicalW), static_cast<float>(logicalH)};
     constexpr float kPad = 8.f;
@@ -47,14 +75,6 @@ void drawHud(Renderer& r, const Player& player, int coins, int logicalW, int log
         if (full)
             r.fillRect({x + 2.f, kPad + 2.f, 4.f, 3.f}, {255, 170, 150, 255}, screen);
     }
-
-    // Coin counter, top right.
-    const std::string text = std::to_string(coins);
-    const float textW = static_cast<float>(text.size() * 8);
-    const float cx = static_cast<float>(logicalW) - kPad - textW;
-    r.drawLabel(cx, kPad + 3.f, text);
-    r.fillRect({cx - 18.f, kPad, 12.f, 14.f}, {120, 80, 20, 255}, screen);
-    r.fillRect({cx - 17.f, kPad + 1.f, 10.f, 12.f}, {250, 205, 60, 255}, screen);
 
     // Weapon slots 1-3 (the active one is framed), then the jump boots.
     static constexpr SDL_Color kTints[kWeaponSlots] = {

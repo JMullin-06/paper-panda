@@ -488,7 +488,9 @@ std::optional<SlashVisual> Player::slashVisual(float alpha) const {
   if (attackTime_ < s.windup) return std::nullopt;
   const float progress = (attackTime_ - s.windup) / (s.active + sword().slashFade);
   if (progress >= 1.f) return std::nullopt;
-  return SlashVisual{strikeAreaAt(renderCenter(alpha), s), progress};
+  const int sweep = (attackStep_ % 2 == 0 ? 1 : -1) * attackFacing_;
+  const bool finisher = attackStep_ + 1 == static_cast<int>(sword().steps.size());
+  return SlashVisual{strikeAreaAt(renderCenter(alpha), s), progress, sweep, finisher};
 }
 
 // ---------------------------------------------------------------------------

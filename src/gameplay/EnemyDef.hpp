@@ -1,4 +1,5 @@
 #pragma once
+#include "gameplay/EnemyArt.hpp"
 #include <SDL3/SDL.h>
 #include <filesystem>
 #include <string>
@@ -13,6 +14,7 @@ struct EnemyDef {
   float width = 24.f;
   float height = 24.f;
   SDL_Color color{90, 140, 70, 255};
+  EnemyLook look = EnemyLook::Beetle;  // which art enemies.json picks
 
   int contactDamage = 1;
   int lungeDamage = 0;  // damage during the attack's active window; 0 = use contactDamage

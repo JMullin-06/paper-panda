@@ -11,11 +11,11 @@
     "slashFade": 0.08,
     "steps": [
       { "animation": "attack_1", "damage": 10, "knockback": [220, -120],
-        "windup": 0.06, "active": 0.08, "recovery": 0.14, "reach": 34, "arc": 30, "lunge": 90 },
+        "windup": 0.06, "active": 0.08, "recovery": 0.14, "reach": 34, "arc": 30, "lunge": 0 },
       { "animation": "attack_2", "damage": 10, "knockback": [220, -120],
-        "windup": 0.05, "active": 0.08, "recovery": 0.14, "reach": 36, "arc": 32, "lunge": 100 },
+        "windup": 0.05, "active": 0.08, "recovery": 0.14, "reach": 36, "arc": 32, "lunge": 0 },
       { "animation": "attack_3", "damage": 18, "knockback": [380, -220],
-        "windup": 0.09, "active": 0.10, "recovery": 0.22, "reach": 44, "arc": 38, "lunge": 160 }
+        "windup": 0.09, "active": 0.10, "recovery": 0.22, "reach": 44, "arc": 38, "lunge": 0 }
     ]
   },
   "boomerang": {

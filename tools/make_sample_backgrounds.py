@@ -105,20 +105,21 @@ def stalks(count, width, color, band, seed, h=480):
 
 
 def foreground():
-    h = 480
+    # Low plants only. The layer is anchored to the bottom of the level and must stay shorter
+    # than the two-tile (64 px) ground, so it never covers the player or anything above the floor.
+    h = 52
     c = Canvas(W, h)
     dark, mid = (38, 62, 46, 255), (54, 86, 60, 255)
-    for x, width in ((0, 22), (614, 26)):  # thick stalks at the edges
-        c.rect(x, 0, width, h, dark)
-        c.rect(x + 2, 0, 3, h, mid)
-        for y in range(40, h, 90):
-            c.rect(x - 1, y, width + 2, 4, mid)
     random.seed(5)
-    for i in range(60):  # hanging leaves from the top
-        x, length = random.randrange(W), random.randrange(20, 70)
-        for k in range(length):
-            wk = max(1, 6 - k * 6 // length)
-            c.rect(x - wk // 2 + int(math.sin(k * 0.1 + i) * 3), k, wk, 1, dark)
+    for _ in range(26):  # tufts of grass, with room between them
+        x = random.randrange(W)
+        for blade in range(random.randrange(3, 7)):
+            length = random.randrange(14, h - 2)
+            lean = random.uniform(-0.35, 0.35)
+            color = dark if blade % 2 else mid
+            for k in range(length):
+                width = max(1, 4 - k * 4 // length)
+                c.rect((x + blade * 4 + int(lean * k)) % W, h - 1 - k, width, 1, color)
     return c
 
 

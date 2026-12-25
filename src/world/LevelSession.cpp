@@ -1,4 +1,5 @@
 #include "world/LevelSession.hpp"
+#include "world/LevelProps.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -18,74 +19,6 @@ SDL_FPoint feetOf(const TiledObject& o) {
   return {o.bounds.x + o.bounds.w * 0.5f, o.bounds.y + o.bounds.h};
 }
 
-// Placeholder slash: a lens of strips that sweeps outward from the body and fades.
-void drawSlash(Renderer& r, const Camera& cam, const SlashVisual& s) {
-  constexpr int kStrips = 8;
-  constexpr float kDot = 4.f;
-  const float reveal = std::min(1.f, s.progress * 3.f);
-  const int shown = std::max(1, static_cast<int>(std::ceil(reveal * kStrips)));
-  const Uint8 alpha = static_cast<Uint8>(std::clamp((1.f - s.progress) * 235.f, 0.f, 255.f));
-  const SDL_Color color{255, 250, 235, alpha};
-  const StrikeArea& a = s.area;
-  const float step = (a.to - a.from) / static_cast<float>(kStrips);
-
-  for (int i = 0; i < shown; ++i) {
-    const float lens =
-        std::sin((static_cast<float>(i) + 0.5f) / static_cast<float>(kStrips) * std::numbers::pi_v<float>);
-    const float half = std::max(1.f, a.halfWidth * lens);
-    // Small squares, so the same code draws level, upright and diagonal slashes.
-    for (float along = a.from + step * static_cast<float>(i); along < a.from + step * static_cast<float>(i + 1);
-         along += kDot) {
-      for (float across = -half; across < half; across += kDot) {
-        const SDL_FPoint p = a.at(along + kDot * 0.5f, across + kDot * 0.5f);
-        r.fillRect({p.x - kDot * 0.5f, p.y - kDot * 0.5f, kDot, kDot}, color, cam);
-      }
-    }
-  }
-}
-
-// Placeholder spikes: a dark base with a row of three-tier spikes.
-void drawHazard(Renderer& r, const Camera& cam, const SDL_FRect& h) {
-  const float q = h.h * 0.25f;
-  r.fillRect({h.x, h.y + 3.f * q, h.w, q}, {90, 70, 70, 255}, cam);
-  for (float x = h.x; x + 8.f <= h.x + h.w + 0.01f; x += 8.f) {
-    r.fillRect({x + 1.f, h.y + 2.f * q, 6.f, q}, {170, 170, 182, 255}, cam);
-    r.fillRect({x + 2.f, h.y + q, 4.f, q}, {195, 195, 206, 255}, cam);
-    r.fillRect({x + 3.f, h.y, 2.f, q}, {225, 225, 235, 255}, cam);
-  }
-}
-
-// Wooden gate that retracts upward as `open` goes 0 -> 1.
-void drawGate(Renderer& r, const Camera& cam, const SDL_FRect& g, float open) {
-  const float h = g.h * (1.f - open);
-  if (h <= 0.5f) return;
-  r.fillRect({g.x, g.y, g.w, h}, {118, 84, 54, 255}, cam);
-  for (float y = g.y + 6.f; y < g.y + h - 2.f; y += 16.f) {
-    r.fillRect({g.x, y, g.w, 3.f}, {75, 52, 34, 255}, cam);
-  }
-  r.fillRect({g.x, g.y, 3.f, h}, {75, 52, 34, 255}, cam);
-  r.fillRect({g.x + g.w - 3.f, g.y, 3.f, h}, {75, 52, 34, 255}, cam);
-}
-
-// A post topped with an orb: red when off, green when on.
-void drawSwitch(Renderer& r, const Camera& cam, const SDL_FRect& rc, bool on, float flash, float clock) {
-  const float cx = rc.x + rc.w * 0.5f;
-  const float base = rc.y + rc.h;
-  const SDL_Color orb = flash > 0.f ? SDL_Color{255, 255, 255, 255}
-                        : on        ? SDL_Color{90, 210, 100, 255}
-                                    : SDL_Color{210, 70, 60, 255};
-  r.fillRect({cx - 7.f, base - 5.f, 14.f, 5.f}, {85, 70, 60, 255}, cam);
-  r.fillRect({cx - 2.f, rc.y + 14.f, 4.f, std::max(0.f, rc.h - 18.f)}, {110, 90, 70, 255}, cam);
-  r.fillRect({cx - 8.f, rc.y, 16.f, 16.f}, {40, 30, 25, 255}, cam);
-  r.fillRect({cx - 6.f, rc.y + 2.f, 12.f, 12.f}, orb, cam);
-  if (!on) {  // a pulsing ring says "hit me"
-    const float pulse = 0.5f + 0.5f * std::sin(clock * 6.f);
-    const auto a = static_cast<Uint8>(90.f + 150.f * pulse);
-    const float grow = 2.f + 2.f * pulse;
-    r.strokeRect({cx - 8.f - grow, rc.y - grow, 16.f + 2.f * grow, 16.f + 2.f * grow}, {255, 225, 110, a}, cam);
-  }
-}
-
 // Applies one weapon hit (sword strike or boomerang leg) to every living target
 // it overlaps (once per attack id, enforced by each target) and spawns feedback.
 bool overlaps(const SDL_FRect& area, const SDL_FRect& box) { return SDL_HasRectIntersectionFloat(&area, &box); }
@@ -101,7 +34,7 @@ SDL_FRect impactRect(const StrikeArea& area, const SDL_FRect& box) { return impa
 
 template <class T, class Area>
 void hitTargets(std::vector<T>& targets, const Area& area, const Hit& hit,
-                ParticleSystem& particles, float& shake, std::vector<Sfx>& sfx) {
+                ParticleSystem& particles, std::vector<fx::Impact>& impacts, float& shake, std::vector<Sfx>& sfx) {
   for (T& t : targets) {
     if (t.dead()) continue;
     const SDL_FRect box = t.hurtbox();
@@ -116,9 +49,10 @@ void hitTargets(std::vector<T>& targets, const Area& area, const Hit& hit,
       sfx.push_back(t.dead() ? Sfx::EnemyDie : Sfx::Hit);
     }
 
-    const float dir = hit.knockback.x >= 0.f ? 1.f : -1.f;
-    particles.burst({overlap.x + overlap.w * 0.5f, overlap.y + overlap.h * 0.5f}, 8,
-                    {255, 240, 200, 255}, 160.f, 0.35f, {dir * 60.f, -40.f});
+    const SDL_FPoint at{overlap.x + overlap.w * 0.5f, overlap.y + overlap.h * 0.5f};
+    const SDL_FPoint dir = fx::hitDirection(hit.knockback);
+    particles.burst(at, 8, {255, 240, 200, 255}, 120.f, 0.35f, {dir.x * 110.f, dir.y * 110.f});
+    impacts.push_back({at, dir});
     shake = std::max(shake, t.dead() ? 4.f : 1.5f);
     if (t.dead()) {
       particles.burst({box.x + box.w * 0.5f, box.y + box.h * 0.5f}, 30, {220, 200, 160, 255}, 220.f,
@@ -241,6 +175,7 @@ LevelSession::LevelSession(Renderer& renderer, const std::filesystem::path& mapF
                    where.c_str(), o->name.c_str(), target.c_str());
     }
     switches_.push_back(Switch{rect, target});
+    switches_.back().reach = static_cast<float>(o->properties.getNumber("reach", 0.0));
   }
 
   for (const TiledObject* o : level_.objectsOfType("Coin")) {
@@ -395,6 +330,9 @@ void LevelSession::respawnPlayer() {
     for (const int id : sealBlockers_) level_.setBlockerOpen(id, true);
   }
   projectiles_.clear();
+  pulses_.clear();
+  impacts_.clear();
+  catchTime_ = kCatchRingTime;
   particles_.clear();
 }
 
@@ -432,6 +370,7 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
   if (boomerang_.update(dt, level_, playerCenter)) {
     player_.onBoomerangCaught();
     sfx_.push_back(Sfx::Catch);
+    catchTime_ = 0.f;
     particles_.burst(playerCenter, 6, {255, 190, 90, 255}, 120.f, 0.25f);
   }
   if (const auto p = boomerang_.consumeBounce()) {
@@ -457,6 +396,12 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
     if (g.open) g.openAmount = std::min(1.f, g.openAmount + dt / kGateOpenTime);
   }
   particles_.update(dt);
+  updateImpacts(dt);
+  for (props::LinkPulse& p : pulses_) {
+    p.time += dt;
+    if (p.done()) particles_.burst(p.to, 16, p.color, 150.f, 0.45f);
+  }
+  std::erase_if(pulses_, [](const props::LinkPulse& p) { return p.done(); });
 
   resolveSwordHits();
   resolveBoomerangHits();
@@ -699,10 +644,10 @@ void LevelSession::resolveSwordHits() {
   const auto strike = player_.activeStrike();
   if (!strike) return;
   const std::size_t sfxBefore = sfx_.size();
-  hitTargets(dummies_, strike->area, strike->hit, particles_, shake_, sfx_);
-  hitTargets(enemies_, strike->area, strike->hit, particles_, shake_, sfx_);
-  hitTargets(bosses_, strike->area, strike->hit, particles_, shake_, sfx_);
-  hitTargets(breakables_, strike->area, strike->hit, particles_, shake_, sfx_);
+  hitTargets(dummies_, strike->area, strike->hit, particles_, impacts_, shake_, sfx_);
+  hitTargets(enemies_, strike->area, strike->hit, particles_, impacts_, shake_, sfx_);
+  hitTargets(bosses_, strike->area, strike->hit, particles_, impacts_, shake_, sfx_);
+  hitTargets(breakables_, strike->area, strike->hit, particles_, impacts_, shake_, sfx_);
   for (Projectile& p : projectiles_) {  // slash enemy shots out of the air
     const SDL_FRect pr = p.rect();
     if (!strike->area.overlaps(pr)) continue;
@@ -730,19 +675,19 @@ void LevelSession::resolveBoomerangHits() {
   // A wall stops the boomerang just short of the wall's hurtbox, so breakables
   // are also tested where it actually struck.
   const auto wallStrike = boomerang_.consumeWallStrike();
-  if (wallStrike) hitTargets(breakables_, wallStrike->box, wallStrike->hit, particles_, shake_, sfx_);
+  if (wallStrike) hitTargets(breakables_, wallStrike->box, wallStrike->hit, particles_, impacts_, shake_, sfx_);
   const SDL_FRect box = boomerang_.hitbox();
   const Hit hit = boomerang_.currentHit();
-  hitTargets(dummies_, box, hit, particles_, shake_, sfx_);
-  hitTargets(enemies_, box, hit, particles_, shake_, sfx_);
-  hitTargets(bosses_, box, hit, particles_, shake_, sfx_);
+  hitTargets(dummies_, box, hit, particles_, impacts_, shake_, sfx_);
+  hitTargets(enemies_, box, hit, particles_, impacts_, shake_, sfx_);
+  hitTargets(bosses_, box, hit, particles_, impacts_, shake_, sfx_);
   if (wallStrike) {  // one bounce is one hit: the return leg must not count it again
     for (Breakable& b : breakables_) {
       const SDL_FRect wall = b.hurtbox();
       if (SDL_HasRectIntersectionFloat(&wallStrike->box, &wall)) b.ignoreAttack(hit.attackId);
     }
   }
-  hitTargets(breakables_, box, hit, particles_, shake_, sfx_);
+  hitTargets(breakables_, box, hit, particles_, impacts_, shake_, sfx_);
   for (Projectile& p : projectiles_) {
     const SDL_FRect pr = p.rect();
     if (!SDL_HasRectIntersectionFloat(&box, &pr)) continue;
@@ -753,7 +698,8 @@ void LevelSession::resolveBoomerangHits() {
 
   for (Switch& s : switches_) {
     if (s.on) continue;
-    if (SDL_HasRectIntersectionFloat(&box, &s.rect)) activateSwitch(s);
+    const SDL_FRect hit = s.hitRect();
+    if (SDL_HasRectIntersectionFloat(&box, &hit)) activateSwitch(s);
   }
 }
 
@@ -772,17 +718,29 @@ void LevelSession::activateSwitch(Switch& s) {
   sfx_.push_back(Sfx::SwitchOn);
   s.on = true;
   s.flash = 0.2f;
-  particles_.burst({s.rect.x + s.rect.w * 0.5f, s.rect.y + 8.f}, 14, {110, 230, 120, 255}, 150.f,
-                   0.5f, {0.f, -40.f});
+  std::vector<std::string> gateIds;
+  for (const Gate& g : gates_) gateIds.push_back(g.id);
+  const SDL_Color accent = props::kLinkColors[props::linkIndex(gateIds, s.target)];
+  const SDL_FPoint lever{s.rect.x + s.rect.w * 0.5f, s.rect.y + 8.f};
+  particles_.burst(lever, 14, accent, 150.f, 0.5f, {0.f, -40.f});
   for (Gate& g : gates_) {
     if (g.id != s.target || g.open) continue;
     g.open = true;
     sfx_.push_back(Sfx::GateOpen);
+    // Aim for the part of the gate level with the lever: tall gates run far off screen.
+    const float y = std::clamp(lever.y, g.rect.y, g.rect.y + g.rect.h);
+    pulses_.push_back({lever, {g.rect.x + g.rect.w * 0.5f, y}, accent});
     level_.setBlockerOpen(g.blocker, true);
     particles_.burst({g.rect.x + g.rect.w * 0.5f, g.rect.y + g.rect.h * 0.5f}, 24,
                      {170, 130, 90, 255}, 160.f, 0.6f);
     shake_ = std::max(shake_, 3.f);
   }
+}
+
+void LevelSession::updateImpacts(float dt) {
+  for (fx::Impact& i : impacts_) i.time += dt;
+  std::erase_if(impacts_, [](const fx::Impact& i) { return i.done(); });
+  catchTime_ = std::min(kCatchRingTime, catchTime_ + dt);
 }
 
 void LevelSession::damagePlayer(int amount, float knockDir) {
@@ -831,10 +789,17 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
                           float alpha, bool debugBoxes) const {
   level_.render(r, cam);
   for (const Platform& p : platforms_) p.render(r, cam, alpha);
-  for (const Gate& g : gates_) drawGate(r, cam, g.rect, g.openAmount);
+  std::vector<std::string> gateIds;
+  for (const Gate& g : gates_) gateIds.push_back(g.id);
+  const auto accent = [&](const std::string& id) {
+    return props::kLinkColors[props::linkIndex(gateIds, id)];
+  };
+  for (const Gate& g : gates_) props::drawGate(r, cam, g.rect, g.openAmount, accent(g.id));
   for (const Checkpoint& c : checkpoints_) c.render(r, cam);
-  for (const Hazard& h : hazards_) drawHazard(r, cam, h.rect);
-  for (const Switch& s : switches_) drawSwitch(r, cam, s.rect, s.on, s.flash, clock_);
+  for (const Hazard& h : hazards_) props::drawSpikes(r, cam, h.rect);
+  for (const Switch& s : switches_) {
+    props::drawLever(r, cam, s.rect, s.on, s.flash, clock_, accent(s.target));
+  }
   for (const AbilityPickup& p : pickups_) p.render(r, cam);
   for (const Coin& c : coins_) c.render(r, cam);
   for (const Collectible& c : collectibles_) c.render(r, cam);
@@ -843,7 +808,7 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
   for (const Breakable& b : breakables_) b.render(r, cam);
   for (const Projectile& p : projectiles_) p.render(r, cam);
   if (fightStarted_ && !bossHandled_) {
-    for (const SDL_FRect& s : sealRects_) drawGate(r, cam, s, 0.f);  // sealed behind you
+    for (const SDL_FRect& s : sealRects_) props::drawGate(r, cam, s, 0.f, props::kSpikeBody);  // sealed behind you
   }
   for (const Boss& b : bosses_) b.render(r, cam);
   if (mapPiece_) mapPiece_->render(r, cam);
@@ -853,9 +818,17 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
     const SDL_FPoint sq = player_.squash();
     r.drawSprite(playerSheet, player_.frame(), sp.x, sp.y, player_.facingLeft(), cam, sq.x, sq.y);
   }
-  if (const auto slash = player_.slashVisual(alpha)) drawSlash(r, cam, *slash);
+  if (const auto slash = player_.slashVisual(alpha)) {
+    fx::drawSlash(r, cam, slash->area, slash->sweep, slash->progress, slash->finisher);
+  }
   boomerang_.render(r, cam, alpha);
   particles_.render(r, cam);
+  for (const fx::Impact& i : impacts_) fx::drawImpact(r, cam, i);
+  if (catchTime_ < kCatchRingTime) {
+    const SDL_FRect b = player_.bounds();
+    fx::drawCatchRing(r, cam, {b.x + b.w * 0.5f, b.y + b.h * 0.5f}, catchTime_ / kCatchRingTime);
+  }
+  for (const props::LinkPulse& p : pulses_) props::drawPulse(r, cam, p);
   for (const Secret& s : secrets_) drawSecretCover(r, cam, s.rect, level_.tileW(), s.cover, level_.tint());
 
   if (debugBoxes) {

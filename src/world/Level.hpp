@@ -62,6 +62,7 @@ class Level {
     bool overlapsSolid(const SDL_FRect& rect) const;
 
     void update(float dt) {
+        time_ += dt;
         animTimeMs_ += static_cast<double>(dt) * 1000.0; // animated tiles
     }
     // Palette: multiplies the tile colors (and anything the level draws to match them).
@@ -91,6 +92,7 @@ class Level {
     void buildSolidGrid();
     void buildColliders(PhysicsWorld& world) const;
     bool exitActive_ = true;
+    float time_ = 0.f; // for the exit's animation
     int animatedTile(const Tileset& ts, int localId) const;
     double animTimeMs_ = 0.0;
     SDL_Color tint_{255, 255, 255, 255};

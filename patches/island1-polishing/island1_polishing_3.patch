@@ -1,0 +1,377 @@
+diff --git a/docs/PHASE3_ROADMAP.md b/docs/PHASE3_ROADMAP.md
+index f095201..8136a2c 100644
+--- a/docs/PHASE3_ROADMAP.md
++++ b/docs/PHASE3_ROADMAP.md
+@@ -9,8 +9,8 @@ Covers roadmap section 5. Phases 1 and 2 are complete. One patch per task, in or
+ | P1 | Foreground stays below the play area | Done |
+ | P2 | Platforms contrast with the background | Done |
+ | P3 | Distinct looks for interactive objects and hazards | Done |
+-| P4 | Way-finding and visual cues | Next |
+-| P5 | Directional combat feedback | To do |
++| P4 | Way-finding and visual cues | Done |
++| P5 | Directional combat feedback | Next |
+ | P6 | Teaching pass, levels 1 and 2 | To do |
+ | P7 | Teaching pass, levels 3 and 4 | To do |
+ | P8 | Level 5 pacing and checkpoints | To do |
+@@ -38,14 +38,14 @@ Ground is slate grey with a pale lip on every standable surface, in both the day
+   Island 1 yet). Breakables keep their brown timber look.
+ - Drawing lives in `src/world/LevelProps.cpp`; `Island1ReadabilityTest` checks contrast.
+ 
+-## P4. Way-finding and cues
++## P4. Way-finding and cues (done)
+ 
+-- Make the exit, checkpoints (inactive and active) and the boss door obvious at a glance.
+-- When a lever opens a gate, show the link (a short pulse or camera look).
+-- Use coin trails to point the way over gaps and up shafts; trim hints that the art now covers.
+-- Files: level files, `tools/make_sample_content.py`, `Checkpoint.cpp`, `LevelSession`.
+-- Tests: checkpoint state, gate cue fires once, progression checks still pass.
+-- Needs: P3.
++- The exit is a roofed gateway: glowing with rising arrows when open, barred in red when locked.
++- Checkpoints show a furled grey cloth until reached, then a flying gold banner and a lit lamp.
++- Red pennants mark the boss doorway until the fight starts.
++- Hitting a lever sends a spark in the pair's color to its gate.
++- Coin trails and hint trimming moved to P6 and P7, so each level is edited once, with
++  playthrough notes in hand.
+ 
+ ## P5. Combat feedback
+ 
+@@ -62,6 +62,8 @@ Ground is slate grey with a pale lip on every standable surface, in both the day
+ For each level: clear start and end, a safe place to try the new skill before it matters, fair
+ checkpoints, deliberate coin placement, no shortcuts or softlocks.
+ 
++- In both: use coin trails to point the way over gaps and up shafts, and trim hints that the
++  art now covers.
+ - P6: level 1 (movement) and level 2 (sword). Level 2 has one checkpoint; check the run back
+   after failing at the pit or the first enemy.
+ - P7: level 3 (boomerang, lever) and level 4 (Jump Boots, wall jumps).
+diff --git a/src/gameplay/Checkpoint.cpp b/src/gameplay/Checkpoint.cpp
+index 0180274..5bd36ff 100644
+--- a/src/gameplay/Checkpoint.cpp
++++ b/src/gameplay/Checkpoint.cpp
+@@ -1,5 +1,7 @@
+ #include "gameplay/Checkpoint.hpp"
+ 
++#include "world/LevelProps.hpp"
++
+ #include <cmath>
+ 
+ namespace pp {
+@@ -9,22 +11,27 @@ void Checkpoint::render(Renderer& r, const Camera& cam) const {
+     const float y = feet_.y;
+ 
+     if (pulse_ > 0.f) {
+-        const Uint8 a = static_cast<Uint8>(pulse_ / 0.6f * 90.f);
+-        r.fillRect({x - 18.f, y - 58.f, 36.f, 58.f}, {255, 220, 110, a}, cam);
++        const Uint8 a = static_cast<Uint8>(pulse_ / 0.6f * 120.f);
++        r.fillRect({x - 22.f, y - 66.f, 48.f, 66.f}, {255, 220, 110, a}, cam);
+     }
+-    r.fillRect({x - 7.f, y - 4.f, 14.f, 4.f}, {85, 70, 60, 255}, cam);   // base
+-    r.fillRect({x - 2.f, y - 46.f, 4.f, 44.f}, {110, 80, 55, 255}, cam); // pole
++    r.fillRect({x - 9.f, y - 6.f, 18.f, 6.f}, props::kIron, cam);   // base
++    r.fillRect({x - 3.f, y - 56.f, 6.f, 52.f}, props::kIron, cam);  // pole
++    r.fillRect({x - 1.f, y - 56.f, 2.f, 52.f}, props::kCloth, cam); // lit edge, for dusk
++    r.fillRect({x - 4.f, y - 62.f, 8.f, 8.f}, props::kIron, cam);   // lamp
++    r.fillRect({x - 2.f, y - 60.f, 4.f, 4.f}, active_ ? props::kGold : props::kCloth, cam);
+ 
+     if (active_) {
+-        // Waving gold flag: five strips that taper and sway.
++        // Flying gold banner: dark edged strips that taper and sway.
+         for (int i = 0; i < 5; ++i) {
+             const float fi = static_cast<float>(i);
+             const float sway = std::sin(time_ * 6.f + fi * 0.8f) * 1.5f;
+-            r.fillRect({x + 2.f + sway, y - 46.f + fi * 4.f, 15.f - fi * 2.f, 4.f},
+-                       {245, 200, 70, 255}, cam);
++            const float width = 24.f - fi * 2.f;
++            r.fillRect({x + 3.f + sway, y - 53.f + fi * 5.f, width + 2.f, 6.f}, props::kIron, cam);
++            r.fillRect({x + 3.f + sway, y - 52.f + fi * 5.f, width, 5.f}, props::kGold, cam);
+         }
+-    } else {
+-        r.fillRect({x + 2.f, y - 46.f, 8.f, 10.f}, {130, 125, 120, 255}, cam); // limp gray flag
++    } else { // furled: a thin roll hanging against the pole
++        r.fillRect({x + 3.f, y - 52.f, 9.f, 26.f}, props::kIron, cam);
++        r.fillRect({x + 3.f, y - 51.f, 7.f, 24.f}, props::kCloth, cam);
+     }
+ }
+ 
+diff --git a/src/world/Level.cpp b/src/world/Level.cpp
+index df22fd5..24605df 100644
+--- a/src/world/Level.cpp
++++ b/src/world/Level.cpp
+@@ -1,4 +1,5 @@
+ #include "world/Level.hpp"
++#include "world/LevelProps.hpp"
+ 
+ #include <algorithm>
+ #include <cmath>
+@@ -237,15 +238,8 @@ void Level::render(Renderer& r, const Camera& cam) const {
+         }
+     }
+ 
+-    if (exit_) { // placeholder door
+-        const SDL_FRect& e = *exit_;
+-        const SDL_Color frame =
+-            exitActive_ ? SDL_Color{150, 100, 40, 255} : SDL_Color{80, 75, 80, 255};
+-        const SDL_Color inner =
+-            exitActive_ ? SDL_Color{230, 190, 70, 255} : SDL_Color{50, 48, 55, 255};
+-        r.fillRect(e, frame, cam);
+-        r.fillRect({e.x + 4.f, e.y + 4.f, e.w - 8.f, e.h - 4.f}, inner, cam);
+-    }
++    if (exit_)
++        props::drawExit(r, cam, *exit_, exitActive_, time_);
+ }
+ 
+ } // namespace pp
+\ No newline at end of file
+diff --git a/src/world/Level.hpp b/src/world/Level.hpp
+index 501470c..9a2578a 100644
+--- a/src/world/Level.hpp
++++ b/src/world/Level.hpp
+@@ -62,6 +62,7 @@ class Level {
+     bool overlapsSolid(const SDL_FRect& rect) const;
+ 
+     void update(float dt) {
++        time_ += dt;
+         animTimeMs_ += static_cast<double>(dt) * 1000.0; // animated tiles
+     }
+     // Palette: multiplies the tile colors (and anything the level draws to match them).
+@@ -91,6 +92,7 @@ class Level {
+     void buildSolidGrid();
+     void buildColliders(PhysicsWorld& world) const;
+     bool exitActive_ = true;
++    float time_ = 0.f; // for the exit's animation
+     int animatedTile(const Tileset& ts, int localId) const;
+     double animTimeMs_ = 0.0;
+     SDL_Color tint_{255, 255, 255, 255};
+diff --git a/src/world/LevelProps.cpp b/src/world/LevelProps.cpp
+index cacd574..c3dbe7d 100644
+--- a/src/world/LevelProps.cpp
++++ b/src/world/LevelProps.cpp
+@@ -78,4 +78,65 @@ void drawLever(Renderer& r, const Camera& cam, const SDL_FRect& rc, bool on, flo
+     }
+ }
+ 
++SDL_FPoint LinkPulse::at(float t) const {
++    t = std::clamp(t, 0.f, 1.f);
++    return {from.x + (to.x - from.x) * t,
++            from.y + (to.y - from.y) * t - 40.f * 4.f * t * (1.f - t)};
++}
++
++void drawPulse(Renderer& r, const Camera& cam, const LinkPulse& pulse) {
++    const float head = pulse.time / LinkPulse::kDuration;
++    for (int i = 5; i >= 0; --i) { // tail first, so the head is on top
++        const float t = head - 0.06f * static_cast<float>(i);
++        if (t < 0.f)
++            continue;
++        const SDL_FPoint p = pulse.at(t);
++        const float size = 12.f - 1.5f * static_cast<float>(i);
++        r.fillRect({p.x - size * 0.5f - 1.f, p.y - size * 0.5f - 1.f, size + 2.f, size + 2.f},
++                   kIron, cam);
++        r.fillRect({p.x - size * 0.5f, p.y - size * 0.5f, size, size}, pulse.color, cam);
++    }
++}
++
++void drawExit(Renderer& r, const Camera& cam, const SDL_FRect& e, bool open, float clock) {
++    // Posts and an overhanging double roof beam: a shape nothing else in the level has.
++    r.fillRect({e.x, e.y, e.w, e.h}, kIron, cam);
++    const SDL_FRect door{e.x + 10.f, e.y + 20.f, e.w - 20.f, e.h - 20.f};
++    if (open) {
++        const float glow = 0.5f + 0.5f * std::sin(clock * 3.f);
++        r.fillRect(door, {255, static_cast<Uint8>(214.f + 30.f * glow), 140, 255}, cam);
++        // Arrows drifting upward: "this way".
++        const float shift = std::fmod(clock * 18.f, 22.f);
++        for (float y = door.y + door.h - 12.f - shift; y >= door.y + 4.f; y -= 22.f) {
++            const float cx = door.x + door.w * 0.5f;
++            for (int i = 0; i < 4; ++i) {
++                const float step = static_cast<float>(i) * 4.f;
++                r.fillRect({cx - step - 4.f, y + step, 4.f, 4.f}, kWood, cam);
++                r.fillRect({cx + step, y + step, 4.f, 4.f}, kWood, cam);
++            }
++        }
++    } else {
++        for (float y = door.y + 10.f; y < door.y + door.h - 6.f; y += 22.f)
++            r.fillRect({door.x, y, door.w, 8.f}, kSpikeBody, cam);
++    }
++    for (const float x : {e.x + 2.f, e.x + e.w - 10.f})
++        r.fillRect({x, e.y + 14.f, 8.f, e.h - 14.f}, kWood, cam);
++    r.fillRect({e.x - 10.f, e.y - 4.f, e.w + 20.f, 12.f}, kIron, cam);
++    r.fillRect({e.x - 8.f, e.y - 2.f, e.w + 16.f, 8.f}, open ? kGold : kWood, cam);
++    r.fillRect({e.x - 2.f, e.y + 12.f, e.w + 4.f, 6.f}, kWood, cam);
++}
++
++void drawBossDoor(Renderer& r, const Camera& cam, const SDL_FRect& seal, float clock) {
++    const float top = seal.y + seal.h - 128.f; // measured from the floor, so it stays on screen
++    const float x = seal.x - 16.f;
++    const float w = seal.w + 32.f;
++    r.fillRect({x, top, w, 10.f}, kIron, cam);
++    for (int i = 0; i < 3; ++i) {
++        const float px = x + 4.f + static_cast<float>(i) * (w - 8.f) / 3.f;
++        const float sway = std::sin(clock * 3.f + static_cast<float>(i)) * 1.5f;
++        r.fillRect({px - 1.f + sway, top + 10.f, 16.f, 26.f}, kIron, cam);
++        r.fillRect({px + 1.f + sway, top + 10.f, 12.f, 24.f}, kSpikeBody, cam);
++    }
++}
++
+ } // namespace pp::props
+diff --git a/src/world/LevelProps.hpp b/src/world/LevelProps.hpp
+index 94f4c45..6eaa3be 100644
+--- a/src/world/LevelProps.hpp
++++ b/src/world/LevelProps.hpp
+@@ -22,6 +22,24 @@ inline constexpr SDL_Color kSpikeEdge{60, 10, 18, 255};
+ inline constexpr SDL_Color kSpikeBody{214, 48, 52, 255};
+ inline constexpr SDL_Color kSpikeTip{255, 236, 228, 255};
+ 
++inline constexpr SDL_Color kWood{150, 92, 48, 255};    // exit posts and roof
++inline constexpr SDL_Color kGold{255, 205, 70, 255};   // open exit, reached checkpoint
++inline constexpr SDL_Color kCloth{132, 128, 140, 255}; // checkpoint not yet reached
++
++// The spark that runs from a lever to its gate, so the player sees what just opened.
++struct LinkPulse {
++    static constexpr float kDuration = 0.6f;
++    SDL_FPoint from{}, to{};
++    SDL_Color color{};
++    float time = 0.f;
++
++    bool done() const {
++        return time >= kDuration;
++    }
++    // Along a shallow arc from the lever to the gate; `t` runs 0..1.
++    SDL_FPoint at(float t) const;
++};
++
+ // Which accent the gate(s) with this id use: ids are numbered in the order they first appear.
+ std::size_t linkIndex(const std::vector<std::string>& gateIds, const std::string& id);
+ 
+@@ -32,4 +50,10 @@ void drawGate(Renderer& r, const Camera& cam, const SDL_FRect& gate, float open,
+ void drawLever(Renderer& r, const Camera& cam, const SDL_FRect& rect, bool on, float flash,
+                float clock, SDL_Color accent);
+ 
++void drawPulse(Renderer& r, const Camera& cam, const LinkPulse& pulse);
++// A roofed gateway: glowing with rising arrows when open, dark and barred when locked.
++void drawExit(Renderer& r, const Camera& cam, const SDL_FRect& rect, bool open, float clock);
++// Red pennants over the doorway that seals behind you, shown until the fight starts.
++void drawBossDoor(Renderer& r, const Camera& cam, const SDL_FRect& seal, float clock);
++
+ } // namespace pp::props
+diff --git a/src/world/LevelSession.cpp b/src/world/LevelSession.cpp
+index 0c394cd..5b39ac8 100644
+--- a/src/world/LevelSession.cpp
++++ b/src/world/LevelSession.cpp
+@@ -354,6 +354,7 @@ void LevelSession::respawnPlayer() {
+     for (const int id : sealBlockers_) level_.setBlockerOpen(id, true);
+   }
+   projectiles_.clear();
++  pulses_.clear();
+   particles_.clear();
+ }
+ 
+@@ -416,6 +417,11 @@ LevelSession::Event LevelSession::update(const InputManager& input, float dt) {
+     if (g.open) g.openAmount = std::min(1.f, g.openAmount + dt / kGateOpenTime);
+   }
+   particles_.update(dt);
++  for (props::LinkPulse& p : pulses_) {
++    p.time += dt;
++    if (p.done()) particles_.burst(p.to, 16, p.color, 150.f, 0.45f);
++  }
++  std::erase_if(pulses_, [](const props::LinkPulse& p) { return p.done(); });
+ 
+   resolveSwordHits();
+   resolveBoomerangHits();
+@@ -731,12 +737,18 @@ void LevelSession::activateSwitch(Switch& s) {
+   sfx_.push_back(Sfx::SwitchOn);
+   s.on = true;
+   s.flash = 0.2f;
+-  particles_.burst({s.rect.x + s.rect.w * 0.5f, s.rect.y + 8.f}, 14, {110, 230, 120, 255}, 150.f,
+-                   0.5f, {0.f, -40.f});
++  std::vector<std::string> gateIds;
++  for (const Gate& g : gates_) gateIds.push_back(g.id);
++  const SDL_Color accent = props::kLinkColors[props::linkIndex(gateIds, s.target)];
++  const SDL_FPoint lever{s.rect.x + s.rect.w * 0.5f, s.rect.y + 8.f};
++  particles_.burst(lever, 14, accent, 150.f, 0.5f, {0.f, -40.f});
+   for (Gate& g : gates_) {
+     if (g.id != s.target || g.open) continue;
+     g.open = true;
+     sfx_.push_back(Sfx::GateOpen);
++    // Aim for the part of the gate level with the lever: tall gates run far off screen.
++    const float y = std::clamp(lever.y, g.rect.y, g.rect.y + g.rect.h);
++    pulses_.push_back({lever, {g.rect.x + g.rect.w * 0.5f, y}, accent});
+     level_.setBlockerOpen(g.blocker, true);
+     particles_.burst({g.rect.x + g.rect.w * 0.5f, g.rect.y + g.rect.h * 0.5f}, 24,
+                      {170, 130, 90, 255}, 160.f, 0.6f);
+@@ -811,6 +823,9 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
+   if (fightStarted_ && !bossHandled_) {
+     for (const SDL_FRect& s : sealRects_) props::drawGate(r, cam, s, 0.f, props::kSpikeBody);  // sealed behind you
+   }
++  if (!fightStarted_ && !bossHandled_ && !bosses_.empty()) {
++    for (const SDL_FRect& seal : sealRects_) props::drawBossDoor(r, cam, seal, clock_);
++  }
+   for (const Boss& b : bosses_) b.render(r, cam);
+   if (mapPiece_) mapPiece_->render(r, cam);
+ 
+@@ -822,6 +837,7 @@ void LevelSession::render(Renderer& r, const Camera& cam, const SpriteSheet& pla
+   if (const auto slash = player_.slashVisual(alpha)) drawSlash(r, cam, *slash);
+   boomerang_.render(r, cam, alpha);
+   particles_.render(r, cam);
++  for (const props::LinkPulse& p : pulses_) props::drawPulse(r, cam, p);
+   for (const Secret& s : secrets_) drawSecretCover(r, cam, s.rect, level_.tileW(), s.cover, level_.tint());
+ 
+   if (debugBoxes) {
+diff --git a/src/world/LevelSession.hpp b/src/world/LevelSession.hpp
+index 7863488..0c923ed 100644
+--- a/src/world/LevelSession.hpp
++++ b/src/world/LevelSession.hpp
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "world/LevelProps.hpp"
+ #include "audio/Sfx.hpp"
+ #include "gameplay/AbilityInfo.hpp"
+ #include "gameplay/AbilityPickup.hpp"
+@@ -61,6 +62,8 @@ public:
+   }
+   // One fixed step: player -> physics -> objects -> combat -> rule checks.
+   Event update(const InputManager& input, float dt);
++  // Lever-to-gate sparks currently in flight.
++  std::size_t linkPulseCount() const { return pulses_.size(); }
+   // Cosmetic-only step, used while gameplay is frozen (intro panel, death, level complete).
+   void updateEffects(float dt) { particles_.update(dt); level_.update(dt); }
+   // After a death: revive the player at the respawn point and reset every enemy.
+@@ -210,6 +213,7 @@ private:
+   std::vector<Checkpoint> checkpoints_;
+   std::vector<Switch> switches_;
+   std::vector<Gate> gates_;
++  std::vector<props::LinkPulse> pulses_;
+   std::vector<Platform> platforms_;
+   std::vector<Breakable> breakables_;
+   std::vector<Projectile> projectiles_;
+diff --git a/tests/integration/gameplay/Level3Test.cpp b/tests/integration/gameplay/Level3Test.cpp
+index 93622e1..1bea776 100644
+--- a/tests/integration/gameplay/Level3Test.cpp
++++ b/tests/integration/gameplay/Level3Test.cpp
+@@ -62,6 +62,7 @@ class Level3Run : public test::HeadlessTest {
+     struct Outcome {
+         bool reachedExit = false;
+         int ticks = 0;
++        int sparks = 0;
+     };
+ 
+     // Walks right and stops at the spikes. With `throwBoomerang` it throws at the lever meanwhile.
+@@ -100,8 +101,10 @@ class Level3Run : public test::HeadlessTest {
+             }
+             if (cooldown > 0) --cooldown;
+             if (holdJump > 0 && --holdJump == 0) keys.release(SDL_SCANCODE_SPACE);
++            const std::size_t sparksBefore = session->linkPulseCount();
+             const auto ev = session->update(keys.input(), kDt);
+             keys.endTick();
++            if (session->linkPulseCount() > sparksBefore) ++out.sparks;
+             if (ev == LevelSession::Event::ReachedExit) {
+                 out.reachedExit = true;
+                 break;
+@@ -126,6 +129,8 @@ TEST_F(Level3Run, TheGateStaysShutWithoutTheBoomerang) {
+ TEST_F(Level3Run, HittingTheLeverWithTheBoomerangOpensTheWayToTheExit) {
+     const Outcome o = run(/*throwBoomerang=*/true);
+     EXPECT_TRUE(o.reachedExit) << "gave up after " << o.ticks << " ticks";
++    EXPECT_EQ(o.sparks, 1) << "one spark, however often the used lever is hit";
++    EXPECT_EQ(session->linkPulseCount(), 0u) << "the spark has arrived and gone";
+ }
+ 
+ TEST_F(Level3Run, TheBoomerangKillsTheBat) {
+    

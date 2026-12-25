@@ -29,6 +29,12 @@ std::vector<LayerDef> readLayers(const json& node, const char* key, const std::s
     d.image = l.at("image").get<std::string>();
     d.parallax = l.value("parallax", d.parallax);
     d.autoscroll = l.value("autoscroll", d.autoscroll);
+    const std::string anchor = l.value("anchor", std::string("screen"));
+    if (anchor != "screen" && anchor != "ground") {
+      throw std::runtime_error(where + ", layer '" + d.image + "': unknown anchor '" + anchor +
+                               "' (screen or ground)");
+    }
+    d.anchorGround = anchor == "ground";
     if (l.contains("tint")) d.tint = readColor(l["tint"], where + ", layer '" + d.image + "'");
     out.push_back(std::move(d));
   }

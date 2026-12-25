@@ -1,4 +1,6 @@
 #pragma once
+#include "world/LevelProps.hpp"
+#include "render/CombatFx.hpp"
 #include "audio/Sfx.hpp"
 #include "gameplay/AbilityInfo.hpp"
 #include "gameplay/AbilityPickup.hpp"
@@ -61,8 +63,10 @@ public:
   }
   // One fixed step: player -> physics -> objects -> combat -> rule checks.
   Event update(const InputManager& input, float dt);
+  // Lever-to-gate sparks currently in flight.
+  std::size_t linkPulseCount() const { return pulses_.size(); }
   // Cosmetic-only step, used while gameplay is frozen (intro panel, death, level complete).
-  void updateEffects(float dt) { particles_.update(dt); level_.update(dt); }
+  void updateEffects(float dt) { particles_.update(dt); updateImpacts(dt); level_.update(dt); }
   // After a death: revive the player at the respawn point and reset every enemy.
   void respawnPlayer();
 
@@ -173,7 +177,10 @@ private:
     std::string target;  // id of the gate(s) it opens
     bool on = false;
     float flash = 0.f;
-  };
+    // Extra hit width on each side of the drawn lever (the Tiled property "reach").
+  float reach = 0.f;
+  SDL_FRect hitRect() const { return {rect.x - reach, rect.y, rect.w + 2.f * reach, rect.h}; }
+};
   struct Gate {
     std::string id;
     SDL_FRect rect;  // tile-aligned
@@ -195,6 +202,7 @@ private:
   void applyFx(const FxCue& fx);
   void damagePlayer(int amount, float knockDir);
   void activateSwitch(Switch& s);
+  void updateImpacts(float dt);
 
   // Declaration order is destruction order in reverse:
   // player's body, then the level's bodies, then the physics world.
@@ -210,6 +218,7 @@ private:
   std::vector<Checkpoint> checkpoints_;
   std::vector<Switch> switches_;
   std::vector<Gate> gates_;
+  std::vector<props::LinkPulse> pulses_;
   std::vector<Platform> platforms_;
   std::vector<Breakable> breakables_;
   std::vector<Projectile> projectiles_;
@@ -218,6 +227,9 @@ private:
   float clock_ = 0.f;            // seconds of level time, for looping visuals
   bool exitNeedsClear_ = false;  // LevelExit property needsEnemiesDefeated
   ParticleSystem particles_;
+  std::vector<fx::Impact> impacts_;
+  static constexpr float kCatchRingTime = 0.2f;
+  float catchTime_ = kCatchRingTime;  // counts up from 0 after each catch
   SDL_FPoint respawnFeet_{};  // level spawn until a checkpoint is touched
   float shake_ = 0.f;
   const AbilityInfo* lastUnlocked_ = nullptr;

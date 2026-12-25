@@ -115,8 +115,11 @@ add_library(paperpanda_core STATIC
   src/world/WorldDatabase.cpp
   src/world/Level.cpp
   src/world/LevelSession.cpp
+  src/world/LevelProps.cpp
+  src/render/CombatFx.cpp
   src/gameplay/EnemyDef.cpp
   src/gameplay/Enemy.cpp
+  src/gameplay/EnemyArt.cpp
   src/ui/Hud.cpp
   src/gameplay/BoomerangConfig.cpp
   src/gameplay/Boomerang.cpp
