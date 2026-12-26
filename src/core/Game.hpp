@@ -62,6 +62,8 @@ class Game {
         // Small menus over the HUB or a level
         Paused,
         ConfirmNew,
+        Colosseum,
+        Ancient,
         // Level overlays
         AbilityIntro,
         MapPieceReward,
@@ -75,7 +77,7 @@ class Game {
     }
     // Small menus drawn over the world.
     static bool isPanel(State s) {
-        return s == State::Paused || s == State::ConfirmNew;
+        return s == State::Paused || s == State::ConfirmNew || s == State::Colosseum || s == State::Ancient;
     }
     static bool isMenu(State s) {
         return static_cast<int>(s) <= static_cast<int>(State::Cosmetics);
@@ -87,7 +89,8 @@ class Game {
     void updateCamera(float alpha, float frameDt); // once per rendered frame
     void render(float alpha);
     void renderMenu(Renderer& r);
-    void renderPanel(Renderer& r); // the pause menu or a confirmation
+    void renderPanel(Renderer& r); // the pause menu, a confirmation or a HUB place
+    void usePlace(hub::Place place);
     void renderCounters(Renderer& r);
     void drawOverlay(Renderer& r, float alpha);
 

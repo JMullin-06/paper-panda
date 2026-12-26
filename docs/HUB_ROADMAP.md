@@ -12,8 +12,8 @@ message. Save changes ship with the feature that needs them.
 | 3 | Screen structure and progression data | 2 | Done |
 | 4 | HUB world | 3 | Done |
 | 5 | Pause menu, New Game and Settings | 4 | Done |
-| 6 | Destinations and interactions | 5 | Next |
-| 7 | Adventure map | 6 | To do |
+| 6 | Destinations and interactions | 5 | Done |
+| 7 | Adventure map | 6 | Next |
 | 8 | Level selection and level flow | 7 | To do |
 | 9 | Inventory and equipment | 3, 5 | To do |
 | 10 | Polish and full integration | all | To do |
@@ -31,18 +31,19 @@ message. Save changes ship with the feature that needs them.
 
 ## Phase 5: Pause menu, New Game and Settings (done)
 
-- Esc on the island opens the pause menu: Continue, New Game, Inventory, Settings, Set sail, Quit.
+- Esc on the island opens the pause menu: Continue, New Game, Inventory, Settings, Quit.
   It replaces the old main menu.
 - New Game asks first. It archives the old save, resets adventure progress and returns the panda
   to the spawn; settings and controls stay.
 - Pausing a level offers Return to HUB.
-- **Temporary:** "Set sail" opens the world list. Phase 6 moves that to the boat and removes the row.
 
-## Phase 6: Destinations and interactions
+## Phase 6: Destinations and interactions (done)
 
-Colosseum (locked until Island 2 is complete), Item Shop with the existing items, Ancient showing
-relics, and the boat, all on the interact key. New: `hub/Interaction`. The boat opens a
-temporary world list.
+- Walk up to a landmark and press the interact key (or Enter). A prompt shows what it does.
+- Colosseum: sealed until Island 2 is complete, then "Swarm Mode is coming soon".
+- Item Shop: the coin shop, now only here; the inventory no longer sells anything.
+- Ancient: relic balance and collection. Mystery boxes come later.
+- Boat: opens the world list until the adventure map replaces it (Phase 7).
 
 ## Phase 7: Adventure map
 

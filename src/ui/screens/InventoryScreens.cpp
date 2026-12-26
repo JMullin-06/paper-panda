@@ -24,7 +24,6 @@ std::vector<MenuItem> inventoryItems(const ProgressState& progress, const ItemDa
             {"Heart containers", "+" + std::to_string(progress.heartCount()), true},
             {"Relics", std::to_string(progress.relics().size()) + "/" + std::to_string(items.relics().size()), true},
             {"Cosmetics", "", true},
-            {"Coin shop", std::to_string(progress.coins()) + "c", true},
             {"Back", "", true}};
 }
 
@@ -82,8 +81,6 @@ std::vector<std::string> inventoryDetail(int row, const ProgressState& progress,
     }
     case kInvCosmetics:
         return {"Change the color of your fur."};
-    case kInvShop:
-        return {"Spend coins on upgrades and cosmetics."};
     default:
         return {};
     }

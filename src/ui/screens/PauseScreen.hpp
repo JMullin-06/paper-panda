@@ -13,7 +13,6 @@ enum class PauseAction {
     NewGame,
     Inventory,
     Settings,
-    SetSail, // HUB only, until the boat takes over (Phase 6)
     ReturnToHub,
     Quit
 };

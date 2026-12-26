@@ -655,7 +655,7 @@ def write_hub():
         add(rect_obj(0, name, "Landmark", px(x), px(y), px(w), px(h)))
     # Where each destination is used from (interactions arrive in Phase 6).
     for name, x, y in (("monument", 20, 15.6), ("colosseum", 20, 4.6), ("shop", 33.5, 14.6),
-                       ("ancient", 20, 24.6), ("boat", 2.6, 15.6)):
+                       ("ancient", 20, 24.6), ("boat", 4.2, 15.6)):
         add(point_obj(0, name, "Destination", px(x), px(y)))
 
     def layer(lid, name, solid, keep):

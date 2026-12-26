@@ -106,6 +106,16 @@ struct GameTestAccess {
     SDL_FPoint hubFeet() const {
         return game->hub_->walker().feet();
     }
+    // Stands the panda at a place's destination point.
+    void standAt(const char* place) {
+        const auto at = game->hub_->destination(place);
+        ASSERT_TRUE(at) << place;
+        game->hub_->walker().teleport(*at);
+    }
+    void visit(const char* place) {
+        standAt(place);
+        key(SDL_SCANCODE_E);
+    }
     void hold(SDL_Scancode sc, int ticks) {
         SDL_Event e{};
         e.type = SDL_EVENT_KEY_DOWN;
@@ -138,6 +148,7 @@ struct GameTestAccess {
     bool vsync() const { return game->settings_.vsync; }
     bool capturing() const { return game->capturing_; }
     bool running() const { return game->running_; }
+    const std::vector<MenuItem>& rows() const { return game->menu_.items(); }
     bool inLevel() const { return game->session_ != nullptr; }
     ProgressState& progress() { return game->progress_; }
     Settings& settings() { return game->settings_; }
@@ -181,11 +192,10 @@ TEST_F(HubFlow, TheGameStartsOnTheIslandAndEscTogglesThePauseMenu) {
 
 TEST_F(HubFlow, EveryScreenEscapesBackToTheIsland) {
     g.openMenu();
-    for (const char* row : {"New Game", "Inventory", "Settings", "Set sail"}) {
+    for (const char* row : {"New Game", "Inventory", "Settings"}) {
         g.click(row);
         ASSERT_NE(g.state(), State::Paused) << row;
         g.key(SDL_SCANCODE_ESCAPE);
-        if (g.state() == State::Hub) g.openMenu(); // the world list closes to the island
         EXPECT_EQ(g.state(), State::Paused) << row;
     }
     g.key(SDL_SCANCODE_ESCAPE);
@@ -295,7 +305,8 @@ TEST_F(MenuNavigation, ArrowsAndEnterWorkBeforeAndAfterTheMouse) {
 }
 
 TEST_F(MenuNavigation, ALockedRowCannotBeActivated) {
-    g.click("Set sail");
+    g.key(SDL_SCANCODE_ESCAPE); // close the pause menu
+    g.visit("boat");
     g.click("The Forgotten Bamboo Forest");
     g.click("Level 02"); // locked until level 1 is done
     EXPECT_EQ(g.state(), State::LevelSelect);
@@ -357,7 +368,8 @@ TEST_F(MenuNavigation, ALetterboxedWindowStillHitsTheRightRow) {
 }
 
 TEST_F(MenuNavigation, TheMouseAloneCanReachALevelAndComeBack) {
-    g.click("Set sail");
+    g.key(SDL_SCANCODE_ESCAPE);
+    g.visit("boat");
     ASSERT_EQ(g.state(), State::WorldSelect);
     g.click("The Forgotten Bamboo Forest");
     ASSERT_EQ(g.state(), State::LevelSelect);
@@ -402,4 +414,41 @@ TEST_F(MenuNavigation, LevelCompleteButtonsWorkWithTheMouse) {
     g.skipAnimation();
     g.click("Level select");
     EXPECT_EQ(g.state(), State::LevelSelect);
+}
+
+TEST_F(HubFlow, TheInteractKeyDoesNothingInTheOpen) {
+    g.key(SDL_SCANCODE_E);
+    g.key(SDL_SCANCODE_RETURN);
+    EXPECT_EQ(g.state(), State::Hub);
+}
+
+TEST_F(HubFlow, EachPlaceOpensItsOwnScreenAndClosesBackToTheIsland) {
+    const std::pair<const char*, State> places[] = {{"colosseum", State::Colosseum},
+                                                    {"shop", State::Shop},
+                                                    {"ancient", State::Ancient},
+                                                    {"boat", State::WorldSelect}};
+    for (const auto& [name, screen] : places) {
+        g.visit(name);
+        ASSERT_EQ(g.state(), screen) << name;
+        g.key(SDL_SCANCODE_ESCAPE);
+        EXPECT_EQ(g.state(), State::Hub) << name << " by Esc";
+        g.visit(name);
+        g.click(screen == State::Colosseum || screen == State::Ancient ? "Leave" : "Back");
+        EXPECT_EQ(g.state(), State::Hub) << name << " by mouse";
+    }
+}
+
+TEST_F(HubFlow, TheShopSellsForCoinsAndSavesThePurchase) {
+    g.progress().recordCoin("bamboo_forest", 1, 1, 50);
+    g.visit("shop");
+    g.click("Jade Fur");
+    EXPECT_TRUE(g.progress().ownsCosmetic("jade"));
+    EXPECT_EQ(g.progress().coins(), 38);
+    EXPECT_EQ(SaveFile(dir / "save.json").load().data.progress.coins(), 38);
+}
+
+TEST_F(HubFlow, TheInventoryNoLongerSellsThings) {
+    g.openMenu();
+    g.click("Inventory");
+    for (const MenuItem& item : g.rows()) EXPECT_NE(item.label, "Coin shop");
 }

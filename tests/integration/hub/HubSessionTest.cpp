@@ -63,6 +63,14 @@ TEST_F(HubMap, EveryDestinationCanBeWalkedTo) {
     }
 }
 
+TEST_F(HubMap, EachDestinationOffersItsOwnPlaceAndTheSpawnOffersNone) {
+    EXPECT_FALSE(hub->placeInReach());
+    for (const Place place : kPlaces) {
+        hub->walker().teleport(*hub->destination(mapName(place)));
+        EXPECT_EQ(hub->placeInReach(), place) << mapName(place);
+    }
+}
+
 TEST_F(HubMap, TheShoreKeepsYouOnTheIsland) {
     const SDL_FPoint s = hub->walker().feet();
     for (const auto& [i, j] : walkable()) {

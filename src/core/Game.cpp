@@ -1,6 +1,7 @@
 #include "core/Game.hpp"
 #include "ui/Hud.hpp"
 #include "ui/screens/InventoryScreens.hpp"
+#include "ui/screens/PlaceScreens.hpp"
 #include "ui/screens/ScreenText.hpp"
 #include "ui/screens/SettingsScreens.hpp"
 #include "ui/SelectMenus.hpp"
@@ -211,9 +212,18 @@ void Game::activatePause(screens::PauseAction action) {
     case PauseAction::NewGame: enterMenu(State::ConfirmNew, screens::kNewGameCancel); break;
     case PauseAction::Inventory: enterMenu(State::Inventory); break;
     case PauseAction::Settings: enterMenu(State::Settings); break;
-    case PauseAction::SetSail: enterMenu(State::WorldSelect, static_cast<int>(worldIndex_)); break;
     case PauseAction::ReturnToHub: enterHub(); break;
     case PauseAction::Quit: running_ = false; break;  // run() saves on the way out
+  }
+}
+
+void Game::usePlace(hub::Place place) {
+  audio_.play(Sfx::MenuSelect);
+  switch (place) {
+    case hub::Place::Colosseum: enterMenu(State::Colosseum); break;
+    case hub::Place::Shop: enterMenu(State::Shop); break;
+    case hub::Place::Ancient: enterMenu(State::Ancient); break;
+    case hub::Place::Boat: enterMenu(State::WorldSelect, static_cast<int>(worldIndex_)); break;
   }
 }
 
@@ -295,7 +305,7 @@ std::vector<std::string> Game::detailLines() const {
       return screens::fitDetailBox(
           screens::inventoryDetail(row, progress_, items_, input_, playerData_.movement.maxHealth));
     case State::Shop: return screens::fitDetailBox(screens::shopDetail(row, progress_, items_));
-    case State::Cosmetics: return screens::fitDetailBox({"Pick a fur. Buy more in the coin shop."});
+    case State::Cosmetics: return screens::fitDetailBox({"Pick a fur. Buy more at the Item Shop."});
     default: return {};
   }
 }
@@ -392,6 +402,10 @@ void Game::enterMenu(State menuState, int selected) {
     case State::ConfirmNew:
       items = screens::newGameItems();
       break;
+    case State::Colosseum:
+    case State::Ancient:
+      items = {{"Leave", "", true}};
+      break;
 
     case State::WorldSelect:
       items = worldSelectItems(worlds_, progress_);
@@ -461,30 +475,32 @@ void Game::updateMenu() {
         leaveInventory();
       } else if (confirm) {
         switch (menu_.selected()) {
-          case 5: enterMenu(State::Cosmetics); break;
-          case 6: enterMenu(State::Shop); break;
-          case 7: leaveInventory(); break;
+          case screens::kInvCosmetics: enterMenu(State::Cosmetics); break;
+          case screens::kInvBack: leaveInventory(); break;
           default: break;  // abilities, hearts and relics are just viewed
         }
       }
       break;
 
     case State::Shop:
-      if (back) {
-        enterMenu(State::Inventory, 6);
+      if (back || (confirm && menu_.selected() == static_cast<int>(menu_.items().size()) - 1)) {
+        enterHub();
       } else if (confirm) {
-        const int row = menu_.selected();
-        if (row == static_cast<int>(menu_.items().size()) - 1) enterMenu(State::Inventory, 6);
-        else buyItem(row);
+        buyItem(menu_.selected());
       }
+      break;
+
+    case State::Colosseum:
+    case State::Ancient:
+      if (back || confirm) resume();
       break;
 
     case State::Cosmetics:
       if (back) {
-        enterMenu(State::Inventory, 5);
+        enterMenu(State::Inventory, screens::kInvCosmetics);
       } else if (confirm) {
         const int row = menu_.selected();
-        if (row == static_cast<int>(menu_.items().size()) - 1) enterMenu(State::Inventory, 5);
+        if (row == static_cast<int>(menu_.items().size()) - 1) enterMenu(State::Inventory, screens::kInvCosmetics);
         else equipCosmetic(row);
       }
       break;
@@ -547,6 +563,10 @@ MenuFrame Game::menuFrame() const {
   frame.height = kLogicalH;
   if (isPanel(state_)) frame.style = MenuStyle::Panel;
   if (state_ == State::ConfirmNew) frame.header = screens::newGameWarning();
+  if (state_ == State::Colosseum) {
+    frame.header = screens::colosseumLines(screens::colosseumOpen(progress_, worlds_));
+  }
+  if (state_ == State::Ancient) frame.header = screens::ancientLines(progress_, items_.relics().size());
   if (isOverlay(state_)) {
     frame.style = MenuStyle::Panel;
     frame.header = overlayLines();
@@ -771,6 +791,9 @@ void Game::update(float dt) {
     if (input_.pressed(Action::Pause) || input_.keyPressed(SDL_SCANCODE_ESCAPE)) {
       audio_.play(Sfx::MenuBack);
       openPause();
+    } else if (const auto place = hub_->placeInReach();
+               place && (input_.pressed(Action::Interact) || input_.keyPressed(SDL_SCANCODE_RETURN))) {
+      usePlace(*place);
     } else {
       hub_->update(input_, dt);
     }
@@ -1015,7 +1038,7 @@ void Game::renderMenu(Renderer& r) {
       footer = "Enter or click: open   Esc: back";
       break;
     case State::Shop:
-      title = "COIN SHOP";
+      title = "ITEM SHOP";
       footer = "Enter or click: buy   Esc: back";
       break;
     case State::Cosmetics:
@@ -1046,11 +1069,18 @@ void Game::renderCounters(Renderer& r) {
 }
 
 void Game::renderPanel(Renderer& r) {
-  const bool confirming = state_ == State::ConfirmNew;
+  std::string title = "PAUSED";
+  std::string footer = session_ ? "Esc: resume" : "Esc: continue";
+  if (state_ == State::ConfirmNew) {
+    title = "NEW GAME?";
+    footer = "Esc: cancel";
+  } else if (state_ == State::Colosseum || state_ == State::Ancient) {
+    title = state_ == State::Colosseum ? "THE COLOSSEUM" : "THE ANCIENT";
+    footer = "Enter, click or Esc: leave";
+  }
   MenuLook look;
   look.pressed = nav_.pressed();
-  drawMenu(r, menuFrame(), confirming ? "NEW GAME?" : "PAUSED", menu_,
-           confirming ? "Esc: cancel" : session_ ? "Esc: resume" : "Esc: continue", look);
+  drawMenu(r, menuFrame(), title, menu_, footer, look);
 }
 
 void Game::render(float alpha) {
@@ -1059,7 +1089,14 @@ void Game::render(float alpha) {
 
   if (!isMenu(state_) && !session_) {  // on the HUB, perhaps with a small menu over it
     hub_->render(r, camera_, hubSheet_);
-    if (state_ == State::Hub) r.drawLabel(8.f, static_cast<float>(kLogicalH) - 14.f, "Esc: menu");
+    if (state_ == State::Hub) {
+      r.drawLabel(8.f, static_cast<float>(kLogicalH) - 14.f, "Esc: menu");
+      if (const auto place = hub_->placeInReach()) {
+        const std::string prompt = keyName(Action::Interact) + ": " + hub::actionText(*place);
+        r.drawLabel((static_cast<float>(kLogicalW) - static_cast<float>(prompt.size() * 8)) * 0.5f,
+                    static_cast<float>(kLogicalH) - 34.f, prompt);
+      }
+    }
     if (toastTime_ > 0.f) {
       r.drawLabel((static_cast<float>(kLogicalW) - static_cast<float>(toastMessage_.size() * 8)) * 0.5f,
                   14.f, toastMessage_);

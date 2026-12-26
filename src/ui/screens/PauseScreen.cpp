@@ -14,7 +14,6 @@ std::vector<PauseEntry> pauseEntries(bool inLevel) {
             {PauseAction::NewGame, "New Game"},
             {PauseAction::Inventory, "Inventory"},
             {PauseAction::Settings, "Settings"},
-            {PauseAction::SetSail, "Set sail"},
             {PauseAction::Quit, "Quit"}};
 }
 

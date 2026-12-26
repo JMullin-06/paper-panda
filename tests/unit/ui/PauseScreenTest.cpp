@@ -19,9 +19,9 @@ std::vector<std::string> labels(const std::vector<MenuItem>& items) {
 
 } // namespace
 
-TEST(PauseScreen, TheHubMenuHasTheFourOptionsPlusTravelAndQuit) {
+TEST(PauseScreen, TheHubMenuHasTheFourOptionsPlusQuit) {
     EXPECT_EQ(labels(screens::pauseItems(false)),
-              (std::vector<std::string>{"Continue", "New Game", "Inventory", "Settings", "Set sail", "Quit"}));
+              (std::vector<std::string>{"Continue", "New Game", "Inventory", "Settings", "Quit"}));
 }
 
 TEST(PauseScreen, TheLevelMenuCannotStartANewGame) {

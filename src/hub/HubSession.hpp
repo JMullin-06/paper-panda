@@ -2,6 +2,7 @@
 // The HUB island: a top-down map you walk around between adventures. Landmarks are solid; each
 // has a "Destination" point where its interaction will sit.
 #include "core/Camera.hpp"
+#include "hub/Interaction.hpp"
 #include "hub/TopDownWalker.hpp"
 #include "input/InputManager.hpp"
 #include "physics/PhysicsWorld.hpp"
@@ -41,6 +42,8 @@ class HubSession {
         return {walker_.feet().x, walker_.feet().y - 16.f};
     }
     std::optional<SDL_FPoint> destination(std::string_view name) const;
+    // The place the panda is close enough to use.
+    std::optional<Place> placeInReach() const;
 
   private:
     struct Landmark {
@@ -52,6 +55,7 @@ class HubSession {
     Level level_;
     TopDownWalker walker_;
     std::vector<Landmark> landmarks_; // sorted back to front
+    std::vector<PlacePoint> places_;
 };
 
 } // namespace pp::hub

@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-// The inventory, coin shop and cosmetics screens: what they list and what their rows do.
+// The inventory, Item Shop and cosmetics screens: what they list and what their rows do.
 // No window, sound or saving here; Game does those.
 namespace pp::screens {
 
@@ -18,7 +18,6 @@ enum InventoryRow {
     kInvHearts,
     kInvRelics,
     kInvCosmetics,
-    kInvShop,
     kInvBack
 };
 

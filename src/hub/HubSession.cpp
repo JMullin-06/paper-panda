@@ -75,6 +75,12 @@ HubSession::HubSession(Renderer& renderer, const std::filesystem::path& mapFile)
     });
     if (blocked(TopDownWalker::footprint(walker_.feet())))
         throw std::runtime_error(mapFile.string() + ": the HUB spawn is inside something solid");
+    for (const Place place : kPlaces) {
+        const auto at = destination(mapName(place));
+        if (!at)
+            throw std::runtime_error(mapFile.string() + ": no destination for " + mapName(place));
+        places_.push_back({place, *at});
+    }
 }
 
 bool HubSession::blocked(const SDL_FRect& rect) const {
@@ -107,6 +113,10 @@ void HubSession::render(Renderer& r, const Camera& cam, const SpriteSheet& walke
     for (const Landmark& l : landmarks_)
         if (l.footprint.y + l.footprint.h > feet.y)
             drawLandmark(r, cam, l.name, l.footprint);
+}
+
+std::optional<Place> HubSession::placeInReach() const {
+    return hub::placeInReach(walker_.feet(), places_);
 }
 
 std::optional<SDL_FPoint> HubSession::destination(std::string_view name) const {
