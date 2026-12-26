@@ -156,7 +156,7 @@ void Game::updateAudio() {
   audio_.playMusic(track, track == "boss" ? 0.4f : 1.2f);
 
   // Quieter music whenever something overlays the game.
-  const bool ducked = state_ == State::Paused || state_ == State::Dead ||
+  const bool ducked = isPanel(state_) || state_ == State::Dead ||
                       state_ == State::AbilityIntro ||
                       state_ == State::MapPieceReward || (session_ && isMenu(state_));
   if (ducked != musicDucked_) {
@@ -194,31 +194,41 @@ bool Game::saveGame() {
   }
 }
 
-void Game::continueGame() {
-  const auto last = progress_.lastPlayed();
-  const auto& worlds = worlds_.worlds();
-  const auto it = last ? std::find_if(worlds.begin(), worlds.end(),
-                                      [&](const WorldDef& w) { return w.id == last->first; })
-                       : worlds.end();
-  if (it == worlds.end()) {  // nothing sensible to resume: let the player choose
-    enterMenu(State::WorldSelect, 0);
-    return;
-  }
+void Game::openPause(screens::PauseAction focus) {
+  enterMenu(State::Paused, screens::pauseRow(session_ != nullptr, focus));
+}
 
-  const std::size_t wi = static_cast<std::size_t>(it - worlds.begin());
-  const WorldDef& w = *it;
-  int n = last->second;
-  // A finished level continues into the next one, if it exists and is open.
-  if (progress_.levelComplete(w.id, n) && n < w.levelCount &&
-      std::filesystem::exists(w.levelPath(n + 1)) && progress_.levelUnlocked(w, n + 1)) {
-    ++n;
+void Game::resume() {
+  state_ = session_ ? State::Playing : State::Hub;
+  nav_.reset();
+}
+
+void Game::activatePause(screens::PauseAction action) {
+  using screens::PauseAction;
+  switch (action) {
+    case PauseAction::Resume: resume(); break;
+    case PauseAction::Restart: restartFromCheckpoint(); break;
+    case PauseAction::NewGame: enterMenu(State::ConfirmNew, screens::kNewGameCancel); break;
+    case PauseAction::Inventory: enterMenu(State::Inventory); break;
+    case PauseAction::Settings: enterMenu(State::Settings); break;
+    case PauseAction::SetSail: enterMenu(State::WorldSelect, static_cast<int>(worldIndex_)); break;
+    case PauseAction::ReturnToHub: enterHub(); break;
+    case PauseAction::Quit: running_ = false; break;  // run() saves on the way out
   }
-  if (std::filesystem::exists(w.levelPath(n)) && progress_.levelUnlocked(w, n)) {
-    startLevel(wi, n);  // on failure it sets a message and we stay on the menu
-    return;
+}
+
+void Game::startNewGame() {
+  if (progress_.hasProgress()) {  // safety net; an empty save must not overwrite an older copy
+    if (saveDirty_) saveGame();
+    save_.archive("before-new-game");
   }
-  worldIndex_ = wi;
-  enterMenu(State::LevelSelect, firstOpenLevel(wi));
+  progress_ = ProgressState{};  // settings and key bindings live outside it
+  applyCosmetic();
+  worldIndex_ = 0;
+  levelNumber_ = 1;
+  hub_ = std::make_unique<hub::HubSession>(*renderer_, kHubMapPath);  // back to the spawn
+  saveDirty_ = true;
+  enterHub();  // writes the fresh save
 }
 
 // ---------------------------------------------------------------------------
@@ -273,8 +283,7 @@ void Game::buyItem(int row) {
 
 void Game::leaveInventory() {
   if (saveDirty_) saveGame();
-  if (settingsReturn_ == State::Paused && session_) enterMenu(State::Paused, 2);
-  else enterMenu(State::MainMenu, 2);
+  openPause(screens::PauseAction::Inventory);
 }
 
 std::string Game::keyName(Action a) const { return screens::keyName(input_, a); }
@@ -293,8 +302,7 @@ std::vector<std::string> Game::detailLines() const {
 
 void Game::leaveSettings() {
   if (saveDirty_) saveGame();
-  if (settingsReturn_ == State::Paused && session_) enterMenu(State::Paused, 3);
-  else enterMenu(State::MainMenu, 3);
+  openPause(screens::PauseAction::Settings);
 }
 
 void Game::leaveControls() {
@@ -356,28 +364,15 @@ void Game::enterHub() {
 }
 
 void Game::enterMenu(State menuState, int selected) {
-  if (!isMenu(menuState) && menuState != State::Paused) return;
+  if (!isMenu(menuState) && !isPanel(menuState)) return;
   const int scroll = menuState == state_ ? menu_.first() : 0;  // a rebuilt screen stays put
   state_ = menuState;
-  if (menuState != State::Paused) SDL_SetWindowTitle(window_.get(), "Paper Panda");
+  if (!isPanel(menuState)) SDL_SetWindowTitle(window_.get(), "Paper Panda");
 
   std::vector<MenuItem> items;
   switch (menuState) {
-    case State::MainMenu: {
-      const bool canContinue = progress_.hasProgress();
-      items.push_back({"Continue", canContinue ? "" : "NO SAVE", canContinue});
-      items.push_back({"New Game", "", true});
-      items.push_back({"Inventory", "", true});
-      items.push_back({"Settings", "", true});
-      items.push_back({"Quit", "", true});
-      break;
-    }
     case State::Paused:
-      items.push_back({"Resume", "", true});
-      items.push_back({"Restart from checkpoint", "", true});
-      items.push_back({"Inventory", "", true});
-      items.push_back({"Settings", "", true});
-      items.push_back({"Quit to level select", "", true});
+      items = screens::pauseItems(session_ != nullptr);
       break;
     case State::Inventory:
       items = screens::inventoryItems(progress_, items_);
@@ -395,8 +390,7 @@ void Game::enterMenu(State menuState, int selected) {
       items = screens::controlsItems(input_, capturing_ ? std::optional<Action>(captureAction_) : std::nullopt);
       break;
     case State::ConfirmNew:
-      items.push_back({"Cancel", "", true});
-      items.push_back({"Erase progress and start over", "", true});
+      items = screens::newGameItems();
       break;
 
     case State::WorldSelect:
@@ -428,45 +422,17 @@ void Game::updateMenu() {
   const bool confirm = nav.activated;
 
   switch (state_) {
-    case State::MainMenu:
-      if (back) {
-        enterHub();
-      } else if (confirm) {
-        switch (menu_.selected()) {
-          case 0: continueGame(); break;
-          case 1:
-            if (progress_.hasProgress()) enterMenu(State::ConfirmNew);
-            else enterMenu(State::WorldSelect, 0);
-            break;
-          case 2:
-            settingsReturn_ = State::MainMenu;
-            enterMenu(State::Inventory);
-            break;
-          case 3:
-            settingsReturn_ = State::MainMenu;
-            enterMenu(State::Settings);
-            break;
-          default: running_ = false; break;
-        }
-      }
-      break;
-
     case State::ConfirmNew:
-      if (back || (confirm && menu_.selected() == 0)) {
-        enterMenu(State::MainMenu, 1);
+      if (back || (confirm && menu_.selected() == screens::kNewGameCancel)) {
+        openPause(screens::PauseAction::NewGame);
       } else if (confirm) {
-        save_.archive("before-new-game");  // safety net: the old save is kept
-        progress_ = ProgressState{};
-        applyCosmetic();
-        worldIndex_ = 0;
-        saveGame();
-        enterMenu(State::WorldSelect, 0);
+        startNewGame();
       }
       break;
 
     case State::WorldSelect:
       if (back || (confirm && menu_.selected() == static_cast<int>(menu_.items().size()) - 1)) {
-        enterMenu(State::MainMenu);
+        enterHub();
       } else if (confirm) {
         worldIndex_ = static_cast<std::size_t>(menu_.selected());
         enterMenu(State::LevelSelect, firstOpenLevel(worldIndex_));
@@ -483,21 +449,10 @@ void Game::updateMenu() {
 
     case State::Paused:
       if (back) {
-        state_ = State::Playing;
+        resume();
       } else if (confirm) {
-        switch (menu_.selected()) {
-          case 0: state_ = State::Playing; break;
-          case 1: restartFromCheckpoint(); break;
-          case 2:
-            settingsReturn_ = State::Paused;
-            enterMenu(State::Inventory);
-            break;
-          case 3:
-            settingsReturn_ = State::Paused;
-            enterMenu(State::Settings);
-            break;
-          default: leaveLevel(); break;
-        }
+        const auto entries = screens::pauseEntries(session_ != nullptr);
+        activatePause(entries[static_cast<std::size_t>(menu_.selected())].action);
       }
       break;
 
@@ -590,7 +545,8 @@ MenuFrame Game::menuFrame() const {
   MenuFrame frame;
   frame.width = kLogicalW;
   frame.height = kLogicalH;
-  if (state_ == State::Paused) frame.style = MenuStyle::Panel;
+  if (isPanel(state_)) frame.style = MenuStyle::Panel;
+  if (state_ == State::ConfirmNew) frame.header = screens::newGameWarning();
   if (isOverlay(state_)) {
     frame.style = MenuStyle::Panel;
     frame.header = overlayLines();
@@ -806,16 +762,15 @@ void Game::update(float dt) {
   updateAudio();
   if (state_ != State::Playing) clearHitStop();
 
-  if (isMenu(state_) || state_ == State::Paused) {
+  if (isMenu(state_) || isPanel(state_)) {
     updateMenu();
     return;
   }
 
   if (state_ == State::Hub) {
-    // Until the pause menu (Phase 5), Esc opens the main menu; Esc there comes back.
     if (input_.pressed(Action::Pause) || input_.keyPressed(SDL_SCANCODE_ESCAPE)) {
       audio_.play(Sfx::MenuBack);
-      enterMenu(State::MainMenu);
+      openPause();
     } else {
       hub_->update(input_, dt);
     }
@@ -962,7 +917,7 @@ void Game::updateCamera(float alpha, float frameDt) {
     return;
   }
   if (!session_) return;
-  if (backdrop_ && state_ != State::Paused) backdrop_->update(frameDt);
+  if (backdrop_ && !isPanel(state_)) backdrop_->update(frameDt);
   const SDL_FPoint c = session_->player().renderCenter(alpha);
   camera_.follow(c.x, c.y, frameDt);
   camera_.updateShake(frameDt);
@@ -1039,17 +994,9 @@ void Game::drawOverlay(Renderer& r, float alpha) {
 void Game::renderMenu(Renderer& r) {
   std::string title, footer;
   switch (state_) {
-    case State::MainMenu:
-      title = "PAPER PANDA";
-      footer = "Arrows or mouse: move   Enter or click: select   Esc: island";
-      break;
     case State::WorldSelect:
       title = "SELECT WORLD";
       footer = "Esc: back";
-      break;
-    case State::ConfirmNew:
-      title = "ERASE PROGRESS?";
-      footer = "The old save is archived first.   Esc: cancel";
       break;
     case State::LevelSelect:
       title = worlds_.worlds()[worldIndex_].name;
@@ -1098,23 +1045,32 @@ void Game::renderCounters(Renderer& r) {
                static_cast<int>(items_.relics().size()), kLogicalW);
 }
 
+void Game::renderPanel(Renderer& r) {
+  const bool confirming = state_ == State::ConfirmNew;
+  MenuLook look;
+  look.pressed = nav_.pressed();
+  drawMenu(r, menuFrame(), confirming ? "NEW GAME?" : "PAUSED", menu_,
+           confirming ? "Esc: cancel" : session_ ? "Esc: resume" : "Esc: continue", look);
+}
+
 void Game::render(float alpha) {
   Renderer& r = *renderer_;
   r.beginFrame({235, 225, 200, 255});  // paper-ish background
 
-  if (state_ == State::Hub) {
+  if (!isMenu(state_) && !session_) {  // on the HUB, perhaps with a small menu over it
     hub_->render(r, camera_, hubSheet_);
-    r.drawLabel(8.f, static_cast<float>(kLogicalH) - 14.f, "Esc: menu");
+    if (state_ == State::Hub) r.drawLabel(8.f, static_cast<float>(kLogicalH) - 14.f, "Esc: menu");
     if (toastTime_ > 0.f) {
       r.drawLabel((static_cast<float>(kLogicalW) - static_cast<float>(toastMessage_.size() * 8)) * 0.5f,
                   14.f, toastMessage_);
     }
+    if (isPanel(state_)) renderPanel(r);
     renderCounters(r);
     r.endFrame();
     return;
   }
 
-  if (isMenu(state_) || !session_) {
+  if (isMenu(state_)) {
     renderMenu(r);
     renderCounters(r);
     r.endFrame();
@@ -1166,11 +1122,7 @@ void Game::render(float alpha) {
   }
 
   if (isOverlay(state_)) drawOverlay(r, alpha);
-  if (state_ == State::Paused) {
-    MenuLook look;
-    look.pressed = nav_.pressed();
-    drawMenu(r, menuFrame(), "PAUSED", menu_, "Esc: resume", look);
-  }
+  if (isPanel(state_)) renderPanel(r);
   renderCounters(r);  // last, so no overlay covers them
   r.endFrame();
 }

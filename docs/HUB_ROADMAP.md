@@ -11,8 +11,8 @@ message. Save changes ship with the feature that needs them.
 | 2 | Shared keyboard and mouse navigation | 1 | Done |
 | 3 | Screen structure and progression data | 2 | Done |
 | 4 | HUB world | 3 | Done |
-| 5 | Pause menu, New Game and Settings | 4 | Next |
-| 6 | Destinations and interactions | 5 | To do |
+| 5 | Pause menu, New Game and Settings | 4 | Done |
+| 6 | Destinations and interactions | 5 | Next |
 | 7 | Adventure map | 6 | To do |
 | 8 | Level selection and level flow | 7 | To do |
 | 9 | Inventory and equipment | 3, 5 | To do |
@@ -26,15 +26,17 @@ message. Save changes ship with the feature that needs them.
   are solid. The camera follows and stops at the map edge.
 - Monument in the middle; Colosseum north, Item Shop east, Ancient south, boat west. Nothing
   can be used yet: each has a `Destination` point for Phase 6.
-- Temporary until Phase 5: Esc opens the old main menu, and Esc there returns to the island.
-  Finishing or quitting a level still goes to level select.
+- Finishing a level still goes to level select (Phase 8).
 - Tests: `TopDownWalkerTest`, `HubSessionTest`, `HubFlow` in the system suite.
 
-## Phase 5: Pause menu, New Game and Settings
+## Phase 5: Pause menu, New Game and Settings (done)
 
-Continue, New Game with confirmation, Inventory (the existing screen for now), Settings, plus
-Quit as a fifth option. Pausing in a level can return to the HUB. New: `ui/screens/PauseScreen`.
-Done when no screen can trap you.
+- Esc on the island opens the pause menu: Continue, New Game, Inventory, Settings, Set sail, Quit.
+  It replaces the old main menu.
+- New Game asks first. It archives the old save, resets adventure progress and returns the panda
+  to the spawn; settings and controls stay.
+- Pausing a level offers Return to HUB.
+- **Temporary:** "Set sail" opens the world list. Phase 6 moves that to the boat and removes the row.
 
 ## Phase 6: Destinations and interactions
 

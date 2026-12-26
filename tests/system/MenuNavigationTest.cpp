@@ -137,6 +137,12 @@ struct GameTestAccess {
     float masterVolume() const { return game->settings_.masterVolume; }
     bool vsync() const { return game->settings_.vsync; }
     bool capturing() const { return game->capturing_; }
+    bool running() const { return game->running_; }
+    bool inLevel() const { return game->session_ != nullptr; }
+    ProgressState& progress() { return game->progress_; }
+    Settings& settings() { return game->settings_; }
+    InputManager& input() { return game->input_; }
+    void save() { game->saveGame(); }
 
     std::unique_ptr<Game> game;
 };
@@ -161,12 +167,100 @@ class HubFlow : public ::testing::Test {
     GameTestAccess g{dir / "save.json"};
 };
 
-TEST_F(HubFlow, TheGameStartsOnTheIslandAndEscTogglesTheMenu) {
+TEST_F(HubFlow, TheGameStartsOnTheIslandAndEscTogglesThePauseMenu) {
     EXPECT_EQ(g.state(), State::Hub);
     g.key(SDL_SCANCODE_ESCAPE);
-    EXPECT_EQ(g.state(), State::MainMenu);
+    EXPECT_EQ(g.state(), State::Paused);
+    EXPECT_EQ(g.label(), "Continue");
     g.key(SDL_SCANCODE_ESCAPE);
     EXPECT_EQ(g.state(), State::Hub);
+    g.openMenu();
+    g.click("Continue");
+    EXPECT_EQ(g.state(), State::Hub);
+}
+
+TEST_F(HubFlow, EveryScreenEscapesBackToTheIsland) {
+    g.openMenu();
+    for (const char* row : {"New Game", "Inventory", "Settings", "Set sail"}) {
+        g.click(row);
+        ASSERT_NE(g.state(), State::Paused) << row;
+        g.key(SDL_SCANCODE_ESCAPE);
+        if (g.state() == State::Hub) g.openMenu(); // the world list closes to the island
+        EXPECT_EQ(g.state(), State::Paused) << row;
+    }
+    g.key(SDL_SCANCODE_ESCAPE);
+    EXPECT_EQ(g.state(), State::Hub);
+}
+
+TEST_F(HubFlow, SubScreensReturnToTheRowTheyCameFrom) {
+    g.openMenu();
+    for (const char* row : {"Inventory", "Settings"}) {
+        g.click(row);
+        g.click("Back");
+        ASSERT_EQ(g.state(), State::Paused);
+        EXPECT_EQ(g.label(), row);
+    }
+}
+
+TEST_F(HubFlow, NewGameAsksFirstAndCancelChangesNothing) {
+    g.progress().markLevelComplete("bamboo_forest", 1);
+    g.openMenu();
+    g.click("New Game");
+    ASSERT_EQ(g.state(), State::ConfirmNew);
+    EXPECT_EQ(g.label(), "Cancel") << "the safe choice is highlighted";
+    g.key(SDL_SCANCODE_RETURN);
+    EXPECT_EQ(g.state(), State::Paused);
+    EXPECT_EQ(g.label(), "New Game");
+    EXPECT_TRUE(g.progress().levelComplete("bamboo_forest", 1));
+}
+
+TEST_F(HubFlow, ConfirmingNewGameResetsProgressButKeepsSettingsAndKeys) {
+    const SDL_FPoint spawn = g.hubFeet();
+    g.hold(SDL_SCANCODE_S, 20);
+    g.progress().markLevelComplete("bamboo_forest", 1);
+    g.progress().recordCoin("bamboo_forest", 1, 7, 5);
+    g.progress().addRelic("jade_charm");
+    g.progress().addMapPiece("map_bamboo_forest");
+    g.progress().addCosmetic("jade");
+    g.settings().masterVolume = 0.3f;
+    g.input().rebind(Action::Jump, Binding::key(SDL_SCANCODE_K));
+    g.save();
+
+    g.openMenu();
+    g.click("New Game");
+    g.click("Confirm");
+
+    EXPECT_EQ(g.state(), State::Hub);
+    EXPECT_FALSE(g.progress().hasProgress());
+    EXPECT_TRUE(g.progress().relics().empty());
+    EXPECT_TRUE(g.progress().cosmetics().empty());
+    EXPECT_FLOAT_EQ(g.hubFeet().y, spawn.y);
+    const auto saved = SaveFile(dir / "save.json").load().data;
+    EXPECT_EQ(saved.progress.coins(), 0);
+    EXPECT_TRUE(saved.progress.mapPieces().empty());
+    EXPECT_FLOAT_EQ(saved.settings.masterVolume, 0.3f);
+    EXPECT_EQ(g.input().bindings(Action::Jump), std::vector<Binding>{Binding::key(SDL_SCANCODE_K)});
+    const auto old = SaveFile(dir / "save.before-new-game.json").load().data;
+    EXPECT_EQ(old.progress.coins(), 5) << "the old adventure is kept aside";
+}
+
+TEST_F(HubFlow, PausingALevelCanReturnToTheIsland) {
+    g.startFirstLevel();
+    g.key(SDL_SCANCODE_ESCAPE);
+    ASSERT_EQ(g.state(), State::Paused);
+    g.click("Settings");
+    g.key(SDL_SCANCODE_ESCAPE);
+    ASSERT_EQ(g.state(), State::Paused);
+    EXPECT_TRUE(g.inLevel()) << "still over the level";
+    g.click("Return to HUB");
+    EXPECT_EQ(g.state(), State::Hub);
+    EXPECT_FALSE(g.inLevel());
+}
+
+TEST_F(HubFlow, QuitEndsTheGame) {
+    g.openMenu();
+    g.click("Quit");
+    EXPECT_FALSE(g.running());
 }
 
 TEST_F(HubFlow, YouKeepYourPlaceAcrossTheMenu) {
@@ -189,34 +283,37 @@ TEST_F(MenuNavigation, HoverHighlightsAndLeftClickActivates) {
 
 TEST_F(MenuNavigation, ArrowsAndEnterWorkBeforeAndAfterTheMouse) {
     g.key(SDL_SCANCODE_DOWN);
-    EXPECT_EQ(g.label(), "Inventory") << "from New Game";
+    EXPECT_EQ(g.label(), "New Game") << "from Continue";
+    g.key(SDL_SCANCODE_DOWN);
     g.move(g.at("Settings"));
     g.key(SDL_SCANCODE_UP);
     EXPECT_EQ(g.label(), "Inventory");
     g.key(SDL_SCANCODE_RETURN);
     EXPECT_EQ(g.state(), State::Inventory);
     g.click("Back");
-    EXPECT_EQ(g.state(), State::MainMenu);
+    EXPECT_EQ(g.state(), State::Paused);
 }
 
 TEST_F(MenuNavigation, ALockedRowCannotBeActivated) {
-    g.click("Continue"); // nothing to continue yet
-    EXPECT_EQ(g.state(), State::MainMenu);
-    EXPECT_EQ(g.label(), "Continue");
+    g.click("Set sail");
+    g.click("The Forgotten Bamboo Forest");
+    g.click("Level 02"); // locked until level 1 is done
+    EXPECT_EQ(g.state(), State::LevelSelect);
+    EXPECT_EQ(g.label(), "Level 02");
     g.key(SDL_SCANCODE_RETURN);
-    EXPECT_EQ(g.state(), State::MainMenu);
+    EXPECT_EQ(g.state(), State::LevelSelect);
 }
 
 TEST_F(MenuNavigation, ClicksOutsideAndRightClicksDoNothing) {
     g.click({20.f, 340.f});
-    EXPECT_EQ(g.state(), State::MainMenu);
+    EXPECT_EQ(g.state(), State::Paused);
     const SDL_FPoint settings = g.at("Settings");
     g.button(settings, true, SDL_BUTTON_RIGHT);
     g.button(settings, false, SDL_BUTTON_RIGHT);
-    EXPECT_EQ(g.state(), State::MainMenu);
+    EXPECT_EQ(g.state(), State::Paused);
     g.button(settings, true);
     g.button({20.f, 340.f}, false);
-    EXPECT_EQ(g.state(), State::MainMenu) << "dragged off before releasing";
+    EXPECT_EQ(g.state(), State::Paused) << "dragged off before releasing";
 }
 
 TEST_F(MenuNavigation, ANewScreenIgnoresTheRestingCursor) {
@@ -240,7 +337,7 @@ TEST_F(MenuNavigation, SettingsValuesChangeByClickAndByArrowKeys) {
     g.click("VSync");
     EXPECT_NE(g.vsync(), vsync);
     g.click("Back");
-    EXPECT_EQ(g.state(), State::MainMenu);
+    EXPECT_EQ(g.state(), State::Paused);
 }
 
 TEST_F(MenuNavigation, AClickCancelsKeyCapture) {
@@ -260,7 +357,7 @@ TEST_F(MenuNavigation, ALetterboxedWindowStillHitsTheRightRow) {
 }
 
 TEST_F(MenuNavigation, TheMouseAloneCanReachALevelAndComeBack) {
-    g.click("New Game");
+    g.click("Set sail");
     ASSERT_EQ(g.state(), State::WorldSelect);
     g.click("The Forgotten Bamboo Forest");
     ASSERT_EQ(g.state(), State::LevelSelect);
@@ -274,8 +371,8 @@ TEST_F(MenuNavigation, TheMouseAloneCanReachALevelAndComeBack) {
     g.click("Resume");
     EXPECT_EQ(g.state(), State::Playing);
     g.key(SDL_SCANCODE_ESCAPE);
-    g.click("Quit to level select");
-    EXPECT_EQ(g.state(), State::LevelSelect);
+    g.click("Return to HUB");
+    EXPECT_EQ(g.state(), State::Hub);
 }
 
 TEST_F(MenuNavigation, TheDeathScreenWaitsThenTakesEnterOrAClickButNotJump) {

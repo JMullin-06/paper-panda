@@ -17,6 +17,7 @@
 #include "settings/Settings.hpp"
 #include "ui/Menu.hpp"
 #include "ui/Navigator.hpp"
+#include "ui/screens/PauseScreen.hpp"
 #include "world/LevelSession.hpp"
 #include "world/WorldDatabase.hpp"
 
@@ -47,10 +48,8 @@ class Game {
 
     enum class State {
         // Full-screen menus (no level needed). Keep these first: isMenu() relies on the order.
-        MainMenu,
         WorldSelect,
         LevelSelect,
-        ConfirmNew,
         Settings,
         Controls,
         Inventory,
@@ -60,7 +59,10 @@ class Game {
         Hub,
         // In a level
         Playing,
+        // Small menus over the HUB or a level
         Paused,
+        ConfirmNew,
+        // Level overlays
         AbilityIntro,
         MapPieceReward,
         LevelComplete,
@@ -70,6 +72,10 @@ class Game {
     static bool isOverlay(State s) {
         return s == State::AbilityIntro || s == State::MapPieceReward || s == State::LevelComplete ||
                s == State::Dead;
+    }
+    // Small menus drawn over the world.
+    static bool isPanel(State s) {
+        return s == State::Paused || s == State::ConfirmNew;
     }
     static bool isMenu(State s) {
         return static_cast<int>(s) <= static_cast<int>(State::Cosmetics);
@@ -81,6 +87,7 @@ class Game {
     void updateCamera(float alpha, float frameDt); // once per rendered frame
     void render(float alpha);
     void renderMenu(Renderer& r);
+    void renderPanel(Renderer& r); // the pause menu or a confirmation
     void renderCounters(Renderer& r);
     void drawOverlay(Renderer& r, float alpha);
 
@@ -97,7 +104,10 @@ class Game {
 
     // Menus
     void enterMenu(State menuState, int selected = 0);
-    void continueGame();
+    void openPause(screens::PauseAction focus = screens::PauseAction::Resume);
+    void resume(); // close the pause menu
+    void activatePause(screens::PauseAction action);
+    void startNewGame();
     bool saveGame(); // false (and a toast) on failure
     void applySettings();
     void applyAudioSettings();
@@ -123,6 +133,7 @@ class Game {
     void loadLevel(std::size_t worldIndex, int levelNumber);  // throws on a bad map
     bool startLevel(std::size_t worldIndex, int levelNumber); // false + message on failure
     void leaveLevel();                                        // back to level select
+    // (the pause menu's "Return to HUB" uses enterHub)
     bool hasNextLevel() const;
 
     // Member order matters (destroyed in reverse): the session (bodies, level
@@ -156,7 +167,6 @@ class Game {
     Navigator nav_;
     std::string menuMessage_;
     State state_ = State::Hub;
-    State settingsReturn_ = State::MainMenu; // where Back from Settings goes
     bool capturing_ = false;                 // waiting for a key to bind
     Action captureAction_ = Action::Jump;
     std::size_t worldIndex_ = 0;
