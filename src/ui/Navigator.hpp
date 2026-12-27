@@ -3,6 +3,7 @@
 #include "ui/Menu.hpp"
 
 #include <optional>
+#include <span>
 
 namespace pp {
 
@@ -32,6 +33,10 @@ class Navigator {
         pressedArrow_ = 0;
     }
     NavResult update(MenuList& menu, const MenuFrame& frame, const NavKeys& keys, const Pointer& pointer);
+    // For screens whose rows are scattered (the map): areas[i] belongs to row i. Arrows jump to
+    // the nearest area in that direction, locked ones included, so they can be read.
+    NavResult updateSpatial(MenuList& menu, std::span<const SDL_FRect> areas, const NavKeys& keys,
+                            const Pointer& pointer);
     std::optional<int> pressed() const {
         return pressedRow_;
     }

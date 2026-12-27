@@ -57,6 +57,14 @@ WorldDatabase WorldDatabase::load(const std::filesystem::path& file) {
                              file.string().c_str(), def.id.c_str(), def.levelCount,
                              kLevelsPerWorld);
             }
+            // Optional "map": [x, y]. Without it, islands fill rows of four.
+            const std::size_t n = db.worlds_.size();
+            def.mapX = 100.f + static_cast<float>(n % 4) * 145.f;
+            def.mapY = 90.f + static_cast<float>(n / 4) * 80.f;
+            if (w.contains("map")) {
+                def.mapX = w.at("map").at(0).get<float>();
+                def.mapY = w.at("map").at(1).get<float>();
+            }
             db.worlds_.push_back(std::move(def));
         }
     } catch (const json::exception& e) {

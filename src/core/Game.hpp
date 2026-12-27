@@ -48,7 +48,7 @@ class Game {
 
     enum class State {
         // Full-screen menus (no level needed). Keep these first: isMenu() relies on the order.
-        WorldSelect,
+        Map,
         LevelSelect,
         Settings,
         Controls,

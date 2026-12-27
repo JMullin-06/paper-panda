@@ -1,6 +1,7 @@
 #include "core/Game.hpp"
 #include "ui/Hud.hpp"
 #include "ui/screens/InventoryScreens.hpp"
+#include "ui/screens/MapScreen.hpp"
 #include "ui/screens/PlaceScreens.hpp"
 #include "ui/screens/ScreenText.hpp"
 #include "ui/screens/SettingsScreens.hpp"
@@ -223,7 +224,7 @@ void Game::usePlace(hub::Place place) {
     case hub::Place::Colosseum: enterMenu(State::Colosseum); break;
     case hub::Place::Shop: enterMenu(State::Shop); break;
     case hub::Place::Ancient: enterMenu(State::Ancient); break;
-    case hub::Place::Boat: enterMenu(State::WorldSelect, static_cast<int>(worldIndex_)); break;
+    case hub::Place::Boat: enterMenu(State::Map, static_cast<int>(worldIndex_)); break;
   }
 }
 
@@ -407,9 +408,8 @@ void Game::enterMenu(State menuState, int selected) {
       items = {{"Leave", "", true}};
       break;
 
-    case State::WorldSelect:
-      items = worldSelectItems(worlds_, progress_);
-      items.push_back({"Back", "", true});
+    case State::Map:
+      items = screens::mapItems(worlds_, progress_);
       break;
 
     case State::LevelSelect:
@@ -444,7 +444,7 @@ void Game::updateMenu() {
       }
       break;
 
-    case State::WorldSelect:
+    case State::Map:
       if (back || (confirm && menu_.selected() == static_cast<int>(menu_.items().size()) - 1)) {
         enterHub();
       } else if (confirm) {
@@ -455,7 +455,7 @@ void Game::updateMenu() {
 
     case State::LevelSelect:
       if (back || (confirm && menu_.selected() == static_cast<int>(menu_.items().size()) - 1)) {
-        enterMenu(State::WorldSelect, static_cast<int>(worldIndex_));
+        enterMenu(State::Map, static_cast<int>(worldIndex_));
       } else if (confirm) {
         startLevel(worldIndex_, menu_.selected() + 1);
       }
@@ -550,7 +550,10 @@ NavResult Game::navigate(bool jumpConfirms) {
   keys.confirm = input_.pressed(Action::Interact) || (jumpConfirms && input_.pressed(Action::Jump)) ||
                  input_.keyPressed(SDL_SCANCODE_RETURN) || input_.keyPressed(SDL_SCANCODE_KP_ENTER);
 
-  const NavResult result = nav_.update(menu_, menuFrame(), keys, input_.pointer());
+  const NavResult result =
+      state_ == State::Map
+          ? nav_.updateSpatial(menu_, screens::mapHitRects(worlds_), keys, input_.pointer())
+          : nav_.update(menu_, menuFrame(), keys, input_.pointer());
   if (result.moved) audio_.play(Sfx::MenuMove);
   if (result.blocked) audio_.play(Sfx::MenuBack);
   if (result.activated && state_ != State::Settings) audio_.play(Sfx::MenuSelect);
@@ -1017,9 +1020,8 @@ void Game::drawOverlay(Renderer& r, float alpha) {
 void Game::renderMenu(Renderer& r) {
   std::string title, footer;
   switch (state_) {
-    case State::WorldSelect:
-      title = "SELECT WORLD";
-      footer = "Esc: back";
+    case State::Map:
+      footer = "Arrows or mouse: choose   Enter or click: sail   Esc: back";
       break;
     case State::LevelSelect:
       title = worlds_.worlds()[worldIndex_].name;
@@ -1050,6 +1052,10 @@ void Game::renderMenu(Renderer& r) {
   }
   if (progress_.debugUnlockAll) footer += "  [UNLOCK-ALL]";
   if (messageTime_ > 0.f) footer = menuMessage_;
+  if (state_ == State::Map) {
+    screens::drawMap(r, worlds_, progress_, menu_, {nav_.pressed(), footer});
+    return;
+  }
   MenuLook look;
   look.pressed = nav_.pressed();
   look.detail = detailLines();

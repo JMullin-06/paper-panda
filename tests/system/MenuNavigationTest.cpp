@@ -2,6 +2,7 @@
 #include "core/Game.hpp"
 
 #include "TestSupport.hpp"
+#include "ui/screens/MapScreen.hpp"
 
 #include <gtest/gtest.h>
 
@@ -45,6 +46,10 @@ struct GameTestAccess {
     }
     // Logical (640x360) centre of a row.
     SDL_FPoint at(const std::string& wanted) const {
+        if (state() == State::Map) {
+            const SDL_FRect a = screens::mapHitRects(game->worlds_)[static_cast<std::size_t>(row(wanted))];
+            return {a.x + a.w * 0.5f, a.y + a.h * 0.5f};
+        }
         const SDL_FRect r = layoutMenu(game->menu_, game->menuFrame()).rowRect(row(wanted));
         return {r.x + 30.f, r.y + r.h * 0.5f};
     }
@@ -370,11 +375,11 @@ TEST_F(MenuNavigation, ALetterboxedWindowStillHitsTheRightRow) {
 TEST_F(MenuNavigation, TheMouseAloneCanReachALevelAndComeBack) {
     g.key(SDL_SCANCODE_ESCAPE);
     g.visit("boat");
-    ASSERT_EQ(g.state(), State::WorldSelect);
+    ASSERT_EQ(g.state(), State::Map);
     g.click("The Forgotten Bamboo Forest");
     ASSERT_EQ(g.state(), State::LevelSelect);
     g.click("Back");
-    EXPECT_EQ(g.state(), State::WorldSelect);
+    EXPECT_EQ(g.state(), State::Map);
     g.click("The Forgotten Bamboo Forest");
     g.click("Level 01");
     ASSERT_EQ(g.state(), State::Playing);
@@ -426,7 +431,7 @@ TEST_F(HubFlow, EachPlaceOpensItsOwnScreenAndClosesBackToTheIsland) {
     const std::pair<const char*, State> places[] = {{"colosseum", State::Colosseum},
                                                     {"shop", State::Shop},
                                                     {"ancient", State::Ancient},
-                                                    {"boat", State::WorldSelect}};
+                                                    {"boat", State::Map}};
     for (const auto& [name, screen] : places) {
         g.visit(name);
         ASSERT_EQ(g.state(), screen) << name;
@@ -451,4 +456,21 @@ TEST_F(HubFlow, TheInventoryNoLongerSellsThings) {
     g.openMenu();
     g.click("Inventory");
     for (const MenuItem& item : g.rows()) EXPECT_NE(item.label, "Coin shop");
+}
+
+TEST_F(HubFlow, ArrowsSailTheMapAndLockedIslandsCanBeReadButNotEntered) {
+    g.visit("boat");
+    ASSERT_EQ(g.state(), State::Map);
+    g.key(SDL_SCANCODE_RIGHT);
+    EXPECT_EQ(g.label(), "The Sunken Temple");
+    g.key(SDL_SCANCODE_RETURN);
+    EXPECT_EQ(g.state(), State::Map) << "locked";
+    g.click("The Sunken Temple");
+    EXPECT_EQ(g.state(), State::Map) << "locked to the mouse too";
+    g.key(SDL_SCANCODE_A);
+    g.key(SDL_SCANCODE_RETURN);
+    EXPECT_EQ(g.state(), State::LevelSelect);
+    g.key(SDL_SCANCODE_ESCAPE);
+    EXPECT_EQ(g.state(), State::Map);
+    EXPECT_EQ(g.label(), "The Forgotten Bamboo Forest");
 }

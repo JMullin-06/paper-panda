@@ -1,0 +1,685 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index da3b28d..5317b9c 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -132,6 +132,7 @@ add_library(paperpanda_core STATIC
+   src/ui/screens/ScreenText.cpp
+   src/ui/screens/PauseScreen.cpp
+   src/ui/screens/PlaceScreens.cpp
++  src/ui/screens/MapScreen.cpp
+   src/ui/screens/SettingsScreens.cpp
+   src/ui/Navigator.cpp
+   src/hub/TopDownWalker.cpp
+diff --git a/assets/data/worlds.json b/assets/data/worlds.json
+index 0c01801..eb08f3a 100644
+--- a/assets/data/worlds.json
++++ b/assets/data/worlds.json
+@@ -1,20 +1,20 @@
+ {
+   "worlds": [
+     { "id": "bamboo_forest",     "name": "The Forgotten Bamboo Forest", "levelCount": 5,
+-      "levelPattern": "assets/levels/bamboo_forest/level_{NN}.tmj", "mapPiece": "map_bamboo_forest" },
++      "levelPattern": "assets/levels/bamboo_forest/level_{NN}.tmj", "mapPiece": "map_bamboo_forest", "map": [75, 195] },
+     { "id": "sunken_temple",     "name": "The Sunken Temple",           "levelCount": 5,
+-      "levelPattern": "assets/levels/sunken_temple/level_{NN}.tmj", "mapPiece": "map_sunken_temple" },
++      "levelPattern": "assets/levels/sunken_temple/level_{NN}.tmj", "mapPiece": "map_sunken_temple", "map": [155, 135] },
+     { "id": "frozen_peaks",      "name": "The Frozen Peaks",            "levelCount": 5,
+-      "levelPattern": "assets/levels/frozen_peaks/level_{NN}.tmj", "mapPiece": "map_frozen_peaks" },
++      "levelPattern": "assets/levels/frozen_peaks/level_{NN}.tmj", "mapPiece": "map_frozen_peaks", "map": [235, 200] },
+     { "id": "crimson_wasteland", "name": "The Crimson Wasteland",       "levelCount": 5,
+-      "levelPattern": "assets/levels/crimson_wasteland/level_{NN}.tmj", "mapPiece": "map_crimson_wasteland" },
++      "levelPattern": "assets/levels/crimson_wasteland/level_{NN}.tmj", "mapPiece": "map_crimson_wasteland", "map": [315, 130] },
+     { "id": "shadow_fortress",   "name": "The Shadow Fortress",         "levelCount": 5,
+-      "levelPattern": "assets/levels/shadow_fortress/level_{NN}.tmj", "mapPiece": "map_shadow_fortress" },
++      "levelPattern": "assets/levels/shadow_fortress/level_{NN}.tmj", "mapPiece": "map_shadow_fortress", "map": [395, 195] },
+     { "id": "island_6",          "name": "Island 6",                    "levelCount": 5,
+-      "levelPattern": "assets/levels/island_6/level_{NN}.tmj", "mapPiece": "map_island_6" },
++      "levelPattern": "assets/levels/island_6/level_{NN}.tmj", "mapPiece": "map_island_6", "map": [475, 120] },
+     { "id": "island_7",          "name": "Island 7",                    "levelCount": 5,
+-      "levelPattern": "assets/levels/island_7/level_{NN}.tmj", "mapPiece": "map_island_7" },
++      "levelPattern": "assets/levels/island_7/level_{NN}.tmj", "mapPiece": "map_island_7", "map": [565, 170] },
+     { "id": "island_8",          "name": "Island 8",                    "levelCount": 5,
+-      "levelPattern": "assets/levels/island_8/level_{NN}.tmj", "mapPiece": "map_island_8" }
++      "levelPattern": "assets/levels/island_8/level_{NN}.tmj", "mapPiece": "map_island_8", "map": [505, 245] }
+   ]
+ }
+\ No newline at end of file
+diff --git a/docs/HUB_ROADMAP.md b/docs/HUB_ROADMAP.md
+index b9c1865..1924fdd 100644
+--- a/docs/HUB_ROADMAP.md
++++ b/docs/HUB_ROADMAP.md
+@@ -13,8 +13,8 @@ message. Save changes ship with the feature that needs them.
+ | 4 | HUB world | 3 | Done |
+ | 5 | Pause menu, New Game and Settings | 4 | Done |
+ | 6 | Destinations and interactions | 5 | Done |
+-| 7 | Adventure map | 6 | Next |
+-| 8 | Level selection and level flow | 7 | To do |
++| 7 | Adventure map | 6 | Done |
++| 8 | Level selection and level flow | 7 | Next |
+ | 9 | Inventory and equipment | 3, 5 | To do |
+ | 10 | Polish and full integration | all | To do |
+ 
+@@ -43,12 +43,17 @@ message. Save changes ship with the feature that needs them.
+ - Colosseum: sealed until Island 2 is complete, then "Swarm Mode is coming soon".
+ - Item Shop: the coin shop, now only here; the inventory no longer sells anything.
+ - Ancient: relic balance and collection. Mystery boxes come later.
+-- Boat: opens the world list until the adventure map replaces it (Phase 7).
++- Boat: opens the adventure map (Phase 7).
+ 
+-## Phase 7: Adventure map
++## Phase 7: Adventure map (done)
+ 
+-Illustrated map with eight islands, map pieces, arrow navigation, hover and locked states.
+-New: `ui/screens/MapScreen`.
++- The boat opens a map of the eight islands (`ui/screens/MapScreen`). It replaces the world list.
++- Island positions are the `map` entries in `assets/data/worlds.json`.
++- Arrows or WASD jump to the nearest island in that direction; hovering selects with the mouse.
++  Locked islands can be highlighted to read what they need, but not entered.
++- A leg of the sea route is charted, and its map piece slot filled, once that piece is found.
++- The art is drawn in code and is a placeholder for Phase 10.
++- Tests: `MapScreenTest` and the system suite.
+ 
+ ## Phase 8: Level selection and level flow
+ 
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index cf89819..b184f53 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -1,6 +1,7 @@
+ #include "core/Game.hpp"
+ #include "ui/Hud.hpp"
+ #include "ui/screens/InventoryScreens.hpp"
++#include "ui/screens/MapScreen.hpp"
+ #include "ui/screens/PlaceScreens.hpp"
+ #include "ui/screens/ScreenText.hpp"
+ #include "ui/screens/SettingsScreens.hpp"
+@@ -223,7 +224,7 @@ void Game::usePlace(hub::Place place) {
+     case hub::Place::Colosseum: enterMenu(State::Colosseum); break;
+     case hub::Place::Shop: enterMenu(State::Shop); break;
+     case hub::Place::Ancient: enterMenu(State::Ancient); break;
+-    case hub::Place::Boat: enterMenu(State::WorldSelect, static_cast<int>(worldIndex_)); break;
++    case hub::Place::Boat: enterMenu(State::Map, static_cast<int>(worldIndex_)); break;
+   }
+ }
+ 
+@@ -407,9 +408,8 @@ void Game::enterMenu(State menuState, int selected) {
+       items = {{"Leave", "", true}};
+       break;
+ 
+-    case State::WorldSelect:
+-      items = worldSelectItems(worlds_, progress_);
+-      items.push_back({"Back", "", true});
++    case State::Map:
++      items = screens::mapItems(worlds_, progress_);
+       break;
+ 
+     case State::LevelSelect:
+@@ -444,7 +444,7 @@ void Game::updateMenu() {
+       }
+       break;
+ 
+-    case State::WorldSelect:
++    case State::Map:
+       if (back || (confirm && menu_.selected() == static_cast<int>(menu_.items().size()) - 1)) {
+         enterHub();
+       } else if (confirm) {
+@@ -455,7 +455,7 @@ void Game::updateMenu() {
+ 
+     case State::LevelSelect:
+       if (back || (confirm && menu_.selected() == static_cast<int>(menu_.items().size()) - 1)) {
+-        enterMenu(State::WorldSelect, static_cast<int>(worldIndex_));
++        enterMenu(State::Map, static_cast<int>(worldIndex_));
+       } else if (confirm) {
+         startLevel(worldIndex_, menu_.selected() + 1);
+       }
+@@ -550,7 +550,10 @@ NavResult Game::navigate(bool jumpConfirms) {
+   keys.confirm = input_.pressed(Action::Interact) || (jumpConfirms && input_.pressed(Action::Jump)) ||
+                  input_.keyPressed(SDL_SCANCODE_RETURN) || input_.keyPressed(SDL_SCANCODE_KP_ENTER);
+ 
+-  const NavResult result = nav_.update(menu_, menuFrame(), keys, input_.pointer());
++  const NavResult result =
++      state_ == State::Map
++          ? nav_.updateSpatial(menu_, screens::mapHitRects(worlds_), keys, input_.pointer())
++          : nav_.update(menu_, menuFrame(), keys, input_.pointer());
+   if (result.moved) audio_.play(Sfx::MenuMove);
+   if (result.blocked) audio_.play(Sfx::MenuBack);
+   if (result.activated && state_ != State::Settings) audio_.play(Sfx::MenuSelect);
+@@ -1017,9 +1020,8 @@ void Game::drawOverlay(Renderer& r, float alpha) {
+ void Game::renderMenu(Renderer& r) {
+   std::string title, footer;
+   switch (state_) {
+-    case State::WorldSelect:
+-      title = "SELECT WORLD";
+-      footer = "Esc: back";
++    case State::Map:
++      footer = "Arrows or mouse: choose   Enter or click: sail   Esc: back";
+       break;
+     case State::LevelSelect:
+       title = worlds_.worlds()[worldIndex_].name;
+@@ -1050,6 +1052,10 @@ void Game::renderMenu(Renderer& r) {
+   }
+   if (progress_.debugUnlockAll) footer += "  [UNLOCK-ALL]";
+   if (messageTime_ > 0.f) footer = menuMessage_;
++  if (state_ == State::Map) {
++    screens::drawMap(r, worlds_, progress_, menu_, {nav_.pressed(), footer});
++    return;
++  }
+   MenuLook look;
+   look.pressed = nav_.pressed();
+   look.detail = detailLines();
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index 3f59531..fdaad84 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -48,7 +48,7 @@ class Game {
+ 
+     enum class State {
+         // Full-screen menus (no level needed). Keep these first: isMenu() relies on the order.
+-        WorldSelect,
++        Map,
+         LevelSelect,
+         Settings,
+         Controls,
+diff --git a/src/ui/Navigator.cpp b/src/ui/Navigator.cpp
+index a6878a2..dd283d1 100644
+--- a/src/ui/Navigator.cpp
++++ b/src/ui/Navigator.cpp
+@@ -1,7 +1,77 @@
+ #include "ui/Navigator.hpp"
+ 
++#include <cmath>
++
+ namespace pp {
+ 
++namespace {
++std::optional<int> areaAt(std::span<const SDL_FRect> areas, float x, float y) {
++    const SDL_FPoint p{x, y};
++    for (std::size_t i = 0; i < areas.size(); ++i) {
++        if (SDL_PointInRectFloat(&p, &areas[i])) return static_cast<int>(i);
++    }
++    return std::nullopt;
++}
++
++// The closest area roughly toward (dx, dy), favouring ones that are near and ahead.
++std::optional<int> neighbour(std::span<const SDL_FRect> areas, int from, float dx, float dy) {
++    const auto centre = [&](std::size_t i) {
++        return SDL_FPoint{areas[i].x + areas[i].w * 0.5f, areas[i].y + areas[i].h * 0.5f};
++    };
++    const SDL_FPoint a = centre(static_cast<std::size_t>(from));
++    std::optional<int> best;
++    float bestScore = 0.f;
++    for (std::size_t i = 0; i < areas.size(); ++i) {
++        const SDL_FPoint b = centre(i);
++        const float along = (b.x - a.x) * dx + (b.y - a.y) * dy;
++        const float across = std::abs((b.x - a.x) * dy - (b.y - a.y) * dx);
++        if (along <= 0.f || along < across * 0.5f) continue;
++        const float score = (along * along + across * across) / along; // near, and ahead
++        if (!best || score < bestScore) {
++            best = static_cast<int>(i);
++            bestScore = score;
++        }
++    }
++    return best;
++}
++} // namespace
++
++NavResult Navigator::updateSpatial(MenuList& menu, std::span<const SDL_FRect> areas,
++                                   const NavKeys& keys, const Pointer& p) {
++    NavResult result;
++    const int before = menu.selected();
++    const auto hover = [&](float x, float y) {
++        if (const auto i = areaAt(areas, x, y)) menu.select(*i);
++    };
++    if (p.moved) hover(p.x, p.y);
++    if (p.pressed) {
++        pressedRow_ = areaAt(areas, p.pressX, p.pressY);
++        hover(p.pressX, p.pressY);
++    }
++    if (p.released) {
++        if (pressedRow_ && areaAt(areas, p.releaseX, p.releaseY) == pressedRow_) {
++            menu.select(*pressedRow_);
++            result.activated = result.clicked = menu.selectedEnabled();
++            result.blocked = !result.activated;
++        }
++        reset();
++    }
++
++    const float dx = static_cast<float>((keys.right ? 1 : 0) - (keys.left ? 1 : 0));
++    const float dy = static_cast<float>((keys.down ? 1 : 0) - (keys.up ? 1 : 0));
++    if ((dx != 0.f) != (dy != 0.f)) { // one direction at a time
++        if (const auto next = neighbour(areas, menu.selected(), dx, dy)) menu.select(*next);
++    }
++    if (keys.confirm && !result.activated) {
++        if (menu.selectedEnabled())
++            result.activated = true;
++        else
++            result.blocked = true;
++    }
++    result.moved = menu.selected() != before;
++    return result;
++}
++
+ NavResult Navigator::update(MenuList& menu, const MenuFrame& frame, const NavKeys& keys,
+                             const Pointer& p) {
+     NavResult result;
+diff --git a/src/ui/Navigator.hpp b/src/ui/Navigator.hpp
+index d7a396f..ae98875 100644
+--- a/src/ui/Navigator.hpp
++++ b/src/ui/Navigator.hpp
+@@ -3,6 +3,7 @@
+ #include "ui/Menu.hpp"
+ 
+ #include <optional>
++#include <span>
+ 
+ namespace pp {
+ 
+@@ -32,6 +33,10 @@ class Navigator {
+         pressedArrow_ = 0;
+     }
+     NavResult update(MenuList& menu, const MenuFrame& frame, const NavKeys& keys, const Pointer& pointer);
++    // For screens whose rows are scattered (the map): areas[i] belongs to row i. Arrows jump to
++    // the nearest area in that direction, locked ones included, so they can be read.
++    NavResult updateSpatial(MenuList& menu, std::span<const SDL_FRect> areas, const NavKeys& keys,
++                            const Pointer& pointer);
+     std::optional<int> pressed() const {
+         return pressedRow_;
+     }
+diff --git a/src/ui/screens/MapScreen.cpp b/src/ui/screens/MapScreen.cpp
+new file mode 100644
+index 0000000..30088f9
+--- /dev/null
++++ b/src/ui/screens/MapScreen.cpp
+@@ -0,0 +1,148 @@
++#include "ui/screens/MapScreen.hpp"
++
++#include "core/Camera.hpp"
++#include "ui/SelectMenus.hpp"
++
++#include <cmath>
++
++namespace pp::screens {
++
++namespace {
++constexpr float kW = 640.f, kH = 360.f;
++constexpr float kHalfW = 36.f, kHalfH = 24.f; // half of an island's click area
++constexpr SDL_FRect kBack{12.f, 10.f, 64.f, 20.f};
++
++constexpr SDL_Color kInk{60, 45, 35, 255};
++constexpr SDL_Color kPaper{245, 235, 210, 255};
++constexpr SDL_Color kGold{250, 205, 80, 255};
++constexpr SDL_Color kGoldDown{215, 155, 60, 255};
++constexpr SDL_Color kSea{150, 190, 195, 255};
++
++// A filled ellipse built from one-pixel-high strips.
++void ellipse(Renderer& r, const Camera& cam, SDL_FPoint c, float rx, float ry, SDL_Color color) {
++    for (float dy = -ry; dy <= ry; dy += 1.f) {
++        const float half = rx * std::sqrt(1.f - (dy * dy) / (ry * ry));
++        r.fillRect({c.x - half, c.y + dy, half * 2.f, 1.f}, color, cam);
++    }
++}
++
++void text(Renderer& r, float centerX, float y, const std::string& s, SDL_Color color = kInk) {
++    r.drawDebugText(centerX - static_cast<float>(s.size() * 8) * 0.5f, y, s, color);
++}
++} // namespace
++
++std::vector<SDL_FPoint> mapPositions(const WorldDatabase& db) {
++    std::vector<SDL_FPoint> at;
++    for (const WorldDef& w : db.worlds()) at.push_back({w.mapX, w.mapY});
++    return at;
++}
++
++std::vector<SDL_FRect> mapHitRects(const WorldDatabase& db) {
++    std::vector<SDL_FRect> rects;
++    for (const SDL_FPoint p : mapPositions(db))
++        rects.push_back({p.x - kHalfW, p.y - kHalfH, kHalfW * 2.f, kHalfH * 2.f});
++    rects.push_back(kBack);
++    return rects;
++}
++
++std::vector<MenuItem> mapItems(const WorldDatabase& db, const ProgressState& progress) {
++    std::vector<MenuItem> items = worldSelectItems(db, progress);
++    items.push_back({"Back", "", true});
++    return items;
++}
++
++void drawMap(Renderer& r, const WorldDatabase& db, const ProgressState& progress,
++             const MenuList& menu, const MapLook& look) {
++    const Camera screen{kW, kH};
++    const auto at = mapPositions(db);
++    const auto& worlds = db.worlds();
++    const auto& items = menu.items();
++
++    r.fillRect({0.f, 0.f, kW, kH}, kPaper, screen);
++    r.fillRect({6.f, 42.f, kW - 12.f, 242.f}, kInk, screen);
++    r.fillRect({8.f, 44.f, kW - 16.f, 238.f}, kSea, screen);
++    for (int row = 0; row < 8; ++row) { // wave marks
++        for (int col = 0; col < 9; ++col) {
++            const float x = 30.f + static_cast<float>(col) * 68.f + static_cast<float>(row % 2) * 30.f;
++            const float y = 54.f + static_cast<float>(row) * 29.f;
++            r.fillRect({x, y, 9.f, 1.f}, {200, 225, 225, 255}, screen);
++        }
++    }
++    text(r, kW * 0.5f, 14.f, "ADVENTURE MAP");
++
++    // The sea route: charted once the map piece for that leg is found.
++    for (std::size_t i = 0; i + 1 < worlds.size(); ++i) {
++        const bool charted = progress.ownsMapPiece(worlds[i].mapPiece);
++        const float size = charted ? 4.f : 2.f;
++        const SDL_Color c = charted ? kInk : SDL_Color{105, 140, 150, 255};
++        for (int step = 1; step < 9; ++step) {
++            const float t = static_cast<float>(step) / 9.f;
++            const float x = at[i].x + (at[i + 1].x - at[i].x) * t;
++            const float y = at[i].y + (at[i + 1].y - at[i].y) * t;
++            r.fillRect({x - size * 0.5f, y - size * 0.5f, size, size}, c, screen);
++        }
++    }
++
++    for (std::size_t i = 0; i < worlds.size(); ++i) {
++        const int row = static_cast<int>(i);
++        const bool selected = menu.selected() == row;
++        const bool down = selected && items[i].enabled && look.pressed == row;
++        const bool unlocked = progress.worldUnlocked(db, i);
++        const SDL_FPoint p{at[i].x, at[i].y + (down ? 1.f : 0.f)};
++        if (selected) ellipse(r, screen, p, 36.f, 23.f, down ? kGoldDown : kGold);
++        ellipse(r, screen, p, 32.f, 19.f, unlocked ? SDL_Color{230, 205, 140, 255}
++                                                    : SDL_Color{140, 140, 140, 255});
++        const SDL_Color land = !unlocked          ? SDL_Color{110, 112, 118, 255}
++                               : items[i].enabled ? SDL_Color{95, 155, 80, 255}
++                                                  : SDL_Color{150, 165, 120, 255};
++        ellipse(r, screen, {p.x, p.y - 2.f}, 26.f, 13.f, land);
++        text(r, p.x, p.y - 6.f, std::to_string(i + 1), {255, 250, 235, 255});
++        if (!unlocked) { // padlock
++            r.fillRect({p.x + 11.f, p.y - 14.f, 8.f, 7.f}, kInk, screen);
++            r.fillRect({p.x + 10.f, p.y - 8.f, 10.f, 8.f}, kInk, screen);
++            r.fillRect({p.x + 13.f, p.y - 12.f, 4.f, 4.f}, land, screen);
++        } else if (progress.completedCount(worlds[i]) == worlds[i].levelCount) { // flag
++            r.fillRect({p.x + 14.f, p.y - 20.f, 2.f, 18.f}, kInk, screen);
++            r.fillRect({p.x + 16.f, p.y - 20.f, 10.f, 7.f}, {200, 70, 50, 255}, screen);
++        }
++    }
++
++    const bool onBack = menu.selected() == static_cast<int>(worlds.size());
++    const bool backDown = onBack && look.pressed == menu.selected();
++    r.fillRect(kBack, kInk, screen);
++    r.fillRect({kBack.x + 2.f, kBack.y + 2.f, kBack.w - 4.f, kBack.h - 4.f},
++               backDown ? kGoldDown : onBack ? kGold : kPaper, screen);
++    text(r, kBack.x + kBack.w * 0.5f, kBack.y + 6.f + (backDown ? 1.f : 0.f), "Back");
++
++    // What is highlighted.
++    if (onBack) {
++        text(r, kW * 0.5f, 292.f, "Return to the HUB");
++    } else {
++        const auto i = static_cast<std::size_t>(menu.selected());
++        text(r, kW * 0.5f, 290.f, worlds[i].name);
++        const std::string status = items[i].enabled
++                                       ? "Levels complete: " + items[i].status
++                                       : items[i].status;
++        text(r, kW * 0.5f, 303.f, status);
++    }
++
++    // One slot per map piece, filled when found.
++    int found = 0;
++    const float slot = 20.f;
++    const float left = kW * 0.5f - static_cast<float>(worlds.size()) * slot * 0.5f;
++    for (std::size_t i = 0; i < worlds.size(); ++i) {
++        const bool owned = progress.ownsMapPiece(worlds[i].mapPiece);
++        found += owned ? 1 : 0;
++        const float x = left + static_cast<float>(i) * slot;
++        r.fillRect({x + 2.f, 318.f, 16.f, 16.f}, kInk, screen);
++        r.fillRect({x + 3.f, 319.f, 14.f, 14.f}, owned ? kGold : SDL_Color{215, 207, 190, 255}, screen);
++        if (owned) text(r, x + 10.f, 322.f, std::to_string(i + 1));
++    }
++    r.drawDebugText(left - 72.f, 322.f, "Pieces", kInk);
++    r.drawDebugText(left + static_cast<float>(worlds.size()) * slot + 8.f, 322.f,
++                    std::to_string(found) + "/" + std::to_string(worlds.size()), kInk);
++
++    text(r, kW * 0.5f, 344.f, look.footer);
++}
++
++} // namespace pp::screens
+diff --git a/src/ui/screens/MapScreen.hpp b/src/ui/screens/MapScreen.hpp
+new file mode 100644
+index 0000000..2a3f8d9
+--- /dev/null
++++ b/src/ui/screens/MapScreen.hpp
+@@ -0,0 +1,30 @@
++#pragma once
++// The adventure map the boat opens: eight islands, the sea route between them and the map
++// pieces found so far. The rows stay a MenuList (island index, then Back); only their places
++// on screen differ from a list.
++#include "progress/ProgressState.hpp"
++#include "render/Renderer.hpp"
++#include "ui/Menu.hpp"
++#include "world/WorldDatabase.hpp"
++
++#include <optional>
++#include <string>
++#include <vector>
++
++namespace pp::screens {
++
++// Where each island is drawn (640x360), in world order.
++std::vector<SDL_FPoint> mapPositions(const WorldDatabase& db);
++// One click area per island, then one for Back: the same order as mapItems().
++std::vector<SDL_FRect> mapHitRects(const WorldDatabase& db);
++std::vector<MenuItem> mapItems(const WorldDatabase& db, const ProgressState& progress);
++
++struct MapLook {
++    std::optional<int> pressed; // held down by the mouse button
++    std::string footer;
++};
++
++void drawMap(Renderer& r, const WorldDatabase& db, const ProgressState& progress,
++             const MenuList& menu, const MapLook& look);
++
++} // namespace pp::screens
+diff --git a/src/world/WorldDatabase.cpp b/src/world/WorldDatabase.cpp
+index 6852326..b765232 100644
+--- a/src/world/WorldDatabase.cpp
++++ b/src/world/WorldDatabase.cpp
+@@ -57,6 +57,14 @@ WorldDatabase WorldDatabase::load(const std::filesystem::path& file) {
+                              file.string().c_str(), def.id.c_str(), def.levelCount,
+                              kLevelsPerWorld);
+             }
++            // Optional "map": [x, y]. Without it, islands fill rows of four.
++            const std::size_t n = db.worlds_.size();
++            def.mapX = 100.f + static_cast<float>(n % 4) * 145.f;
++            def.mapY = 90.f + static_cast<float>(n / 4) * 80.f;
++            if (w.contains("map")) {
++                def.mapX = w.at("map").at(0).get<float>();
++                def.mapY = w.at("map").at(1).get<float>();
++            }
+             db.worlds_.push_back(std::move(def));
+         }
+     } catch (const json::exception& e) {
+diff --git a/src/world/WorldDatabase.hpp b/src/world/WorldDatabase.hpp
+index 6a43466..199f4b2 100644
+--- a/src/world/WorldDatabase.hpp
++++ b/src/world/WorldDatabase.hpp
+@@ -14,6 +14,8 @@ struct WorldDef {
+     std::string levelPattern; // contains the token "{NN}" for the 2-digit level number
+     std::string mapPiece;     // id (items.json) of the map piece this world's boss drops; may be empty
+ 
++    float mapX = 0.f, mapY = 0.f; // where the island sits on the adventure map (640x360)
++
+     // 1-based level number.
+     std::string levelPath(int levelNumber) const;
+ };
+diff --git a/tests/system/MenuNavigationTest.cpp b/tests/system/MenuNavigationTest.cpp
+index 808d3df..8a521a4 100644
+--- a/tests/system/MenuNavigationTest.cpp
++++ b/tests/system/MenuNavigationTest.cpp
+@@ -2,6 +2,7 @@
+ #include "core/Game.hpp"
+ 
+ #include "TestSupport.hpp"
++#include "ui/screens/MapScreen.hpp"
+ 
+ #include <gtest/gtest.h>
+ 
+@@ -45,6 +46,10 @@ struct GameTestAccess {
+     }
+     // Logical (640x360) centre of a row.
+     SDL_FPoint at(const std::string& wanted) const {
++        if (state() == State::Map) {
++            const SDL_FRect a = screens::mapHitRects(game->worlds_)[static_cast<std::size_t>(row(wanted))];
++            return {a.x + a.w * 0.5f, a.y + a.h * 0.5f};
++        }
+         const SDL_FRect r = layoutMenu(game->menu_, game->menuFrame()).rowRect(row(wanted));
+         return {r.x + 30.f, r.y + r.h * 0.5f};
+     }
+@@ -370,11 +375,11 @@ TEST_F(MenuNavigation, ALetterboxedWindowStillHitsTheRightRow) {
+ TEST_F(MenuNavigation, TheMouseAloneCanReachALevelAndComeBack) {
+     g.key(SDL_SCANCODE_ESCAPE);
+     g.visit("boat");
+-    ASSERT_EQ(g.state(), State::WorldSelect);
++    ASSERT_EQ(g.state(), State::Map);
+     g.click("The Forgotten Bamboo Forest");
+     ASSERT_EQ(g.state(), State::LevelSelect);
+     g.click("Back");
+-    EXPECT_EQ(g.state(), State::WorldSelect);
++    EXPECT_EQ(g.state(), State::Map);
+     g.click("The Forgotten Bamboo Forest");
+     g.click("Level 01");
+     ASSERT_EQ(g.state(), State::Playing);
+@@ -426,7 +431,7 @@ TEST_F(HubFlow, EachPlaceOpensItsOwnScreenAndClosesBackToTheIsland) {
+     const std::pair<const char*, State> places[] = {{"colosseum", State::Colosseum},
+                                                     {"shop", State::Shop},
+                                                     {"ancient", State::Ancient},
+-                                                    {"boat", State::WorldSelect}};
++                                                    {"boat", State::Map}};
+     for (const auto& [name, screen] : places) {
+         g.visit(name);
+         ASSERT_EQ(g.state(), screen) << name;
+@@ -452,3 +457,20 @@ TEST_F(HubFlow, TheInventoryNoLongerSellsThings) {
+     g.click("Inventory");
+     for (const MenuItem& item : g.rows()) EXPECT_NE(item.label, "Coin shop");
+ }
++
++TEST_F(HubFlow, ArrowsSailTheMapAndLockedIslandsCanBeReadButNotEntered) {
++    g.visit("boat");
++    ASSERT_EQ(g.state(), State::Map);
++    g.key(SDL_SCANCODE_RIGHT);
++    EXPECT_EQ(g.label(), "The Sunken Temple");
++    g.key(SDL_SCANCODE_RETURN);
++    EXPECT_EQ(g.state(), State::Map) << "locked";
++    g.click("The Sunken Temple");
++    EXPECT_EQ(g.state(), State::Map) << "locked to the mouse too";
++    g.key(SDL_SCANCODE_A);
++    g.key(SDL_SCANCODE_RETURN);
++    EXPECT_EQ(g.state(), State::LevelSelect);
++    g.key(SDL_SCANCODE_ESCAPE);
++    EXPECT_EQ(g.state(), State::Map);
++    EXPECT_EQ(g.label(), "The Forgotten Bamboo Forest");
++}
+diff --git a/tests/unit/ui/MapScreenTest.cpp b/tests/unit/ui/MapScreenTest.cpp
+new file mode 100644
+index 0000000..ccbaf55
+--- /dev/null
++++ b/tests/unit/ui/MapScreenTest.cpp
+@@ -0,0 +1,103 @@
++#include "ui/screens/MapScreen.hpp"
++
++#include "TestSupport.hpp"
++#include "ui/Navigator.hpp"
++
++#include <gtest/gtest.h>
++
++#include <filesystem>
++#include <set>
++#include <vector>
++
++using namespace pp;
++
++namespace {
++// Level files are looked up from the game's folder, so stand there while a test runs.
++struct InGameFolder {
++    std::filesystem::path before = std::filesystem::current_path();
++    InGameFolder() {
++        std::filesystem::current_path(test::assetPath("").parent_path().parent_path());
++    }
++    ~InGameFolder() {
++        std::filesystem::current_path(before);
++    }
++};
++
++struct Map {
++    InGameFolder folder;
++    WorldDatabase db = WorldDatabase::load(test::assetPath("data/worlds.json"));
++    ProgressState progress;
++    std::vector<SDL_FRect> areas = screens::mapHitRects(db);
++    MenuList menu;
++    Navigator nav;
++    Map() {
++        menu.setItems(screens::mapItems(db, progress));
++    }
++    NavResult press(bool NavKeys::*key) {
++        NavKeys keys;
++        keys.*key = true;
++        return nav.updateSpatial(menu, areas, keys, Pointer{});
++    }
++};
++} // namespace
++
++TEST(MapScreen, HasEightIslandsAndABackButtonThatDoNotOverlapAndStayOnScreen) {
++    Map m;
++    ASSERT_EQ(m.areas.size(), 9u);
++    ASSERT_EQ(m.menu.items().size(), 9u);
++    for (std::size_t i = 0; i < m.areas.size(); ++i) {
++        const SDL_FRect& a = m.areas[i];
++        EXPECT_TRUE(a.x >= 0 && a.y >= 0 && a.x + a.w <= 640 && a.y + a.h <= 360) << i;
++        for (std::size_t j = i + 1; j < m.areas.size(); ++j)
++            EXPECT_FALSE(SDL_HasRectIntersectionFloat(&a, &m.areas[j])) << i << " and " << j;
++    }
++}
++
++TEST(MapScreen, ArrowsAloneReachEveryIslandAndBack) {
++    Map m;
++    std::set<int> seen{0};
++    std::vector<int> todo{0};
++    while (!todo.empty()) {
++        const int from = todo.back();
++        todo.pop_back();
++        for (auto key : {&NavKeys::up, &NavKeys::down, &NavKeys::left, &NavKeys::right}) {
++            m.menu.select(from);
++            m.press(key);
++            if (seen.insert(m.menu.selected()).second) todo.push_back(m.menu.selected());
++        }
++    }
++    EXPECT_EQ(seen.size(), m.areas.size());
++}
++
++TEST(MapScreen, OnlyUnlockedIslandsWithLevelsCanBeEntered) {
++    Map m;
++    m.menu.select(1);
++    const NavResult locked = m.press(&NavKeys::confirm);
++    EXPECT_TRUE(locked.blocked);
++    EXPECT_FALSE(locked.activated);
++    EXPECT_EQ(m.menu.items()[1].status, "MAP PIECE REQUIRED");
++    m.progress.addMapPiece("map_bamboo_forest");
++    m.menu.setItems(screens::mapItems(m.db, m.progress), 1);
++    EXPECT_EQ(m.menu.items()[1].status, "COMING SOON") << "open, but it has no level files yet";
++    EXPECT_FALSE(m.menu.items()[1].enabled);
++}
++
++TEST(MapScreen, AClickNeedsPressAndReleaseOnTheSameIsland) {
++    Map m;
++    const auto mid = [&](int i) {
++        const SDL_FRect& a = m.areas[static_cast<std::size_t>(i)];
++        return SDL_FPoint{a.x + a.w * 0.5f, a.y + a.h * 0.5f};
++    };
++    const auto click = [&](SDL_FPoint down, SDL_FPoint up) {
++        Pointer p;
++        p.pressed = p.released = true;
++        p.pressX = down.x;
++        p.pressY = down.y;
++        p.releaseX = up.x;
++        p.releaseY = up.y;
++        return m.nav.updateSpatial(m.menu, m.areas, NavKeys{}, p);
++    };
++    EXPECT_FALSE(click(mid(0), mid(8)).activated) << "dragged off";
++    EXPECT_TRUE(click(mid(0), mid(0)).activated);
++    EXPECT_TRUE(click(mid(8), mid(8)).activated);
++}

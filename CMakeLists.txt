@@ -132,6 +132,7 @@ add_library(paperpanda_core STATIC
   src/ui/screens/ScreenText.cpp
   src/ui/screens/PauseScreen.cpp
   src/ui/screens/PlaceScreens.cpp
+  src/ui/screens/MapScreen.cpp
   src/ui/screens/SettingsScreens.cpp
   src/ui/Navigator.cpp
   src/hub/TopDownWalker.cpp

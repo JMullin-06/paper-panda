@@ -13,8 +13,8 @@ message. Save changes ship with the feature that needs them.
 | 4 | HUB world | 3 | Done |
 | 5 | Pause menu, New Game and Settings | 4 | Done |
 | 6 | Destinations and interactions | 5 | Done |
-| 7 | Adventure map | 6 | Next |
-| 8 | Level selection and level flow | 7 | To do |
+| 7 | Adventure map | 6 | Done |
+| 8 | Level selection and level flow | 7 | Next |
 | 9 | Inventory and equipment | 3, 5 | To do |
 | 10 | Polish and full integration | all | To do |
 
@@ -43,12 +43,17 @@ message. Save changes ship with the feature that needs them.
 - Colosseum: sealed until Island 2 is complete, then "Swarm Mode is coming soon".
 - Item Shop: the coin shop, now only here; the inventory no longer sells anything.
 - Ancient: relic balance and collection. Mystery boxes come later.
-- Boat: opens the world list until the adventure map replaces it (Phase 7).
+- Boat: opens the adventure map (Phase 7).
 
-## Phase 7: Adventure map
+## Phase 7: Adventure map (done)
 
-Illustrated map with eight islands, map pieces, arrow navigation, hover and locked states.
-New: `ui/screens/MapScreen`.
+- The boat opens a map of the eight islands (`ui/screens/MapScreen`). It replaces the world list.
+- Island positions are the `map` entries in `assets/data/worlds.json`.
+- Arrows or WASD jump to the nearest island in that direction; hovering selects with the mouse.
+  Locked islands can be highlighted to read what they need, but not entered.
+- A leg of the sea route is charted, and its map piece slot filled, once that piece is found.
+- The art is drawn in code and is a placeholder for Phase 10.
+- Tests: `MapScreenTest` and the system suite.
 
 ## Phase 8: Level selection and level flow
 
