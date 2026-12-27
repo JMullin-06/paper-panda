@@ -14,69 +14,138 @@ from make_sample_content import TILE, TILESET_DIR, point_obj, rect_obj, write_pn
 
 # ---------------------------------------------------------------------------
 # The HUB (top down): a town ringed by mountains, with a port through the western wall.
-# Gids: 1 grass, 2 flowers, 3 path, 4 plaza, 5 water, 6 mountain, 7 dock, 8 foundation.
+# Gids are listed below. Roads, squares and doorsteps each have their own paving; the mountains
+# are 2x2 peaks with plain rock filling what is left over.
 # ---------------------------------------------------------------------------
 HUB_DIR = "assets/hub"
 HUB_W, HUB_H = 32, 22
-GRASS_T, FLOWERS, PATH, PLAZA, WATER, MOUNTAIN, DOCK, FOUNDATION = range(1, 9)
-TILE_KINDS = 8
+(GRASS_T, FLOWERS, ROAD, PLAZA, WATER, ROCK, DOCK, FOUNDATION, PAVING, ENTRANCE, STAIRS,
+ INLAY, GARDEN, MEADOW, WATER_N, WATER_E, WATER_S) = range(1, 18)
+PEAK_A, PEAK_B = 18, 22  # each is four gids: top left, top right, bottom left, bottom right
+TILE_KINDS = 25
+
+
+def rnd(x, y, k):
+    return (x * 73 + y * 151 + k * 37 + x * y * 11) % 97
+
+
+def peak_pixel(x, y, apex, height):
+    """A 64x64 mountain: lit western face, shaded eastern face, snow, and a cliff at its foot."""
+    grain = rnd(x // 2, y // 2, apex) > 80
+    c = (80, 74, 82) if grain else (90, 84, 92)  # the range behind
+    top = 60 - height
+    half = (y - top) * .68
+    if y >= top and abs(x - apex) <= half:
+        ridge = apex + ((y - top) // 7 % 2) * 3 - 1
+        west = x <= ridge
+        c = (156, 142, 134) if west else (112, 100, 106)
+        if y < top + 15 + (x * 5 % 7):
+            c = (232, 232, 238) if west else (178, 182, 198)
+        elif grain:
+            c = shade(c, -18)
+        elif (x + y * 2 if west else x - y * 2) % 19 == 0:  # gullies
+            c = shade(c, -28)
+        if half - abs(x - apex) < 1.5:
+            c = (62, 54, 64)
+    if y > 54 + rnd(x // 5, 0, apex) % 4:  # the cliff foot
+        c = (74, 64, 70) if (x + rnd(x // 7, 1, 3)) % 9 < 2 else (104, 92, 94)
+        if y > 61:
+            c = (58, 50, 58)
+    return c
+
+
+def ground_pixel(kind, x, y):
+    n = rnd(x // 2, y // 2, kind)
+    if kind in (GRASS_T, FLOWERS, MEADOW):
+        c = (122, 164, 92) if n > 14 else (106, 148, 80)
+        if kind == MEADOW:
+            c = (114, 156, 84) if n > 30 else (132, 172, 96)
+        if (x * 7 + y * 3) % 23 == 0 and y % 9 < 3:  # tufts
+            c = (92, 134, 70)
+        if kind == FLOWERS:
+            for fx, fy, col in ((7, 8, (244, 236, 210)), (22, 5, (232, 150, 160)),
+                                (15, 23, (242, 206, 90)), (27, 20, (244, 236, 210))):
+                if abs(x - fx) + abs(y - fy) <= 2:
+                    c = col
+        return c
+    if kind == ROAD:  # bricks in running bond
+        brick = (x + 8 * (y // 8)) // 16
+        c = ((188, 132, 100), (176, 120, 92), (196, 144, 108))[rnd(brick, y // 8, 2) % 3]
+        if y % 8 == 0 or (x + 8 * (y // 8)) % 16 == 0:
+            c = (142, 108, 92)
+        return c
+    if kind == PLAZA:  # large pale flags
+        col = (x + 8 * (y // 16)) // 16
+        c = ((190, 186, 176), (180, 176, 168), (198, 192, 180))[rnd(col, y // 16, 4) % 3]
+        return (146, 142, 136) if y % 16 == 0 or (x + 8 * (y // 16)) % 16 == 0 else c
+    if kind == PAVING:  # cool round cobbles
+        row = y // 8
+        dx, dy = (x + 4 * (row % 2)) % 8 - 3.5, y % 8 - 3.5
+        if dx * dx + dy * dy > 16:
+            return (116, 112, 116)
+        return shade((160, 156, 158), rnd((x + 4 * (row % 2)) // 8, row, 6) % 18 - 6 - int(dy * 3))
+    if kind == ENTRANCE:  # dressed slabs with a gold diamond
+        c = (216, 204, 176)
+        if x % 16 == 0 or y % 16 == 0:
+            c = (168, 152, 128)
+        if abs(x % 16 - 8) + abs(y % 16 - 8) <= 2:
+            c = (206, 166, 84)
+        return c
+    if kind == STAIRS:
+        return ((214, 208, 196), (188, 182, 172), (188, 182, 172), (188, 182, 172),
+                (168, 162, 154), (112, 106, 102), (112, 106, 102), (90, 84, 84))[y % 8]
+    if kind == INLAY:  # the darker band that frames the square
+        c = (136, 108, 104) if (x // 8 + y // 8) % 2 else (122, 96, 96)
+        if x % 8 == 0 or y % 8 == 0:
+            c = (100, 80, 82)
+        if abs(x - 16) + abs(y - 16) <= 4:
+            c = (214, 176, 92)
+        return c
+    if kind == GARDEN:  # a tilled bed planted in rows
+        c = (124, 90, 62) if n > 20 else (106, 76, 54)
+        if y % 10 < 6 and (x + (y // 10) * 4) % 8 < 5:
+            c = (84, 132, 70)
+            if (x + (y // 10) * 4) % 8 == 2 and y % 10 == 2:
+                c = ((232, 150, 160), (242, 206, 90), (244, 236, 210))[(x // 8 + y // 10) % 3]
+        return c
+    if kind in (WATER, WATER_N, WATER_E, WATER_S):
+        c = (72, 132, 160)
+        if (y % 12 == 3 and 4 <= x % 20 < 14) or (y % 12 == 9 and 14 <= x % 20 < 19):
+            c = (150, 200, 214)
+        edge = {WATER_N: y, WATER_S: TILE - 1 - y, WATER_E: TILE - 1 - x}.get(kind)
+        if edge is not None:  # surf against the rocks
+            along = x if kind != WATER_E else y
+            if edge < 3 + rnd(along // 3, 0, 8) % 4:
+                c = (206, 232, 236) if edge > 1 else (52, 96, 124)
+        return c
+    if kind == ROCK:
+        c = (104, 92, 94) if n > 20 else (92, 82, 88)
+        if (x + rnd(y // 9, 2, 1)) % 13 == 0 or (y + rnd(x // 11, 3, 1)) % 11 == 0:
+            c = (70, 62, 70)
+        return c
+    if kind == DOCK:
+        c = (150, 104, 62) if rnd(x // 6, y // 8, 5) > 40 else (138, 94, 56)
+        if y % 8 == 0:  # the gap between two planks, and the lit edge below it
+            c = (84, 54, 34)
+        elif y % 8 == 1:
+            c = (178, 130, 82)
+        elif x == (y // 8 * 13 + 5) % TILE:  # where two boards meet
+            c = (104, 70, 44)
+        if x in (2, 29) and y % 8 == 4:
+            c = (62, 60, 68)
+        return c
+    if kind == FOUNDATION:  # dressed stone under a building
+        return (146, 138, 128) if y % 16 and (x + 8 * (y // 16)) % 32 else (112, 104, 98)
+    for first, apex, height in ((PEAK_A, 30, 58), (PEAK_B, 36, 48)):
+        if first <= kind < first + 4:
+            i = kind - first
+            return peak_pixel(x + TILE * (i % 2), y + TILE * (i // 2), apex, height)
+    raise ValueError(kind)
 
 
 def write_hub_tiles():
-    def rnd(x, y, k):
-        return (x * 73 + y * 151 + k * 37 + x * y * 11) % 97
-
-    def tile(kind):
-        rows = []
-        for y in range(TILE):
-            row = []
-            for x in range(TILE):
-                n = rnd(x // 2, y // 2, kind)
-                if kind in (GRASS_T, FLOWERS):
-                    c = (122, 164, 92) if n > 14 else (106, 148, 80)
-                    if (x * 7 + y * 3) % 23 == 0 and y % 9 < 3:  # tufts
-                        c = (92, 134, 70)
-                if kind == FLOWERS:
-                    for fx, fy, col in ((7, 8, (244, 236, 210)), (22, 5, (232, 150, 160)),
-                                        (15, 23, (242, 206, 90)), (27, 20, (244, 236, 210))):
-                        if abs(x - fx) + abs(y - fy) <= 2:
-                            c = col
-                elif kind == PATH:
-                    c = (206, 180, 132) if n > 12 else (184, 156, 112)
-                    if rnd(x // 3, y // 3, 9) > 91:  # pebbles
-                        c = (160, 136, 100)
-                elif kind == PLAZA:
-                    c = (178, 176, 170) if (x % 16 and (y + 8 * (x // 16)) % 16) else (132, 130, 128)
-                elif kind == WATER:
-                    c = (72, 132, 160)
-                    if (y % 12 == 3 and 4 <= x % 20 < 14) or (y % 12 == 9 and 14 <= x % 20 < 19):
-                        c = (150, 200, 214)
-                elif kind == MOUNTAIN:  # a peak: lit western face, shaded eastern face
-                    c = (104, 98, 102) if n > 20 else (92, 86, 92)
-                    half = (y * 3) // 5  # widens downwards
-                    if 15 - half <= x <= 16 + half and 5 <= y:
-                        c = (150, 140, 134) if x <= 15 else (116, 106, 108)
-                        if y < 11:
-                            c = (214, 214, 218) if x <= 15 else (176, 180, 192)
-                        elif n > 88:
-                            c = (86, 78, 84)
-                elif kind == DOCK:
-                    c = (150, 104, 62) if rnd(x // 6, y // 8, 5) > 40 else (138, 94, 56)
-                    if y % 8 == 0:  # the gap between two planks, and the lit edge below it
-                        c = (84, 54, 34)
-                    elif y % 8 == 1:
-                        c = (178, 130, 82)
-                    elif x == (y // 8 * 13 + 5) % TILE:  # where two boards meet
-                        c = (104, 70, 44)
-                    if x in (2, 29) and y % 8 == 4:
-                        c = (62, 60, 68)
-                elif kind == FOUNDATION:  # dressed stone under a building
-                    c = (146, 138, 128) if y % 16 and (x + 8 * (y // 16)) % 32 else (112, 104, 98)
-                row.append(c + (255,))
-            rows.append(row)
-        return rows
-
-    tiles = [tile(k) for k in range(1, TILE_KINDS + 1)]
+    tiles = [[[ground_pixel(k, x, y) + (255,) for x in range(TILE)] for y in range(TILE)]
+             for k in range(1, TILE_KINDS + 1)]
     write_png(f"{TILESET_DIR}/hub_tiles.png", TILE * TILE_KINDS, TILE,
               [[px for t in tiles for px in t[y]] for y in range(TILE)])
     with open(f"{TILESET_DIR}/hub.tsj", "w") as f:
@@ -455,11 +524,181 @@ def art_monument():
     return a
 
 
+# --- Street furniture and houses ------------------------------------------------------------
+WOOD, STONE, LEAF = (142, 98, 62), (164, 160, 154), (84, 134, 70)
+
+
+def disc(a, cx, cy, r, c):
+    a.paint(lambda x, y: c if math.hypot(x - cx, y - cy) <= r else None)
+
+
+def art_house(roof):
+    """A townhouse with its door and windows on the south side."""
+    a = Canvas(104, 100)
+    a.block(8, 52, 88, 46, (226, 208, 172))
+    for x in (8, 36, 66, 93):  # timber frame
+        a.rect(x, 52, 3, 46, WOOD)
+    a.rect(8, 52, 88, 3, WOOD)
+    a.block(44, 68, 18, 30, shade(WOOD, -30))
+    a.rect(46, 70, 14, 28, DOOR)
+    a.rect(57, 84, 2, 3, GOLD)
+    for x in (15, 74):
+        a.block(x, 66, 15, 14, (252, 222, 132))
+        a.rect(x + 7, 66, 1, 14, shade(WOOD, -30))
+        a.rect(x, 72, 15, 1, shade(WOOD, -30))
+        a.rect(x - 1, 81, 17, 4, WOOD)
+        for fx in range(x + 1, x + 15, 4):
+            a.rect(fx, 79, 2, 2, RED)
+    a.block(72, 6, 11, 24, (150, 140, 134))
+    a.poly([(2, 56), (18, 14), (86, 14), (102, 56)],
+           lambda x, y: shade(roof, -34) if int(y) % 7 == 0 or
+           int(x + 5 * (int(y) // 7)) % 11 == 0 else shade(roof, int(14 - x / 5)))
+    a.rect(18, 12, 69, 4, shade(roof, 40))
+    a.rect(2, 56, 101, 3, shade(roof, -50))
+    a.outline()
+    return a
+
+
+def art_lantern():
+    """A street lamp. Its glass is dark until the time-of-day work lights it."""
+    a = Canvas(16, 44)
+    a.block(4, 39, 8, 4, shade(STONE, -30))
+    a.block(7, 16, 2, 23, (70, 64, 76))
+    a.block(4, 6, 8, 10, (150, 158, 170))
+    a.rect(7, 7, 1, 9, (70, 64, 76))
+    a.poly([(2, 6), (8, 1), (14, 6)], (70, 64, 76))
+    a.outline()
+    return a
+
+
+def art_tree():
+    a = Canvas(40, 52)
+    a.block(17, 34, 6, 16, WOOD)
+    disc(a, 20, 22, 17, shade(LEAF, -24))
+    disc(a, 17, 18, 13, LEAF)
+    disc(a, 15, 14, 7, shade(LEAF, 24))
+    a.outline()
+    return a
+
+
+def art_fountain():
+    a = Canvas(72, 64)
+    a.paint(lambda x, y: STONE if ((x - 36) / 34) ** 2 + ((y - 46) / 16) ** 2 <= 1 else None)
+    a.paint(lambda x, y: (86, 156, 186) if ((x - 36) / 28) ** 2 + ((y - 43) / 11) ** 2 <= 1
+            else None)
+    a.block(32, 18, 8, 26, shade(STONE, 12))
+    a.block(24, 16, 24, 5, STONE)
+    for d in (-1, 1):
+        a.line(36, 10, 36 + 9 * d, 15, (190, 228, 240), 2)
+        a.line(36 + 11 * d, 22, 36 + 17 * d, 40, (170, 214, 232), 2)
+    a.rect(35, 6, 3, 10, (210, 240, 248))
+    a.outline()
+    return a
+
+
+def art_stall():
+    a = Canvas(64, 56)
+    for x in (6, 54):
+        a.block(x, 14, 4, 40, WOOD)
+    a.block(4, 34, 56, 18, shade(WOOD, 18))
+    for x, c in ((10, RED), (22, GOLD), (34, (130, 170, 80)), (46, (150, 110, 180))):
+        for dx, dy in ((0, 0), (6, 0), (3, -4)):
+            a.rect(x + dx, 30 + dy, 5, 5, c)
+    for i in range(8):
+        a.rect(i * 8, 6, 8, 14, RED if i % 2 == 0 else CREAM)
+        a.rect(i * 8 + 2, 20, 4, 3, RED if i % 2 == 0 else CREAM)
+    a.outline()
+    return a
+
+
+def art_bench():
+    a = Canvas(40, 22)
+    a.block(3, 3, 34, 6, WOOD)
+    a.block(2, 12, 36, 4, shade(WOOD, 20))
+    for x in (5, 32):
+        a.block(x, 16, 3, 5, (70, 64, 76))
+    a.outline()
+    return a
+
+
+def art_crates():
+    a = Canvas(36, 34)
+    for x, y in ((2, 17), (19, 17), (10, 2)):
+        a.block(x, y, 14, 14, (166, 122, 76))
+        a.line(x + 2, y + 2, x + 11, y + 11, shade(WOOD, -24), 2)
+    a.outline()
+    return a
+
+
+def art_fence():
+    a = Canvas(64, 20)
+    for y in (7, 13):
+        a.rect(0, y, 64, 3, shade(WOOD, 12))
+    for x in range(2, 64, 12):
+        a.block(x, 4, 4, 15, WOOD)
+    a.outline()
+    return a
+
+
+def art_wall():
+    a = Canvas(64, 28)
+    a.block(1, 8, 62, 19, STONE)
+    for y, off in ((14, 0), (20, 8)):
+        a.rect(1, y, 62, 1, shade(STONE, -44))
+        for x in range(10 + off, 62, 16):
+            a.rect(x, y - 6, 1, 6, shade(STONE, -44))
+    a.block(1, 4, 62, 4, shade(STONE, 26))
+    a.outline()
+    return a
+
+
+def art_planter():
+    a = Canvas(28, 26)
+    a.block(3, 14, 22, 11, (176, 112, 78))
+    disc(a, 9, 12, 6, LEAF)
+    disc(a, 18, 11, 7, shade(LEAF, -18))
+    for x, y, c in ((7, 9, CREAM), (17, 7, RED), (13, 13, GOLD)):
+        a.rect(x, y, 3, 3, c)
+    a.outline()
+    return a
+
+
+def prop_art():
+    return {"house_red": art_house((164, 76, 66)), "house_teal": art_house((66, 118, 128)),
+            "lantern": art_lantern(), "tree": art_tree(), "fountain": art_fountain(),
+            "stall": art_stall(), "bench": art_bench(), "crates": art_crates(),
+            "fence": art_fence(), "wall": art_wall(), "planter": art_planter()}
+
+
+# The solid footprint of each prop (width, height), and where they stand: the middle of the
+# footprint's bottom edge, in pixels.
+PROP_SIZE = {"house_red": (96, 48), "house_teal": (96, 48), "lantern": (10, 8),
+             "tree": (14, 10), "fountain": (68, 30), "stall": (60, 22), "bench": (36, 10),
+             "crates": (32, 24), "fence": (64, 8), "wall": (64, 12), "planter": (22, 10)}
+PROPS = {
+    "house_red": ((304, 160),),
+    "house_teal": ((880, 160),),
+    "lantern": ((248, 280), (248, 432), (376, 280), (376, 432), (424, 264), (760, 264),
+                (424, 476), (760, 476), (472, 260), (712, 260), (476, 468), (708, 468),
+                (936, 280), (936, 448), (370, 184), (814, 184)),
+    "tree": ((244, 104), (376, 104), (808, 104), (940, 104), (940, 200), (244, 208),
+             (244, 500), (244, 632), (330, 632), (850, 632),
+             (940, 632), (940, 520)),
+    "fountain": ((360, 590),),
+    "stall": ((864, 548),),
+    "bench": ((288, 606), (250, 540), (712, 620), (472, 620), (360, 216), (824, 216)),
+    "crates": ((244, 578), (940, 580)),
+    "fence": ((352, 456), (864, 472), (928, 472)),
+    "wall": ((256, 252), (256, 468), (384, 636), (800, 636)),
+    "planter": ((262, 176), (346, 176), (838, 176), (922, 176), (420, 560), (764, 560)),
+}
+
+
 def write_hub_art():
     os.makedirs(ART_DIR, exist_ok=True)
     for name, art in (("colosseum", art_colosseum()), ("shop", art_shop()),
                       ("ancient", art_ancient()), ("boat", art_boat()),
-                      ("monument", art_monument())):
+                      ("monument", art_monument()), *prop_art().items()):
         art.trim_top()
         write_png(f"{ART_DIR}/{name}.png", art.w, art.h, art.px)
 
@@ -468,7 +707,7 @@ def write_hub():
     write_hub_tiles()
     write_hub_art()
     os.makedirs(HUB_DIR, exist_ok=True)
-    ground = [[MOUNTAIN] * HUB_W for _ in range(HUB_H)]
+    ground = [[ROCK] * HUB_W for _ in range(HUB_H)]
 
     def fill(c0, r0, c1, r1, kind):
         """Paints the tiles from column c0 to c1 and row r0 to r1, both ends included."""
@@ -480,29 +719,69 @@ def write_hub():
     fill(7, 2, 29, 19, GRASS_T)
     for r in range(2, 20):
         for c in range(7, 30):
-            if (c * 7 + r * 13) % 17 == 0:
+            if (c * 7 + r * 13) % 11 == 0:
                 ground[r][c] = FLOWERS
+            elif rnd(c // 2, r // 2, 3) > 60:
+                ground[r][c] = MEADOW
 
-    # The harbour beyond the western wall, and the gap that leads to it.
+    # The harbour beyond the western wall.
     fill(0, 2, 4, 19, WATER)
-    fill(5, 9, 6, 12, PATH)
     # The rocky outcropping that shelters the pier.
-    fill(2, 8, 4, 8, MOUNTAIN)
-    fill(2, 13, 4, 13, MOUNTAIN)
-    fill(3, 7, 4, 7, MOUNTAIN)
-    fill(3, 14, 4, 14, MOUNTAIN)
-    fill(4, 6, 4, 6, MOUNTAIN)
-    fill(4, 15, 4, 15, MOUNTAIN)
+    fill(2, 8, 4, 8, ROCK)
+    fill(2, 13, 4, 13, ROCK)
+    fill(3, 7, 4, 7, ROCK)
+    fill(3, 14, 4, 14, ROCK)
+    fill(4, 6, 4, 6, ROCK)
+    fill(4, 15, 4, 15, ROCK)
     # The pier: a landing with an arm along each side of the boat.
     fill(4, 9, 4, 12, DOCK)
     fill(1, 9, 3, 9, DOCK)
     fill(1, 12, 3, 12, DOCK)
 
-    fill(13, 8, 23, 14, PLAZA)   # central square
-    fill(7, 9, 12, 12, PATH)     # west, to the port
-    fill(17, 7, 19, 7, PATH)     # north, to the colosseum
-    fill(24, 10, 24, 11, PATH)   # east, to the shop
-    fill(17, 14, 19, 14, PATH)   # south, to the shrine
+    fill(12, 2, 24, 7, PAVING)    # walkways around the Colosseum,
+    fill(24, 8, 28, 13, PAVING)   # the shop
+    fill(15, 14, 21, 18, PAVING)  # and the shrine
+    for bed in ((13, 18, 14, 19), (22, 18, 23, 19), (7, 3, 7, 6), (29, 9, 29, 12)):
+        fill(*bed, GARDEN)
+
+    fill(13, 8, 23, 14, INLAY)    # the central square, framed,
+    fill(14, 9, 22, 13, PLAZA)
+    fill(16, 9, 20, 12, INLAY)    # with a second band around the monument
+    fill(17, 10, 19, 11, PLAZA)
+
+    fill(7, 10, 13, 11, ROAD)     # the high street, west to the port
+    fill(7, 9, 7, 12, ROAD)
+    fill(9, 5, 9, 9, ROAD)        # to the red house
+    fill(27, 5, 27, 7, ROAD)      # to the teal house
+    fill(9, 12, 9, 16, ROAD)      # south-west garden
+    fill(10, 16, 14, 16, ROAD)
+    fill(25, 14, 25, 16, ROAD)    # south-east market
+    fill(22, 16, 24, 16, ROAD)
+    fill(5, 9, 5, 12, ROAD)       # through the gap in the mountains
+    fill(6, 9, 6, 12, STAIRS)
+
+    fill(16, 7, 20, 7, ENTRANCE)   # doorsteps: the Colosseum gate,
+    fill(24, 9, 24, 12, ENTRANCE)  # the shop front
+    fill(16, 14, 20, 14, ENTRANCE)  # and the shrine gate
+
+    # Surf where water meets rock, then peaks wherever a 2x2 block of rock is free.
+    for r in range(HUB_H):
+        for c in range(5):
+            if ground[r][c] != WATER:
+                continue
+            if r > 0 and ground[r - 1][c] == ROCK:
+                ground[r][c] = WATER_N
+            elif r + 1 < HUB_H and ground[r + 1][c] == ROCK:
+                ground[r][c] = WATER_S
+            elif ground[r][c + 1] == ROCK:
+                ground[r][c] = WATER_E
+    for r in range(HUB_H - 1):
+        for c in range(HUB_W - 1):
+            block = ((r, c), (r, c + 1), (r + 1, c), (r + 1, c + 1))
+            if all(ground[y][x] == ROCK for y, x in block):
+                first = PEAK_A if rnd(c // 2, r // 2, 1) % 2 else PEAK_B
+                for i, (y, x) in enumerate(block):
+                    ground[y][x] = first + i
 
     objects, oid = [], 1
 
@@ -532,13 +811,19 @@ def write_hub():
                     if x <= c + .5 < x + w and y <= r + .5 < y + h:
                         ground[r][c] = FOUNDATION
 
+    for kind, spots in PROPS.items():
+        w, h = PROP_SIZE[kind]
+        for x, base in spots:
+            props = {"faces": "south"} if kind.startswith("house") else None
+            add(rect_obj(0, kind, "Prop", x - w // 2, base - h, w, h, props))
+
     def layer(lid, name, solid, keep):
         return {"id": lid, "name": name, "type": "tilelayer", "x": 0, "y": 0,
                 "width": HUB_W, "height": HUB_H, "opacity": 1, "visible": True,
                 "properties": [{"name": "solid", "type": "bool", "value": solid}],
                 "data": [g if keep(g) else 0 for row in ground for g in row]}
 
-    blocking = (WATER, MOUNTAIN)
+    blocking = {WATER, WATER_N, WATER_E, WATER_S, ROCK, *range(PEAK_A, PEAK_B + 4)}
     data = {"compressionlevel": -1, "infinite": False, "width": HUB_W, "height": HUB_H,
             "tilewidth": TILE, "tileheight": TILE, "orientation": "orthogonal",
             "renderorder": "right-down", "type": "map", "version": "1.10",

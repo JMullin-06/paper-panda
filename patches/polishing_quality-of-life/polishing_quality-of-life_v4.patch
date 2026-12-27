@@ -1,0 +1,2987 @@
+diff --git a/assets/hub/hub.tmj b/assets/hub/hub.tmj
+index d4f23e8..c9cc118 100644
+--- a/assets/hub/hub.tmj
++++ b/assets/hub/hub.tmj
+@@ -11,7 +11,7 @@
+  "version": "1.10",
+  "tiledversion": "1.10.2",
+  "nextlayerid": 4,
+- "nextobjectid": 7,
++ "nextobjectid": 60,
+  "properties": [
+   {
+    "name": "noExit",
+@@ -120,24 +120,24 @@
+     1,
+     1,
+     1,
++    9,
++    9,
++    9,
++    9,
++    9,
++    9,
++    9,
++    9,
++    9,
++    9,
++    9,
++    9,
++    9,
+     1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    2,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
++    14,
++    14,
++    14,
++    14,
+     0,
+     0,
+     0,
+@@ -147,12 +147,12 @@
+     0,
+     0,
+     0,
++    13,
+     1,
+     1,
+-    2,
+-    1,
+     1,
+     1,
++    9,
+     8,
+     8,
+     8,
+@@ -164,12 +164,12 @@
+     8,
+     8,
+     8,
++    9,
+     1,
+-    1,
++    14,
++    14,
++    14,
+     2,
+-    1,
+-    1,
+-    1,
+     0,
+     0,
+     0,
+@@ -179,12 +179,12 @@
+     0,
+     0,
+     0,
++    13,
+     1,
+     1,
+     1,
+     1,
+-    1,
+-    2,
++    9,
+     8,
+     8,
+     8,
+@@ -196,12 +196,12 @@
+     8,
+     8,
+     8,
++    9,
+     1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    2,
++    14,
++    14,
++    14,
++    14,
+     0,
+     0,
+     0,
+@@ -211,12 +211,12 @@
+     0,
+     0,
+     0,
++    13,
++    2,
++    3,
+     1,
+     1,
+-    1,
+-    1,
+-    1,
+-    1,
++    9,
+     8,
+     8,
+     8,
+@@ -228,12 +228,12 @@
+     8,
+     8,
+     8,
++    9,
+     1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
++    14,
++    3,
++    14,
++    14,
+     0,
+     0,
+     0,
+@@ -243,12 +243,12 @@
+     0,
+     0,
+     0,
++    13,
+     1,
++    3,
+     1,
+     1,
+-    1,
+-    1,
+-    1,
++    9,
+     8,
+     8,
+     8,
+@@ -260,10 +260,10 @@
+     8,
+     8,
+     8,
++    9,
++    2,
+     1,
+-    1,
+-    1,
+-    1,
++    3,
+     1,
+     1,
+     0,
+@@ -277,25 +277,25 @@
+     0,
+     1,
+     1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    3,
+     3,
+-    3,
+-    1,
+-    2,
+-    1,
+-    1,
+-    1,
+     1,
+     1,
++    9,
++    9,
++    9,
++    9,
++    10,
++    10,
++    10,
++    10,
++    10,
++    9,
++    9,
++    9,
++    9,
++    14,
+     1,
++    3,
+     1,
+     1,
+     0,
+@@ -307,28 +307,28 @@
+     0,
+     0,
+     0,
+-    2,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    2,
++    14,
+     1,
++    3,
+     1,
+     1,
+     1,
++    12,
++    12,
++    12,
++    12,
++    12,
++    12,
++    12,
++    12,
++    12,
++    12,
++    12,
++    9,
++    9,
++    9,
++    9,
++    9,
+     1,
+     0,
+     0,
+@@ -338,30 +338,30 @@
+     7,
+     7,
+     3,
++    11,
+     3,
++    1,
+     3,
+-    3,
+-    3,
+-    3,
+-    3,
+-    3,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
++    2,
++    1,
++    1,
++    12,
+     4,
+     4,
++    12,
++    12,
++    12,
++    12,
++    12,
+     4,
+     4,
+-    1,
++    12,
++    10,
+     8,
+     8,
+     8,
+-    1,
+-    1,
++    9,
++    13,
+     0,
+     0,
+     0,
+@@ -370,6 +370,7 @@
+     0,
+     7,
+     3,
++    11,
+     3,
+     3,
+     3,
+@@ -379,21 +380,20 @@
+     3,
+     4,
+     4,
++    12,
+     4,
+     4,
+     4,
++    12,
+     4,
+     4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    3,
++    12,
++    10,
+     8,
+     8,
+     8,
+-    1,
+-    1,
++    9,
++    13,
+     0,
+     0,
+     0,
+@@ -402,6 +402,7 @@
+     0,
+     7,
+     3,
++    11,
+     3,
+     3,
+     3,
+@@ -411,21 +412,20 @@
+     3,
+     4,
+     4,
++    12,
+     4,
+     4,
+     4,
++    12,
+     4,
+     4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    3,
++    12,
++    10,
+     8,
+     8,
+     8,
+-    1,
+-    1,
++    9,
++    13,
+     0,
+     0,
+     0,
+@@ -434,30 +434,30 @@
+     7,
+     7,
+     3,
++    11,
+     3,
++    1,
+     3,
+-    3,
+-    3,
+-    3,
+-    3,
+-    3,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
++    14,
++    14,
++    1,
++    12,
+     4,
+     4,
++    12,
++    12,
++    12,
++    12,
++    12,
+     4,
+     4,
+-    1,
++    12,
++    10,
+     8,
+     8,
+     8,
+-    1,
+-    1,
++    9,
++    13,
+     0,
+     0,
+     0,
+@@ -467,14 +467,13 @@
+     0,
+     0,
+     0,
++    14,
+     1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    4,
+-    4,
++    3,
++    14,
++    14,
++    2,
++    12,
+     4,
+     4,
+     4,
+@@ -484,11 +483,12 @@
+     4,
+     4,
+     4,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
++    12,
++    9,
++    9,
++    9,
++    9,
++    9,
+     1,
+     0,
+     0,
+@@ -499,29 +499,29 @@
+     0,
+     0,
+     0,
+-    1,
+     2,
+     1,
+-    1,
+-    1,
+-    1,
+-    4,
+-    4,
+-    4,
+-    4,
+-    3,
+-    3,
+     3,
+-    4,
+-    4,
+-    4,
+-    4,
+-    1,
+-    2,
+-    1,
++    14,
++    14,
++    1,
++    12,
++    12,
++    12,
++    10,
++    10,
++    10,
++    10,
++    10,
++    12,
++    12,
++    12,
+     1,
++    3,
+     1,
+     1,
++    14,
++    2,
+     0,
+     0,
+     0,
+@@ -531,29 +531,29 @@
+     0,
+     0,
+     0,
++    14,
+     1,
+-    1,
+-    1,
++    3,
++    14,
++    14,
+     1,
+     2,
+-    1,
+-    1,
+-    1,
+-    1,
++    14,
++    9,
+     8,
+     8,
+     8,
+     8,
+     8,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
++    9,
+     1,
+     1,
+     2,
++    3,
+     1,
++    1,
++    14,
++    14,
+     0,
+     0,
+     0,
+@@ -564,28 +564,28 @@
+     0,
+     0,
+     1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+     2,
+-    1,
++    3,
++    3,
++    3,
++    3,
++    3,
++    3,
++    9,
+     8,
+     8,
+     8,
+     8,
+     8,
++    9,
++    3,
++    3,
++    3,
++    3,
+     1,
+     1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
++    14,
++    14,
+     0,
+     0,
+     0,
+@@ -598,26 +598,26 @@
+     1,
+     1,
+     1,
++    14,
++    14,
+     1,
+     1,
+-    1,
+-    1,
+-    1,
+-    1,
++    2,
++    9,
+     8,
+     8,
+     8,
+     8,
+     8,
++    9,
++    14,
++    14,
+     1,
++    2,
+     1,
+     1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
++    14,
++    14,
+     0,
+     0,
+     0,
+@@ -629,27 +629,27 @@
+     0,
+     1,
+     1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+     2,
+     1,
+     1,
++    14,
++    13,
++    13,
++    9,
++    9,
++    9,
++    9,
++    9,
++    9,
++    9,
++    13,
++    13,
+     1,
+     1,
+     1,
+     1,
+-    1,
+-    1,
+-    1,
++    14,
++    14,
+     0,
+     0,
+     0,
+@@ -664,24 +664,24 @@
+     1,
+     1,
+     1,
++    14,
++    13,
++    13,
++    2,
+     1,
+     1,
+     1,
+     1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
++    14,
++    14,
++    13,
++    13,
+     1,
+     1,
+     2,
+     1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
++    14,
++    14,
+     0,
+     0,
+     0,
+@@ -768,77 +768,77 @@
+     }
+    ],
+    "data": [
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    6,
+-    6,
++    18,
++    19,
++    18,
++    19,
++    22,
++    23,
++    22,
++    23,
++    22,
++    23,
++    22,
++    23,
++    18,
++    19,
++    18,
++    19,
++    18,
++    19,
++    18,
++    19,
++    22,
++    23,
++    22,
++    23,
++    22,
++    23,
++    22,
++    23,
++    18,
++    19,
++    18,
++    19,
++    20,
++    21,
++    20,
++    21,
++    24,
++    25,
++    24,
++    25,
++    24,
++    25,
++    24,
++    25,
++    20,
++    21,
++    20,
++    21,
++    20,
++    21,
++    20,
++    21,
++    24,
++    25,
++    24,
++    25,
++    24,
++    25,
++    24,
++    25,
++    20,
++    21,
++    20,
++    21,
++    15,
++    15,
++    15,
++    15,
++    15,
++    18,
++    19,
+     0,
+     0,
+     0,
+@@ -862,15 +862,15 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
+-    5,
++    22,
++    23,
+     5,
+     5,
+     5,
+     5,
+-    6,
+-    6,
++    16,
++    20,
++    21,
+     0,
+     0,
+     0,
+@@ -894,15 +894,15 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
++    24,
++    25,
+     5,
+     5,
+     5,
+     5,
+-    5,
+-    6,
+-    6,
++    16,
++    22,
++    23,
+     0,
+     0,
+     0,
+@@ -926,15 +926,15 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
++    22,
++    23,
+     5,
+     5,
+     5,
+     5,
+-    5,
+-    6,
+-    6,
++    17,
++    24,
++    25,
+     0,
+     0,
+     0,
+@@ -958,14 +958,14 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
++    24,
++    25,
+     5,
+     5,
+     5,
+-    5,
+-    6,
+-    6,
++    17,
++    18,
++    19,
+     6,
+     0,
+     0,
+@@ -990,14 +990,14 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
+-    5,
++    18,
++    19,
+     5,
+     5,
++    17,
+     6,
+-    6,
+-    6,
++    20,
++    21,
+     6,
+     0,
+     0,
+@@ -1022,10 +1022,10 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
+-    5,
++    20,
++    21,
+     5,
++    16,
+     6,
+     6,
+     6,
+@@ -1054,8 +1054,8 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
++    22,
++    23,
+     5,
+     0,
+     0,
+@@ -1086,8 +1086,8 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
++    24,
++    25,
+     5,
+     5,
+     5,
+@@ -1118,8 +1118,8 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
++    18,
++    19,
+     5,
+     5,
+     5,
+@@ -1150,8 +1150,8 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
++    20,
++    21,
+     5,
+     0,
+     0,
+@@ -1182,15 +1182,15 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
+-    5,
++    18,
++    19,
+     5,
++    16,
+     6,
+-    6,
+-    6,
+-    6,
+-    6,
++    18,
++    19,
++    18,
++    19,
+     0,
+     0,
+     0,
+@@ -1214,15 +1214,15 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
+-    5,
++    20,
++    21,
+     5,
+     5,
+-    6,
+-    6,
+-    6,
+-    6,
++    15,
++    20,
++    21,
++    20,
++    21,
+     0,
+     0,
+     0,
+@@ -1246,15 +1246,15 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
++    22,
++    23,
+     5,
+     5,
+     5,
+-    5,
+-    6,
+-    6,
++    15,
+     6,
++    22,
++    23,
+     0,
+     0,
+     0,
+@@ -1278,15 +1278,15 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
++    24,
++    25,
+     5,
+     5,
+     5,
+     5,
+-    5,
+-    6,
+-    6,
++    15,
++    24,
++    25,
+     0,
+     0,
+     0,
+@@ -1310,15 +1310,15 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
+-    5,
++    18,
++    19,
+     5,
+     5,
+     5,
+     5,
+-    6,
+-    6,
++    16,
++    18,
++    19,
+     0,
+     0,
+     0,
+@@ -1342,15 +1342,15 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
+-    5,
++    20,
++    21,
+     5,
+     5,
+     5,
+     5,
+-    6,
+-    6,
++    16,
++    20,
++    21,
+     0,
+     0,
+     0,
+@@ -1374,15 +1374,15 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    6,
+-    6,
++    22,
++    23,
++    17,
++    17,
++    17,
++    17,
++    17,
++    18,
++    19,
+     0,
+     0,
+     0,
+@@ -1406,71 +1406,71 @@
+     0,
+     0,
+     0,
++    24,
++    25,
++    22,
++    23,
++    18,
++    19,
+     6,
++    20,
++    21,
++    18,
++    19,
++    22,
++    23,
++    18,
++    19,
++    22,
++    23,
++    18,
++    19,
++    22,
++    23,
++    22,
++    23,
++    18,
++    19,
++    22,
++    23,
++    18,
++    19,
++    22,
++    23,
++    18,
++    19,
+     6,
++    24,
++    25,
++    20,
++    21,
+     6,
+     6,
+     6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
++    20,
++    21,
++    24,
++    25,
++    20,
++    21,
++    24,
++    25,
++    20,
++    21,
++    24,
++    25,
++    24,
++    25,
++    20,
++    21,
++    24,
++    25,
++    20,
++    21,
++    24,
++    25,
++    20,
++    21,
+     6
+    ]
+   },
+@@ -1578,6 +1578,603 @@
+        "value": "east"
+       }
+      ]
++    },
++    {
++     "id": 7,
++     "name": "house_red",
++     "class": "Prop",
++     "x": 256,
++     "y": 112,
++     "width": 96,
++     "height": 48,
++     "rotation": 0,
++     "visible": true,
++     "properties": [
++      {
++       "name": "faces",
++       "type": "string",
++       "value": "south"
++      }
++     ]
++    },
++    {
++     "id": 8,
++     "name": "house_teal",
++     "class": "Prop",
++     "x": 832,
++     "y": 112,
++     "width": 96,
++     "height": 48,
++     "rotation": 0,
++     "visible": true,
++     "properties": [
++      {
++       "name": "faces",
++       "type": "string",
++       "value": "south"
++      }
++     ]
++    },
++    {
++     "id": 9,
++     "name": "lantern",
++     "class": "Prop",
++     "x": 243,
++     "y": 272,
++     "width": 10,
++     "height": 8,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 10,
++     "name": "lantern",
++     "class": "Prop",
++     "x": 243,
++     "y": 424,
++     "width": 10,
++     "height": 8,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 11,
++     "name": "lantern",
++     "class": "Prop",
++     "x": 371,
++     "y": 272,
++     "width": 10,
++     "height": 8,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 12,
++     "name": "lantern",
++     "class": "Prop",
++     "x": 371,
++     "y": 424,
++     "width": 10,
++     "height": 8,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 13,
++     "name": "lantern",
++     "class": "Prop",
++     "x": 419,
++     "y": 256,
++     "width": 10,
++     "height": 8,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 14,
++     "name": "lantern",
++     "class": "Prop",
++     "x": 755,
++     "y": 256,
++     "width": 10,
++     "height": 8,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 15,
++     "name": "lantern",
++     "class": "Prop",
++     "x": 419,
++     "y": 468,
++     "width": 10,
++     "height": 8,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 16,
++     "name": "lantern",
++     "class": "Prop",
++     "x": 755,
++     "y": 468,
++     "width": 10,
++     "height": 8,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 17,
++     "name": "lantern",
++     "class": "Prop",
++     "x": 467,
++     "y": 252,
++     "width": 10,
++     "height": 8,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 18,
++     "name": "lantern",
++     "class": "Prop",
++     "x": 707,
++     "y": 252,
++     "width": 10,
++     "height": 8,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 19,
++     "name": "lantern",
++     "class": "Prop",
++     "x": 471,
++     "y": 460,
++     "width": 10,
++     "height": 8,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 20,
++     "name": "lantern",
++     "class": "Prop",
++     "x": 703,
++     "y": 460,
++     "width": 10,
++     "height": 8,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 21,
++     "name": "lantern",
++     "class": "Prop",
++     "x": 931,
++     "y": 272,
++     "width": 10,
++     "height": 8,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 22,
++     "name": "lantern",
++     "class": "Prop",
++     "x": 931,
++     "y": 440,
++     "width": 10,
++     "height": 8,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 23,
++     "name": "lantern",
++     "class": "Prop",
++     "x": 365,
++     "y": 176,
++     "width": 10,
++     "height": 8,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 24,
++     "name": "lantern",
++     "class": "Prop",
++     "x": 809,
++     "y": 176,
++     "width": 10,
++     "height": 8,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 25,
++     "name": "tree",
++     "class": "Prop",
++     "x": 237,
++     "y": 94,
++     "width": 14,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 26,
++     "name": "tree",
++     "class": "Prop",
++     "x": 369,
++     "y": 94,
++     "width": 14,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 27,
++     "name": "tree",
++     "class": "Prop",
++     "x": 801,
++     "y": 94,
++     "width": 14,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 28,
++     "name": "tree",
++     "class": "Prop",
++     "x": 933,
++     "y": 94,
++     "width": 14,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 29,
++     "name": "tree",
++     "class": "Prop",
++     "x": 933,
++     "y": 190,
++     "width": 14,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 30,
++     "name": "tree",
++     "class": "Prop",
++     "x": 237,
++     "y": 198,
++     "width": 14,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 31,
++     "name": "tree",
++     "class": "Prop",
++     "x": 237,
++     "y": 490,
++     "width": 14,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 32,
++     "name": "tree",
++     "class": "Prop",
++     "x": 237,
++     "y": 622,
++     "width": 14,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 33,
++     "name": "tree",
++     "class": "Prop",
++     "x": 323,
++     "y": 622,
++     "width": 14,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 34,
++     "name": "tree",
++     "class": "Prop",
++     "x": 843,
++     "y": 622,
++     "width": 14,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 35,
++     "name": "tree",
++     "class": "Prop",
++     "x": 933,
++     "y": 622,
++     "width": 14,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 36,
++     "name": "tree",
++     "class": "Prop",
++     "x": 933,
++     "y": 510,
++     "width": 14,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 37,
++     "name": "fountain",
++     "class": "Prop",
++     "x": 326,
++     "y": 560,
++     "width": 68,
++     "height": 30,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 38,
++     "name": "stall",
++     "class": "Prop",
++     "x": 834,
++     "y": 526,
++     "width": 60,
++     "height": 22,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 39,
++     "name": "bench",
++     "class": "Prop",
++     "x": 270,
++     "y": 596,
++     "width": 36,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 40,
++     "name": "bench",
++     "class": "Prop",
++     "x": 232,
++     "y": 530,
++     "width": 36,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 41,
++     "name": "bench",
++     "class": "Prop",
++     "x": 694,
++     "y": 610,
++     "width": 36,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 42,
++     "name": "bench",
++     "class": "Prop",
++     "x": 454,
++     "y": 610,
++     "width": 36,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 43,
++     "name": "bench",
++     "class": "Prop",
++     "x": 342,
++     "y": 206,
++     "width": 36,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 44,
++     "name": "bench",
++     "class": "Prop",
++     "x": 806,
++     "y": 206,
++     "width": 36,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 45,
++     "name": "crates",
++     "class": "Prop",
++     "x": 228,
++     "y": 554,
++     "width": 32,
++     "height": 24,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 46,
++     "name": "crates",
++     "class": "Prop",
++     "x": 924,
++     "y": 556,
++     "width": 32,
++     "height": 24,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 47,
++     "name": "fence",
++     "class": "Prop",
++     "x": 320,
++     "y": 448,
++     "width": 64,
++     "height": 8,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 48,
++     "name": "fence",
++     "class": "Prop",
++     "x": 832,
++     "y": 464,
++     "width": 64,
++     "height": 8,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 49,
++     "name": "fence",
++     "class": "Prop",
++     "x": 896,
++     "y": 464,
++     "width": 64,
++     "height": 8,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 50,
++     "name": "wall",
++     "class": "Prop",
++     "x": 224,
++     "y": 240,
++     "width": 64,
++     "height": 12,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 51,
++     "name": "wall",
++     "class": "Prop",
++     "x": 224,
++     "y": 456,
++     "width": 64,
++     "height": 12,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 52,
++     "name": "wall",
++     "class": "Prop",
++     "x": 352,
++     "y": 624,
++     "width": 64,
++     "height": 12,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 53,
++     "name": "wall",
++     "class": "Prop",
++     "x": 768,
++     "y": 624,
++     "width": 64,
++     "height": 12,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 54,
++     "name": "planter",
++     "class": "Prop",
++     "x": 251,
++     "y": 166,
++     "width": 22,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 55,
++     "name": "planter",
++     "class": "Prop",
++     "x": 335,
++     "y": 166,
++     "width": 22,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 56,
++     "name": "planter",
++     "class": "Prop",
++     "x": 827,
++     "y": 166,
++     "width": 22,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 57,
++     "name": "planter",
++     "class": "Prop",
++     "x": 911,
++     "y": 166,
++     "width": 22,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 58,
++     "name": "planter",
++     "class": "Prop",
++     "x": 409,
++     "y": 550,
++     "width": 22,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 59,
++     "name": "planter",
++     "class": "Prop",
++     "x": 753,
++     "y": 550,
++     "width": 22,
++     "height": 10,
++     "rotation": 0,
++     "visible": true
+     }
+    ]
+   }
+diff --git a/assets/sprites/hub/bench.png b/assets/sprites/hub/bench.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..aefc2f3309b65ae7cc171bf405389313af05b8b1
+GIT binary patch
+literal 210
+zcmeAS@N?(olHy`uVBq!ia0vp^8bB<{!3HEvq}Ip*shOTGjv*Cuk`o%3bX9x*H**>*
+zG&h#<IJzHVG25cT!_{-S@${-g2X^S6?0dK4gfC~GyR5~l1CFl`9BgZEV`jf4$Rf*`
+zEHg9EXoW!=bNScQ#*d3OEnqyH8<<vLQzF};D|_LT<Bd0mUOJ@AnK*_0_?B}lEpHCZ
+zn;gm`Fyoq~Xn!ov3x@e>JV!;CHocK5Rk$kCp}q0ap+=TBObqWXS~qww*n%9%;OXk;
+Jvd$@?2>=#{P8R?G
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/crates.png b/assets/sprites/hub/crates.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..d7307aeaebcbf04f24e91f822433e116474e737f
+GIT binary patch
+literal 284
+zcmeAS@N?(olHy`uVBq!ia0vp^DnP8n!3HGFBdc41)MHN<$B>FSXQvr*H9H8n+IG7N
+zte&G>!KR(<-7TY-nw8x@(Q3O_KtNMUd3yQ$b3A{(y=N|bCfb_tYSXVLE}z;eiV_P}
+zZ2e&S&C`<S#n(5}e7>vAaId~wWO1Qjw~itElV&T?j5-6BQmX(CFV++6OWB?@1+o5O
+zU&^<o-G~v$zJH}!qjW+1iWG&DThHxHO_E;lg(+CXOW(j%(VlaW#+0~(E~l5Q%P<%h
+z75}|et#T}JdAo2zoPg}b?u*OCUED7%D|^X$vGEn_#l+v!A~~M9gtVXh$u#?z%=Vc0
+S71luSGI+ZBxvX<aXaWGaJ94}L
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/fence.png b/assets/sprites/hub/fence.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..4e678bb7f80b0fd5fde35113c0004e1ed6d03402
+GIT binary patch
+literal 187
+zcmeAS@N?(olHy`uVBq!ia0vp^4nQo#!3HE>>)%iUQca#Njv*Cuk`ox1bX9x*-!Ne2
+zGnjMb@s*y_6CN&;)7!96m6280C}GEnc5a>3T)*R=EMqy|!Xu&gic_kAn_v7Z&*o2i
+z3Zxh&9d2u%{Oclv#2daPl?*)JY`i`jHQZbJE+N={786^woUAU3J9EMoF^RRTY(O%D
+k{gN(2L1GLWkN8&x*}kv;_AH6@0lJ34)78&qol`;+0I3!~dH?_b
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/fountain.png b/assets/sprites/hub/fountain.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..c71c9047cea222bb10826572953530842e1ee603
+GIT binary patch
+literal 617
+zcmV-v0+#)WP)<h;3K|Lk000e1NJLTq002k;0027(1^@s6*jvmf0006oNkl<Zc%1Fo
+zy-vh13<vOg7AC|4@i<Hjh>3v-F)$zo#DJI(I^BQ}VrJk87;e0g4b(~rA;hucI*pUY
+z(tqHNw(+m&^=q|KR0n(e-zKHUqOJy%_uZFGNAjuzA=QD9>Oe?^fI8CZ_sq5V-2DL>
+z{vNVeC>O>g1hhD)5KIUN`k$tt+zY=LjQK9~8-y)WEfxjG{~iLOEML0c<T3+)eO}v`
+z#@x?1ao1Bl(E9OV%=OiUSWb?QY&uW}>OdVRRH3s_&Xn$#Rc7$FAKNjZ#@=2wWA5*6
+zY|hV4ZDJ_ydQ11pE~t@IAnJOnDz}N8K-D6}_VQF9Z2eVK2Z|JS2uK4}hlK522_VXL
+z)E0L3;-2QI+fiMisc+(55mSNuWuWUJ)kx5wW48<(ASnLMDD5#8G&9@*`=1|PKG{%#
+z++{GJ&`eW<;tzI++ngT`5EOTtp_!T;3quJF7Hdip$lq@4uoj1+!e|1*4oMLtXx31t
+zdMO}i+oH1xnl+rgI2RCQ`y#U`b=K4b6q`-6;b;KLg2X+nII|}g(3DveMVg9JBTy2O
+z1W;;n0i}cllzN@hI?z9)l0cNG2Fi_8GO?aJkR(uxNLatgK&?Pg`%F5MwSvUPNd>A2
+zi_=r`)pU(e+&<X%W7@$a#yshcUMd<OCgIG1q%D)4Dz*$I_5i;{q%3bXT7a7E{a8&{
+zs^79M4h1Uz8BR$MH7K!y9)3wfR0BdS>Qlt#AzG;)7*OWkm=)dh00000NkvXXu0mjf
+DjCK`6
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/house_red.png b/assets/sprites/hub/house_red.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..bbcf6eef69234a26c6cbe05f0ecf73fff1ebca68
+GIT binary patch
+literal 1030
+zcmeAS@N?(olHy`uVBq!ia0vp^89<!C!3HEh`kS9&U|>G$>EaktG3V_a>uixgiDMr{
+z>KL+DD~KunU~I~`B2j$v&YmOE5s@8BxRO#emBf+~6IDNoC0~))x>;o7mJh-mKLmBw
+zv`j63z>|Ld%uGw;;<RUHp4orckXN*+_~+BRXAU<hE9YFx{qrDVf5t7lXSSQC9%Nj3
+z&^PwY`Q5kAF|Giy?w;+{=$F6aefI6wtriTXI~YZNumwE0eStA_=W9;O)P|<!NzFg&
+zvU?>s**Fy%tY#`SEc*VkyL)YXkASeqgj2t{xeMR*^t<(2uioo&Z|;2gjy1K_d3qDg
+z)6<0~ZoQqJ#`dY|X^B$w>B|?RDnlx_mS{~pdvvA7rm(-(y87aN$0lz5^kY%E(!}SV
+zk1u9m2{4ptU~7zWXW~$3SoPq9<D@@Zno|7wWjZV!wVr)B5mnrzk}0f`eU{T`xx4R#
+zHKyt(dS*#QX8TRh&D!*ZGstkc`?XiXS5AqX<g<^7VmcwXqEMxQfoX*npTp6Hd1rmi
+znppx4INXV1uRFbVnR{7^UqDn~XzJCaD{h_2iVB?CIdQ9=>s6iAk*=oe*UY-Coc+0L
+zRo9xewOtHc5+46=GY3>IxHW+R=r(x^hEVoTeMjDw9@u{Slasu@KEDsbs8w%2D@48y
+z3OT!JR%poAO|!y7uBPl135|}ty8QTS5k?jPhtPtQbcU<UUrN43n1UUsBe4Bi<Nc!5
+zvzbMUtDdyRcCA{w=9V4*B$#_b^;cKAnyy~64Cv`n%~eK*o371S5EPv9h#^EjAQ56j
+zfE1s@S7u9PMiB#`X>ZkqJ@@^5dCDuP>Ipk`^FpVFPG6Lzy?WdE=9IPGfm2UJE!Sky
+zNKj~H4%qD=ZR~z|BG9i3HaS@FIlN_7o$%!3S?1rK37r!exQrQC=N-8n6D1cnyXW)o
+z<9=^5tLk&#gx?Rp_CGXTca4>V!&!#ZBw%z-5a(KOKwre6F@D8Dwo|))7x>;5KUKPa
+z-}$YE3+n1m&-(iE;+gm5yeFRTG-Lnr-E&I4{d+Yf_T0L+*RM+#o?`g<!?*0`T0hoL
+z73-XNzr6T0WjaHM@P)stg#({_?M^GriI-`}VzVlGQLqwdmxV*>y|j>BY)?MN%v4YV
+zCLmBu0SOKE7pI@Nh?FM0+G&;X_jl2TSC!(8HFL9*9fbZWblJTZnsB~2m&N0M)y)#t
+z6W@0-0po|ElI7Ruwc@G%j8~@$G`_NNZ(!h(U-9Zb+)RY&919c~mCi0P5b#KR@Q2+$
+WXnnD*@RWHBK;Y@>=d#Wzp$Py>#K=Sd
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/house_teal.png b/assets/sprites/hub/house_teal.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..176a2a3990239e63d1039ab6463e4dddf765a0ee
+GIT binary patch
+literal 1027
+zcmV+e1pNDnP)<h;3K|Lk000e1NJLTq003wJ003YJ1^@s6@lQ9*000BZNkl<Zc%1Fr
+zyKdA#7>3~#TmY94A&Llb0TF@#VL1f|O-e*Tfl#XD44d<TkU*fIphBq-N`X>SBE$u7
+z1qg8o6jVryeoJG`jy?9+9^12<*V3nDvy=7V$)EVsN{o%MS+^6%Ci+Fw_AwuttqcxG
+z4Q}dUe>vE94nPfV>S7;!+>7#lcPll$?tC188r%R1d;=)(ZRCKe-1UT<GC;vW$-&I;
+z?Gq!xAOQr>P$mc<If(14uUfwtAtopwm1`?IamMFvM~^eh+lgFVdN~kTdu4Gek;@A&
+z5|Oo+dYc2e_<SRg&a?Gstvsq+c)FIz^pn*nvR3^&E$1Jv#F4e~c<#}1B4-~iMF9w)
+zVmJT|0=13=5I_J`!I6U``Dq2ooE|w4bAnXN>5;YO1WD2+NY<JYWKNHoAX#fpkQp^K
+zveuj+ThwIf6Qp8JkF3=vsFf*_9o|@b4Ui*H<46Dj1W;8RfQkW4Jy>i837~+1xU~-a
+zmRn7a?8uy;w4$oYs!LI|mDRMODib4XU5ct%R<nv~URgD#N7m*QRTWuV`xF5bFp&PY
+z2cYsmwIKln5I{a~0ICk;9f{lPfN!_ujb_((2PP=3sH(E+QdDha)%JOitaT}>W?9WD
+zs(M+?E2?U;T#Bl#tm@O_b&3E22%suBvNM3{0XlPkp&AlE00C4Mh+FHxZ@JaYfr>dj
+z^2RPj)mBz*p9jfWm!fKx)vThbm({$YnpIZQCP>!06jhlRS!+&EsVOpX0IC<LFcLrj
+z0aO+!4F{n5ft-;53K)o6>-Lk0Bro3Fc$1hO`9_zbYAdU@&x2&GOHnn;YF1Iz%W7Ux
+zRb|zssM^Y^?eid6>rzxDves#e016mL;Q-Vw(CKb39SI<S04fWl;{en?Py$Jw9PP}K
+zz!D<?6lMSlJc(a(X?c5RD$eg8pKDLk`)gyr`o6OMuR3dC)xiL21}GB)Ab^6rPyhvf
+zp#Tc}LX9*~*4>9|+P+Y(`}KXUjRE!hpRDP2#xq|ZHXxtp+8of|4^jU8+)P9c+WgwD
+zZ};Mq0rK&a?DA8c3gq!zM;hqe-DxiYs3xH8Ta!`b{flO9;z%5TY6d!W{A8&B1W-6Y
+zWq!@53>%Qob7g{<Ab<b@2q1s}0tlcSps!PtQPhE{=jx#K*X3Z<^I-(?b*_y8N%Vs#
+z`h1vxe4c9~K>F9qW>|oHpDREB0R)gopg-Sdq8uuqx)LH#o#zM;K;Z*b{Tl=jKmY**
+x5I_I{1Q0*~0R#|000A^2K%|)z1_CJzod0R{433nqm3;sJ002ovPDHLkV1jcl!tek9
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/lantern.png b/assets/sprites/hub/lantern.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..deb2812f379262bc6fade77744a0da50aad5be78
+GIT binary patch
+literal 213
+zcmeAS@N?(olHy`uVBq!ia0vp^0zj<8!3HFAye+l^sX3l5jv*Cuk`oRvZ<%89ui3!P
+zw8C_^<&Or#lWhvwYBvRPW_6me%uj1-6Id*{UU7rK{lW)4aXrRq2|};8$ud38{2bPp
+z%X~4^x3<70>%a;|7fA=5V+IU|1w@%y)ZC2Q93yxXRuo=o2xNBSl`u{CAmI==vm@}+
+zBSVJ#jr)>L+8DT9Z_w+z+)%lBSwmrTFt1GdQq=<=1q>Rltm0+pZQMCsR_fYrpgS2n
+MUHx3vIVCg!0JhmndH?_b
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/planter.png b/assets/sprites/hub/planter.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..432c3a877787f500e6f44a46a3ee58c3b6cb9912
+GIT binary patch
+literal 240
+zcmeAS@N?(olHy`uVBq!ia0vp^GC(ZO!3HEHPU(jOsqLOFjv*Cuk`op%WN2poIo_se
+zD7-$^PgO0#@aD8fMV5A_PizuNbM%-k&DGW^ys1aUdt+ov&qm3b1Lv6fJU2~|In5E-
+zaXqMnd;i{D497#Z3(S7sv30_l9Wo+fLelLj(H+{-4>o<cEU0gxcFjq|JCSL+ny5gk
+zrlwfanIoAGJNrzU#F`8?iurLGG9~X36H0#B#$?}Q*Bt3KrB#91QDV0135n^c3YMF6
+omaz0kS!6vl*f`;uM2a|r-5Fb7-(wy5Krb+Oy85}Sb4q9e0D`|%Z2$lO
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/stall.png b/assets/sprites/hub/stall.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..e1850e2592fd762fd118cb36f09be52927c7b80e
+GIT binary patch
+literal 430
+zcmeAS@N?(olHy`uVBq!ia0vp^4nS<o!3HGN@AGYBU|=luba4!+nDcg~F5e*sf!6A2
+zT1{>XCUA&!6|jgjEttU4>9$xPgJqHc-vP@B966jVswrh@yI5~!KFs}e=H0%Nv-M+t
+zIfwLTpS0J$wRKkKvePeDta??)uz@e(Ejz<&hHJQ(1?yX{?3ndsQlNERm(<H_)vuSo
+zF8aIh=i=KH+a1101Tn9F?fQH36LyC1C!t#!zN@zOY+9Rs_PyvNu8w1qdip=NizMt{
+z%X&qps6LNj$7i?mI%~`AN^CNJFMqvGJ@<doj*l!13<(SlzvfP0@c6CDaOs~D!xGz~
+zAc>gEla?$~_4M^V#oJJ3>d~9VxZrGYuh-{;3|nrWSkEA!Sn&PQgyMKs2FLTFd5QZa
+zHa?QN`fR7$*2;B(x%09^W|w=hZkWseE~;<0{o=^|A4P!Shz&HbKZt+AxIp02zgXSf
+sTmIyHUKrk#rFZa$*S}R}@7<>T3HK`fIoH{1c|J(9r>mdKI;Vst0I?vozyJUM
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/tree.png b/assets/sprites/hub/tree.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..076263252b4265d033f57353e19fda3b1a2c4ba3
+GIT binary patch
+literal 338
+zcmV-Y0j>UtP)<h;3K|Lk000e1NJLTq001Ze001xu1^@s6V|zH80003QNkl<Zc%1Fn
+zF%H5o3<c1hr4wS{1c<RGK#UB`h=H*OVB`plT(hW1tunN+{p~meCDNZ-B~Knw^*0T$
+zw(Vx%2H788)1k*l7tQ{*o8yAz!eY=6YmN&Ky}r(ikwRT@C{hKL;t(V}O%&&b41rP{
+zg;WEz(@Q?ZTtF6b>8?uwgr}GrNFs{_T3<6TaC|Vnu(qKkE(TmhQb6se&IK4lN^nVm
+zR)K*Y$QbTFfGLp_u3Vr8QiWRrS|T|(2xx)i;z(c&i9jVV7LEdPp;DL#$VFNQ`f>VM
+zToFJoq`C%~DvA^^(;~?dnXHP_PSdT_3`<Ea%Drt3q3{0m&GT{??p-@48>|8=umUTv
+k0xQrKNF^JPgVgT-0kf9Zf``W)(*OVf07*qoM6N<$g3j-S%m4rY
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/wall.png b/assets/sprites/hub/wall.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..3347c05a5e22ffba3af2921e2fa93fdefc1f6ac2
+GIT binary patch
+literal 207
+zcmeAS@N?(olHy`uVBq!ia0vp^4nQo$!3HGRYoh#t)HF{Q$B>FS$rpky{ji^8c-X-@
+zVS%9qgWR2+W=e)O4C`X8n2-G~%a#0AadD4ifsGWyVn%}~4kxCB^L@Svdr}VS%-OL>
+zg@3(`qD{n?@-0^me#~I#VLJdK7%UhZCMgR}p2F1T#Up$uCB5<BqsEI261)u;85Yzr
+y@RVfQ=wvl6Y|5O*+QuaZ5(P^g;AoiG!#L&d|JvU8bqjzlWbkzLb6Mw<&;$TTB}Wke
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/tilesets/hub.tsj b/assets/tilesets/hub.tsj
+index 13fb495..7fdb3dd 100644
+--- a/assets/tilesets/hub.tsj
++++ b/assets/tilesets/hub.tsj
+@@ -1,12 +1,12 @@
+ {
+- "columns": 8,
++ "columns": 25,
+  "image": "hub_tiles.png",
+  "imageheight": 32,
+- "imagewidth": 256,
++ "imagewidth": 800,
+  "margin": 0,
+  "spacing": 0,
+  "name": "hub",
+- "tilecount": 8,
++ "tilecount": 25,
+  "tilewidth": 32,
+  "tileheight": 32,
+  "type": "tileset",
+diff --git a/assets/tilesets/hub_tiles.png b/assets/tilesets/hub_tiles.png
+index 78057ef36f0b4e15173a967eece74f759f509336..2162753a570f9228832de9b25a17df41e30c03f0 100644
+GIT binary patch
+literal 4476
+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
+G%>M%wg$RTI
+
+literal 1149
+zcmV-@1cLjCP)<h;3K|Lk000e1NJLTq00961001Be1^@s6{i&wp000C;Nkl<Zc%1E>
+zziSjh6vyvxv9=ZqNfm;Xh=de!SOf`2ut;HL6~Ylhu##|<#T8aoA*8Uhv`S%dg@1vC
+zmDopS<sEzD%+C8Yv$K1z_(E=f%xv@h?0fUxPA1dyz592cruWBJ&l|bFLrR?w3C8AJ
+zBYhrsu4{g{|L%6KqUFWwwJ6um&rZd<x&F-7)A_Pj%?^(mO%JAx;J2?_=l35y=v61P
+z!(KI!8V+M}j<C-o1xO75kQmqiAUl6^_M%rg6Mncn?M)Mm8QUfU<8UGZE@&{2;XV)6
+z;9owTG@=3^cAo)Y696fJfm24O0$?%Q`A@UGhr#1cm#-d^6dMOL2mpkPRuTZ5aepqB
+zsQa*Q?i2vH_tge~#kUnoSc9j=F#rq<07H;7KS&DzF=Jyj6ads30dPT)5*Tsk$!;+K
+zwC6GaWHdhp0tSF#0bsTIv7zhRuN&e5U~3})X-FTF#&~~zeP@kNi2zc@)><TtjcWj)
+zh4?7|P*Vp3K&1e1<_B@c$F2bw0EPnq-~1r}_z*Av5K{oGaka0DnIDwvxwMSUy-ouF
+z64e3#%%U9!0I5a58u|dL1VF0vCNU(Ytmj7nngDR~j|l*ML;#Y?00#ge^Tz<tl?wRB
+ztq*``B<yi)hhYi=+~)z4r>@ru@l!@08vwKvGiLjE%=}#dh(!XJ6o3=zyR=~xDFDTA
+zp#~vtq`-|Nq@XeY)DM8g`}4I9p6xe+-*1oKG=k&s+sOcs0RS2yc#e5;cLGvFeggn4
+z1&A)vwagz<+wdU}q*9DfZ9X>u2GIv#05AY-696m%C}cQoNuNu*+(!k)wgaH6?AI0g
+z#{dwLr2qy10{{{LrN0HhzWF5p=z@R&fN3=C<D~%MAJ;ZMRkj~MBs5Qi{#pR2p%0*n
+z{QwLA{Q;n+2%rW4V9iefKnwzX_W|U7!>1w)^2b22`ntBkyXyPgaYAjyS|L3*l`sHw
+zm;F+y02Kg!%AwubOOZ<(sssRLD=qGM>^5QAAc=ijU;wBK0I4^=1OQG30AU1xF}!4(
+zFb(7T0116tKm~x*=>Gj60|36{*98P_Bml;CwfRy2fIfiH0-)4*zwch6$B{$;?L7kw
+z0RNQZTYx?RU=hH;<jfDk-osr3;BFdXDF7Y-9P@Kh0DnQy08oLMCFZ9>zyM$XFaWdw
+zkbBi$OE5l&Ykq$m?Hr#vj_n6<6m0OJ0)U$e^xX$w0ALyyA_3_*V*tRABY;?kUkLy>
+zSsy?qBV)^j*!iU8$C#uBmV#j00gx*5<w^n8^Dx48jqo2*iqQbTFa4DUK&nBB3IMIV
+ze`o+G{Vjk2pfUhZOkP?!=GOuMbt90WmjQD{0HqcIL4Iw%1OVDS2h{-}r^zM%EHu~r
+z1^@$qMF0Wi`usOFZmD@v0N{rBT_Jx6Dh7bE0Pq(J4FCoJ1AqZwYXR^Vh1barIu{tc
+P00000NkvXXu0mjfk=Wav
+
+diff --git a/src/hub/HubSession.cpp b/src/hub/HubSession.cpp
+index d4a0ab5..dd1ff1a 100644
+--- a/src/hub/HubSession.cpp
++++ b/src/hub/HubSession.cpp
+@@ -13,10 +13,17 @@ HubSession::HubSession(Renderer& renderer, const std::filesystem::path& mapFile)
+     : level_(physics_, renderer, mapFile), walker_(level_.spawnFeet()) {
+     // Written by tools/make_hub_art.py.
+     const auto artDir = mapFile.parent_path().parent_path() / "sprites" / "hub";
+-    for (const TiledObject* o : level_.objectsOfType("Landmark")) {
+-        Texture image = renderer.loadImage((artDir / (o->name + ".png")).string());
+-        const int w = static_cast<int>(image.width()), h = static_cast<int>(image.height());
+-        landmarks_.push_back({o->name, o->bounds, {std::move(image), w, h}});
++    // Landmarks can be used; props (houses, lamps, fences...) only stand there.
++    for (const char* type : {"Landmark", "Prop"}) {
++        for (const TiledObject* o : level_.objectsOfType(type)) {
++            auto found = art_.find(o->name);
++            if (found == art_.end()) {
++                Texture image = renderer.loadImage((artDir / (o->name + ".png")).string());
++                const int w = static_cast<int>(image.width()), h = static_cast<int>(image.height());
++                found = art_.emplace(o->name, SpriteSheet{std::move(image), w, h}).first;
++            }
++            landmarks_.push_back({o->name, o->bounds, &found->second});
++        }
+     }
+     std::sort(landmarks_.begin(), landmarks_.end(), [](const Landmark& a, const Landmark& b) {
+         return a.footprint.y + a.footprint.h < b.footprint.y + b.footprint.h;
+@@ -51,7 +58,7 @@ void HubSession::update(const InputManager& in, float dt) {
+ }
+ 
+ SDL_FRect HubSession::Landmark::artRect() const {
+-    const float w = static_cast<float>(art.frameW), h = static_cast<float>(art.frameH);
++    const float w = static_cast<float>(art->frameW), h = static_cast<float>(art->frameH);
+     return {footprint.x + (footprint.w - w) * 0.5f, footprint.y + footprint.h - h, w, h};
+ }
+ 
+@@ -72,7 +79,7 @@ void HubSession::render(Renderer& r, const Camera& cam, const SpriteSheet& walke
+         // The boat rides the water.
+         const float bob = l.name == "boat" ? std::round(std::sin(time_ * 2.f) * 1.5f) : 0.f;
+         const Uint8 alpha = alphaOf(l);
+-        r.drawSprite(l.art, 0, at.x, at.y + bob, false, cam, 1.f, 1.f, alpha);
++        r.drawSprite(*l.art, 0, at.x, at.y + bob, false, cam, 1.f, 1.f, alpha);
+         if (l.name == "ancient") { // the crystal over the altar breathes
+             const float glow = 70.f + 55.f * std::sin(time_ * 2.5f);
+             const SDL_Color c{214, 190, 255, static_cast<Uint8>(glow * alpha / 255.f)};
+diff --git a/src/hub/HubSession.hpp b/src/hub/HubSession.hpp
+index 9fecafa..db77443 100644
+--- a/src/hub/HubSession.hpp
++++ b/src/hub/HubSession.hpp
+@@ -10,6 +10,7 @@
+ #include "world/Level.hpp"
+ 
+ #include <filesystem>
++#include <map>
+ #include <optional>
+ #include <string>
+ #include <string_view>
+@@ -19,7 +20,7 @@ namespace pp::hub {
+ 
+ class HubSession {
+   public:
+-    static constexpr int kSpriteFrames = 9; // see TopDownWalker::frame
++    static constexpr int kSpriteFrames = 9;   // see TopDownWalker::frame
+     static constexpr Uint8 kSeeThrough = 110; // alpha of a landmark the panda is behind
+ 
+     HubSession(Renderer& renderer, const std::filesystem::path& mapFile);
+@@ -60,7 +61,7 @@ class HubSession {
+     struct Landmark {
+         std::string name;
+         SDL_FRect footprint;
+-        SpriteSheet art; // one frame, assets/sprites/hub/<name>.png
++        const SpriteSheet* art; // one frame, assets/sprites/hub/<name>.png
+ 
+         // Centred on the footprint, standing on its bottom edge.
+         SDL_FRect artRect() const;
+@@ -72,8 +73,9 @@ class HubSession {
+     PhysicsWorld physics_; // Level builds colliders in it; the HUB itself does not simulate
+     Level level_;
+     TopDownWalker walker_;
+-    float time_ = 0.f;  // drives the small animations; stands still while the game is paused
+-    std::vector<Landmark> landmarks_; // sorted back to front
++    float time_ = 0.f; // drives the small animations; stands still while the game is paused
++    std::map<std::string, SpriteSheet> art_; // shared by everything of the same name
++    std::vector<Landmark> landmarks_;        // and props; all solid, sorted back to front
+     std::vector<PlaceArea> places_;
+ };
+ 
+diff --git a/tests/integration/hub/HubArtTest.cpp b/tests/integration/hub/HubArtTest.cpp
+index 37b957c..f950158 100644
+--- a/tests/integration/hub/HubArtTest.cpp
++++ b/tests/integration/hub/HubArtTest.cpp
+@@ -93,7 +93,7 @@ TEST_F(HubArt, EveryBuildingFacesTheMiddleOfTown) {
+     int checked = 0;
+     for (const TiledObject& o : map.objects) {
+         const std::string faces = o.properties.getString("faces");
+-        if (faces.empty())
++        if (faces.empty() || o.type != "Landmark")
+             continue;
+         ++checked;
+         const float dx = m.x + m.w * 0.5f - (o.bounds.x + o.bounds.w * 0.5f);
+diff --git a/tests/integration/hub/HubTownTest.cpp b/tests/integration/hub/HubTownTest.cpp
+new file mode 100644
+index 0000000..d8c2d16
+--- /dev/null
++++ b/tests/integration/hub/HubTownTest.cpp
+@@ -0,0 +1,130 @@
++// The shipped HUB as a town: roads join its places, its props stay out of the way, and
++// nothing on it belongs to an adventure island.
++#include "TestSupport.hpp"
++#include "hub/HubSession.hpp"
++#include "world/TiledMap.hpp"
++
++#include <algorithm>
++#include <gtest/gtest.h>
++#include <set>
++#include <string>
++#include <utility>
++#include <vector>
++
++namespace pp::hub {
++namespace {
++
++constexpr float kTile = 32.f;
++constexpr int kRoad = 3;
++// Brick road, square, pier, walkway, doorstep, stairs and the square's frame.
++const std::set<int> kPaved{kRoad, 4, 7, 9, 10, 11, 12};
++
++bool overlap(const SDL_FRect& a, const SDL_FRect& b) {
++    return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
++}
++
++class HubTown : public ::testing::Test {
++  protected:
++    TiledMap map = TiledMap::load(test::assetPath("hub/hub.tmj"));
++
++    int ground(int col, int row) const {
++        return static_cast<int>(
++            map.tileLayers.front().gids[static_cast<std::size_t>(row * map.width + col)]);
++    }
++    std::vector<TiledObject> ofType(const std::string& type) const {
++        std::vector<TiledObject> out;
++        for (const TiledObject& o : map.objects)
++            if (o.type == type)
++                out.push_back(o);
++        return out;
++    }
++};
++
++TEST_F(HubTown, PavedRoutesLeadFromTheSpawnToEveryPlace) {
++    std::set<std::pair<int, int>> seen{{18, 13}};
++    std::vector<std::pair<int, int>> todo{{18, 13}};
++    ASSERT_TRUE(kPaved.count(ground(18, 13)));
++    while (!todo.empty()) {
++        const auto [c, r] = todo.back();
++        todo.pop_back();
++        for (const auto& [dc, dr] :
++             {std::pair{1, 0}, std::pair{-1, 0}, std::pair{0, 1}, std::pair{0, -1}}) {
++            const std::pair<int, int> n{c + dc, r + dr};
++            if (n.first >= 0 && n.first < map.width && n.second >= 0 && n.second < map.height &&
++                kPaved.count(ground(n.first, n.second)) && seen.insert(n).second)
++                todo.push_back(n);
++        }
++    }
++    for (const Place place : kPlaces) {
++        const auto landmarks = ofType("Landmark");
++        const auto it = std::find_if(landmarks.begin(), landmarks.end(),
++                                     [&](const auto& o) { return o.name == mapName(place); });
++        ASSERT_NE(it, landmarks.end());
++        EXPECT_TRUE(std::any_of(seen.begin(), seen.end(), [&](const auto& t) {
++            const SDL_FPoint feet{(t.first + .5f) * kTile, (t.second + .5f) * kTile};
++            return gapTo(feet, it->bounds) <= kReach;
++        })) << mapName(place);
++    }
++}
++
++TEST_F(HubTown, PropsLeaveEverySideOfEveryLandmarkFree) {
++    for (const TiledObject& prop : ofType("Prop"))
++        for (const TiledObject& mark : ofType("Landmark")) {
++            const SDL_FRect m = mark.bounds;
++            const SDL_FRect around{m.x - kReach, m.y - kReach, m.w + 2 * kReach, m.h + 2 * kReach};
++            EXPECT_FALSE(SDL_HasRectIntersectionFloat(&prop.bounds, &around))
++                << prop.name << " at " << prop.bounds.x << "," << prop.bounds.y << " / "
++                << mark.name;
++        }
++}
++
++TEST_F(HubTown, PropsDoNotStandInOneAnother) {
++    const auto props = ofType("Prop");
++    for (std::size_t i = 0; i < props.size(); ++i)
++        for (std::size_t j = i + 1; j < props.size(); ++j)
++            EXPECT_FALSE(overlap(props[i].bounds, props[j].bounds)) // touching is fine
++                << props[i].name << " / " << props[j].name << " at " << props[j].bounds.x << ","
++                << props[j].bounds.y;
++}
++
++TEST_F(HubTown, NothingStandsAcrossAStreet) {
++    for (const TiledObject& prop : ofType("Prop")) {
++        const SDL_FRect b = prop.bounds;
++        for (int r = static_cast<int>(b.y / kTile); r * kTile < b.y + b.h; ++r)
++            for (int c = static_cast<int>(b.x / kTile); c * kTile < b.x + b.w; ++c)
++                EXPECT_NE(ground(c, r), kRoad) << prop.name << " at " << b.x << "," << b.y;
++    }
++}
++
++TEST_F(HubTown, TheHousesFaceSouthIntoTown) {
++    int houses = 0;
++    for (const TiledObject& prop : ofType("Prop")) {
++        if (prop.name.rfind("house", 0) != 0)
++            continue;
++        ++houses;
++        EXPECT_EQ(prop.properties.getString("faces"), "south");
++        EXPECT_LT(prop.bounds.y, map.height * kTile * 0.5f) << "so the middle is south of it";
++    }
++    EXPECT_EQ(houses, 2);
++}
++
++TEST_F(HubTown, NoLargeStretchOfTownIsBare) {
++    // Every 5x5 window inside the mountains has more than one kind of ground.
++    for (int r = 2; r + 5 <= 20; ++r)
++        for (int c = 7; c + 5 <= 30; ++c) {
++            std::set<int> kinds;
++            for (int y = r; y < r + 5; ++y)
++                for (int x = c; x < c + 5; ++x)
++                    kinds.insert(ground(x, y));
++            EXPECT_GT(kinds.size(), 1u) << c << "," << r;
++        }
++}
++
++TEST_F(HubTown, UsesOnlyItsOwnArt) {
++    ASSERT_EQ(map.tilesets.size(), 1u);
++    for (const TiledObject& o : map.objects)
++        EXPECT_EQ(o.name.find("bamboo"), std::string::npos) << o.name;
++}
++
++} // namespace
++} // namespace pp::hub
+diff --git a/tools/make_hub_art.py b/tools/make_hub_art.py
+index 33e9935..35e420e 100644
+--- a/tools/make_hub_art.py
++++ b/tools/make_hub_art.py
+@@ -14,69 +14,138 @@ from make_sample_content import TILE, TILESET_DIR, point_obj, rect_obj, write_pn
+ 
+ # ---------------------------------------------------------------------------
+ # The HUB (top down): a town ringed by mountains, with a port through the western wall.
+-# Gids: 1 grass, 2 flowers, 3 path, 4 plaza, 5 water, 6 mountain, 7 dock, 8 foundation.
++# Gids are listed below. Roads, squares and doorsteps each have their own paving; the mountains
++# are 2x2 peaks with plain rock filling what is left over.
+ # ---------------------------------------------------------------------------
+ HUB_DIR = "assets/hub"
+ HUB_W, HUB_H = 32, 22
+-GRASS_T, FLOWERS, PATH, PLAZA, WATER, MOUNTAIN, DOCK, FOUNDATION = range(1, 9)
+-TILE_KINDS = 8
++(GRASS_T, FLOWERS, ROAD, PLAZA, WATER, ROCK, DOCK, FOUNDATION, PAVING, ENTRANCE, STAIRS,
++ INLAY, GARDEN, MEADOW, WATER_N, WATER_E, WATER_S) = range(1, 18)
++PEAK_A, PEAK_B = 18, 22  # each is four gids: top left, top right, bottom left, bottom right
++TILE_KINDS = 25
++
++
++def rnd(x, y, k):
++    return (x * 73 + y * 151 + k * 37 + x * y * 11) % 97
++
++
++def peak_pixel(x, y, apex, height):
++    """A 64x64 mountain: lit western face, shaded eastern face, snow, and a cliff at its foot."""
++    grain = rnd(x // 2, y // 2, apex) > 80
++    c = (80, 74, 82) if grain else (90, 84, 92)  # the range behind
++    top = 60 - height
++    half = (y - top) * .68
++    if y >= top and abs(x - apex) <= half:
++        ridge = apex + ((y - top) // 7 % 2) * 3 - 1
++        west = x <= ridge
++        c = (156, 142, 134) if west else (112, 100, 106)
++        if y < top + 15 + (x * 5 % 7):
++            c = (232, 232, 238) if west else (178, 182, 198)
++        elif grain:
++            c = shade(c, -18)
++        elif (x + y * 2 if west else x - y * 2) % 19 == 0:  # gullies
++            c = shade(c, -28)
++        if half - abs(x - apex) < 1.5:
++            c = (62, 54, 64)
++    if y > 54 + rnd(x // 5, 0, apex) % 4:  # the cliff foot
++        c = (74, 64, 70) if (x + rnd(x // 7, 1, 3)) % 9 < 2 else (104, 92, 94)
++        if y > 61:
++            c = (58, 50, 58)
++    return c
++
++
++def ground_pixel(kind, x, y):
++    n = rnd(x // 2, y // 2, kind)
++    if kind in (GRASS_T, FLOWERS, MEADOW):
++        c = (122, 164, 92) if n > 14 else (106, 148, 80)
++        if kind == MEADOW:
++            c = (114, 156, 84) if n > 30 else (132, 172, 96)
++        if (x * 7 + y * 3) % 23 == 0 and y % 9 < 3:  # tufts
++            c = (92, 134, 70)
++        if kind == FLOWERS:
++            for fx, fy, col in ((7, 8, (244, 236, 210)), (22, 5, (232, 150, 160)),
++                                (15, 23, (242, 206, 90)), (27, 20, (244, 236, 210))):
++                if abs(x - fx) + abs(y - fy) <= 2:
++                    c = col
++        return c
++    if kind == ROAD:  # bricks in running bond
++        brick = (x + 8 * (y // 8)) // 16
++        c = ((188, 132, 100), (176, 120, 92), (196, 144, 108))[rnd(brick, y // 8, 2) % 3]
++        if y % 8 == 0 or (x + 8 * (y // 8)) % 16 == 0:
++            c = (142, 108, 92)
++        return c
++    if kind == PLAZA:  # large pale flags
++        col = (x + 8 * (y // 16)) // 16
++        c = ((190, 186, 176), (180, 176, 168), (198, 192, 180))[rnd(col, y // 16, 4) % 3]
++        return (146, 142, 136) if y % 16 == 0 or (x + 8 * (y // 16)) % 16 == 0 else c
++    if kind == PAVING:  # cool round cobbles
++        row = y // 8
++        dx, dy = (x + 4 * (row % 2)) % 8 - 3.5, y % 8 - 3.5
++        if dx * dx + dy * dy > 16:
++            return (116, 112, 116)
++        return shade((160, 156, 158), rnd((x + 4 * (row % 2)) // 8, row, 6) % 18 - 6 - int(dy * 3))
++    if kind == ENTRANCE:  # dressed slabs with a gold diamond
++        c = (216, 204, 176)
++        if x % 16 == 0 or y % 16 == 0:
++            c = (168, 152, 128)
++        if abs(x % 16 - 8) + abs(y % 16 - 8) <= 2:
++            c = (206, 166, 84)
++        return c
++    if kind == STAIRS:
++        return ((214, 208, 196), (188, 182, 172), (188, 182, 172), (188, 182, 172),
++                (168, 162, 154), (112, 106, 102), (112, 106, 102), (90, 84, 84))[y % 8]
++    if kind == INLAY:  # the darker band that frames the square
++        c = (136, 108, 104) if (x // 8 + y // 8) % 2 else (122, 96, 96)
++        if x % 8 == 0 or y % 8 == 0:
++            c = (100, 80, 82)
++        if abs(x - 16) + abs(y - 16) <= 4:
++            c = (214, 176, 92)
++        return c
++    if kind == GARDEN:  # a tilled bed planted in rows
++        c = (124, 90, 62) if n > 20 else (106, 76, 54)
++        if y % 10 < 6 and (x + (y // 10) * 4) % 8 < 5:
++            c = (84, 132, 70)
++            if (x + (y // 10) * 4) % 8 == 2 and y % 10 == 2:
++                c = ((232, 150, 160), (242, 206, 90), (244, 236, 210))[(x // 8 + y // 10) % 3]
++        return c
++    if kind in (WATER, WATER_N, WATER_E, WATER_S):
++        c = (72, 132, 160)
++        if (y % 12 == 3 and 4 <= x % 20 < 14) or (y % 12 == 9 and 14 <= x % 20 < 19):
++            c = (150, 200, 214)
++        edge = {WATER_N: y, WATER_S: TILE - 1 - y, WATER_E: TILE - 1 - x}.get(kind)
++        if edge is not None:  # surf against the rocks
++            along = x if kind != WATER_E else y
++            if edge < 3 + rnd(along // 3, 0, 8) % 4:
++                c = (206, 232, 236) if edge > 1 else (52, 96, 124)
++        return c
++    if kind == ROCK:
++        c = (104, 92, 94) if n > 20 else (92, 82, 88)
++        if (x + rnd(y // 9, 2, 1)) % 13 == 0 or (y + rnd(x // 11, 3, 1)) % 11 == 0:
++            c = (70, 62, 70)
++        return c
++    if kind == DOCK:
++        c = (150, 104, 62) if rnd(x // 6, y // 8, 5) > 40 else (138, 94, 56)
++        if y % 8 == 0:  # the gap between two planks, and the lit edge below it
++            c = (84, 54, 34)
++        elif y % 8 == 1:
++            c = (178, 130, 82)
++        elif x == (y // 8 * 13 + 5) % TILE:  # where two boards meet
++            c = (104, 70, 44)
++        if x in (2, 29) and y % 8 == 4:
++            c = (62, 60, 68)
++        return c
++    if kind == FOUNDATION:  # dressed stone under a building
++        return (146, 138, 128) if y % 16 and (x + 8 * (y // 16)) % 32 else (112, 104, 98)
++    for first, apex, height in ((PEAK_A, 30, 58), (PEAK_B, 36, 48)):
++        if first <= kind < first + 4:
++            i = kind - first
++            return peak_pixel(x + TILE * (i % 2), y + TILE * (i // 2), apex, height)
++    raise ValueError(kind)
+ 
+ 
+ def write_hub_tiles():
+-    def rnd(x, y, k):
+-        return (x * 73 + y * 151 + k * 37 + x * y * 11) % 97
+-
+-    def tile(kind):
+-        rows = []
+-        for y in range(TILE):
+-            row = []
+-            for x in range(TILE):
+-                n = rnd(x // 2, y // 2, kind)
+-                if kind in (GRASS_T, FLOWERS):
+-                    c = (122, 164, 92) if n > 14 else (106, 148, 80)
+-                    if (x * 7 + y * 3) % 23 == 0 and y % 9 < 3:  # tufts
+-                        c = (92, 134, 70)
+-                if kind == FLOWERS:
+-                    for fx, fy, col in ((7, 8, (244, 236, 210)), (22, 5, (232, 150, 160)),
+-                                        (15, 23, (242, 206, 90)), (27, 20, (244, 236, 210))):
+-                        if abs(x - fx) + abs(y - fy) <= 2:
+-                            c = col
+-                elif kind == PATH:
+-                    c = (206, 180, 132) if n > 12 else (184, 156, 112)
+-                    if rnd(x // 3, y // 3, 9) > 91:  # pebbles
+-                        c = (160, 136, 100)
+-                elif kind == PLAZA:
+-                    c = (178, 176, 170) if (x % 16 and (y + 8 * (x // 16)) % 16) else (132, 130, 128)
+-                elif kind == WATER:
+-                    c = (72, 132, 160)
+-                    if (y % 12 == 3 and 4 <= x % 20 < 14) or (y % 12 == 9 and 14 <= x % 20 < 19):
+-                        c = (150, 200, 214)
+-                elif kind == MOUNTAIN:  # a peak: lit western face, shaded eastern face
+-                    c = (104, 98, 102) if n > 20 else (92, 86, 92)
+-                    half = (y * 3) // 5  # widens downwards
+-                    if 15 - half <= x <= 16 + half and 5 <= y:
+-                        c = (150, 140, 134) if x <= 15 else (116, 106, 108)
+-                        if y < 11:
+-                            c = (214, 214, 218) if x <= 15 else (176, 180, 192)
+-                        elif n > 88:
+-                            c = (86, 78, 84)
+-                elif kind == DOCK:
+-                    c = (150, 104, 62) if rnd(x // 6, y // 8, 5) > 40 else (138, 94, 56)
+-                    if y % 8 == 0:  # the gap between two planks, and the lit edge below it
+-                        c = (84, 54, 34)
+-                    elif y % 8 == 1:
+-                        c = (178, 130, 82)
+-                    elif x == (y // 8 * 13 + 5) % TILE:  # where two boards meet
+-                        c = (104, 70, 44)
+-                    if x in (2, 29) and y % 8 == 4:
+-                        c = (62, 60, 68)
+-                elif kind == FOUNDATION:  # dressed stone under a building
+-                    c = (146, 138, 128) if y % 16 and (x + 8 * (y // 16)) % 32 else (112, 104, 98)
+-                row.append(c + (255,))
+-            rows.append(row)
+-        return rows
+-
+-    tiles = [tile(k) for k in range(1, TILE_KINDS + 1)]
++    tiles = [[[ground_pixel(k, x, y) + (255,) for x in range(TILE)] for y in range(TILE)]
++             for k in range(1, TILE_KINDS + 1)]
+     write_png(f"{TILESET_DIR}/hub_tiles.png", TILE * TILE_KINDS, TILE,
+               [[px for t in tiles for px in t[y]] for y in range(TILE)])
+     with open(f"{TILESET_DIR}/hub.tsj", "w") as f:
+@@ -455,11 +524,181 @@ def art_monument():
+     return a
+ 
+ 
++# --- Street furniture and houses ------------------------------------------------------------
++WOOD, STONE, LEAF = (142, 98, 62), (164, 160, 154), (84, 134, 70)
++
++
++def disc(a, cx, cy, r, c):
++    a.paint(lambda x, y: c if math.hypot(x - cx, y - cy) <= r else None)
++
++
++def art_house(roof):
++    """A townhouse with its door and windows on the south side."""
++    a = Canvas(104, 100)
++    a.block(8, 52, 88, 46, (226, 208, 172))
++    for x in (8, 36, 66, 93):  # timber frame
++        a.rect(x, 52, 3, 46, WOOD)
++    a.rect(8, 52, 88, 3, WOOD)
++    a.block(44, 68, 18, 30, shade(WOOD, -30))
++    a.rect(46, 70, 14, 28, DOOR)
++    a.rect(57, 84, 2, 3, GOLD)
++    for x in (15, 74):
++        a.block(x, 66, 15, 14, (252, 222, 132))
++        a.rect(x + 7, 66, 1, 14, shade(WOOD, -30))
++        a.rect(x, 72, 15, 1, shade(WOOD, -30))
++        a.rect(x - 1, 81, 17, 4, WOOD)
++        for fx in range(x + 1, x + 15, 4):
++            a.rect(fx, 79, 2, 2, RED)
++    a.block(72, 6, 11, 24, (150, 140, 134))
++    a.poly([(2, 56), (18, 14), (86, 14), (102, 56)],
++           lambda x, y: shade(roof, -34) if int(y) % 7 == 0 or
++           int(x + 5 * (int(y) // 7)) % 11 == 0 else shade(roof, int(14 - x / 5)))
++    a.rect(18, 12, 69, 4, shade(roof, 40))
++    a.rect(2, 56, 101, 3, shade(roof, -50))
++    a.outline()
++    return a
++
++
++def art_lantern():
++    """A street lamp. Its glass is dark until the time-of-day work lights it."""
++    a = Canvas(16, 44)
++    a.block(4, 39, 8, 4, shade(STONE, -30))
++    a.block(7, 16, 2, 23, (70, 64, 76))
++    a.block(4, 6, 8, 10, (150, 158, 170))
++    a.rect(7, 7, 1, 9, (70, 64, 76))
++    a.poly([(2, 6), (8, 1), (14, 6)], (70, 64, 76))
++    a.outline()
++    return a
++
++
++def art_tree():
++    a = Canvas(40, 52)
++    a.block(17, 34, 6, 16, WOOD)
++    disc(a, 20, 22, 17, shade(LEAF, -24))
++    disc(a, 17, 18, 13, LEAF)
++    disc(a, 15, 14, 7, shade(LEAF, 24))
++    a.outline()
++    return a
++
++
++def art_fountain():
++    a = Canvas(72, 64)
++    a.paint(lambda x, y: STONE if ((x - 36) / 34) ** 2 + ((y - 46) / 16) ** 2 <= 1 else None)
++    a.paint(lambda x, y: (86, 156, 186) if ((x - 36) / 28) ** 2 + ((y - 43) / 11) ** 2 <= 1
++            else None)
++    a.block(32, 18, 8, 26, shade(STONE, 12))
++    a.block(24, 16, 24, 5, STONE)
++    for d in (-1, 1):
++        a.line(36, 10, 36 + 9 * d, 15, (190, 228, 240), 2)
++        a.line(36 + 11 * d, 22, 36 + 17 * d, 40, (170, 214, 232), 2)
++    a.rect(35, 6, 3, 10, (210, 240, 248))
++    a.outline()
++    return a
++
++
++def art_stall():
++    a = Canvas(64, 56)
++    for x in (6, 54):
++        a.block(x, 14, 4, 40, WOOD)
++    a.block(4, 34, 56, 18, shade(WOOD, 18))
++    for x, c in ((10, RED), (22, GOLD), (34, (130, 170, 80)), (46, (150, 110, 180))):
++        for dx, dy in ((0, 0), (6, 0), (3, -4)):
++            a.rect(x + dx, 30 + dy, 5, 5, c)
++    for i in range(8):
++        a.rect(i * 8, 6, 8, 14, RED if i % 2 == 0 else CREAM)
++        a.rect(i * 8 + 2, 20, 4, 3, RED if i % 2 == 0 else CREAM)
++    a.outline()
++    return a
++
++
++def art_bench():
++    a = Canvas(40, 22)
++    a.block(3, 3, 34, 6, WOOD)
++    a.block(2, 12, 36, 4, shade(WOOD, 20))
++    for x in (5, 32):
++        a.block(x, 16, 3, 5, (70, 64, 76))
++    a.outline()
++    return a
++
++
++def art_crates():
++    a = Canvas(36, 34)
++    for x, y in ((2, 17), (19, 17), (10, 2)):
++        a.block(x, y, 14, 14, (166, 122, 76))
++        a.line(x + 2, y + 2, x + 11, y + 11, shade(WOOD, -24), 2)
++    a.outline()
++    return a
++
++
++def art_fence():
++    a = Canvas(64, 20)
++    for y in (7, 13):
++        a.rect(0, y, 64, 3, shade(WOOD, 12))
++    for x in range(2, 64, 12):
++        a.block(x, 4, 4, 15, WOOD)
++    a.outline()
++    return a
++
++
++def art_wall():
++    a = Canvas(64, 28)
++    a.block(1, 8, 62, 19, STONE)
++    for y, off in ((14, 0), (20, 8)):
++        a.rect(1, y, 62, 1, shade(STONE, -44))
++        for x in range(10 + off, 62, 16):
++            a.rect(x, y - 6, 1, 6, shade(STONE, -44))
++    a.block(1, 4, 62, 4, shade(STONE, 26))
++    a.outline()
++    return a
++
++
++def art_planter():
++    a = Canvas(28, 26)
++    a.block(3, 14, 22, 11, (176, 112, 78))
++    disc(a, 9, 12, 6, LEAF)
++    disc(a, 18, 11, 7, shade(LEAF, -18))
++    for x, y, c in ((7, 9, CREAM), (17, 7, RED), (13, 13, GOLD)):
++        a.rect(x, y, 3, 3, c)
++    a.outline()
++    return a
++
++
++def prop_art():
++    return {"house_red": art_house((164, 76, 66)), "house_teal": art_house((66, 118, 128)),
++            "lantern": art_lantern(), "tree": art_tree(), "fountain": art_fountain(),
++            "stall": art_stall(), "bench": art_bench(), "crates": art_crates(),
++            "fence": art_fence(), "wall": art_wall(), "planter": art_planter()}
++
++
++# The solid footprint of each prop (width, height), and where they stand: the middle of the
++# footprint's bottom edge, in pixels.
++PROP_SIZE = {"house_red": (96, 48), "house_teal": (96, 48), "lantern": (10, 8),
++             "tree": (14, 10), "fountain": (68, 30), "stall": (60, 22), "bench": (36, 10),
++             "crates": (32, 24), "fence": (64, 8), "wall": (64, 12), "planter": (22, 10)}
++PROPS = {
++    "house_red": ((304, 160),),
++    "house_teal": ((880, 160),),
++    "lantern": ((248, 280), (248, 432), (376, 280), (376, 432), (424, 264), (760, 264),
++                (424, 476), (760, 476), (472, 260), (712, 260), (476, 468), (708, 468),
++                (936, 280), (936, 448), (370, 184), (814, 184)),
++    "tree": ((244, 104), (376, 104), (808, 104), (940, 104), (940, 200), (244, 208),
++             (244, 500), (244, 632), (330, 632), (850, 632),
++             (940, 632), (940, 520)),
++    "fountain": ((360, 590),),
++    "stall": ((864, 548),),
++    "bench": ((288, 606), (250, 540), (712, 620), (472, 620), (360, 216), (824, 216)),
++    "crates": ((244, 578), (940, 580)),
++    "fence": ((352, 456), (864, 472), (928, 472)),
++    "wall": ((256, 252), (256, 468), (384, 636), (800, 636)),
++    "planter": ((262, 176), (346, 176), (838, 176), (922, 176), (420, 560), (764, 560)),
++}
++
++
+ def write_hub_art():
+     os.makedirs(ART_DIR, exist_ok=True)
+     for name, art in (("colosseum", art_colosseum()), ("shop", art_shop()),
+                       ("ancient", art_ancient()), ("boat", art_boat()),
+-                      ("monument", art_monument())):
++                      ("monument", art_monument()), *prop_art().items()):
+         art.trim_top()
+         write_png(f"{ART_DIR}/{name}.png", art.w, art.h, art.px)
+ 
+@@ -468,7 +707,7 @@ def write_hub():
+     write_hub_tiles()
+     write_hub_art()
+     os.makedirs(HUB_DIR, exist_ok=True)
+-    ground = [[MOUNTAIN] * HUB_W for _ in range(HUB_H)]
++    ground = [[ROCK] * HUB_W for _ in range(HUB_H)]
+ 
+     def fill(c0, r0, c1, r1, kind):
+         """Paints the tiles from column c0 to c1 and row r0 to r1, both ends included."""
+@@ -480,29 +719,69 @@ def write_hub():
+     fill(7, 2, 29, 19, GRASS_T)
+     for r in range(2, 20):
+         for c in range(7, 30):
+-            if (c * 7 + r * 13) % 17 == 0:
++            if (c * 7 + r * 13) % 11 == 0:
+                 ground[r][c] = FLOWERS
++            elif rnd(c // 2, r // 2, 3) > 60:
++                ground[r][c] = MEADOW
+ 
+-    # The harbour beyond the western wall, and the gap that leads to it.
++    # The harbour beyond the western wall.
+     fill(0, 2, 4, 19, WATER)
+-    fill(5, 9, 6, 12, PATH)
+     # The rocky outcropping that shelters the pier.
+-    fill(2, 8, 4, 8, MOUNTAIN)
+-    fill(2, 13, 4, 13, MOUNTAIN)
+-    fill(3, 7, 4, 7, MOUNTAIN)
+-    fill(3, 14, 4, 14, MOUNTAIN)
+-    fill(4, 6, 4, 6, MOUNTAIN)
+-    fill(4, 15, 4, 15, MOUNTAIN)
++    fill(2, 8, 4, 8, ROCK)
++    fill(2, 13, 4, 13, ROCK)
++    fill(3, 7, 4, 7, ROCK)
++    fill(3, 14, 4, 14, ROCK)
++    fill(4, 6, 4, 6, ROCK)
++    fill(4, 15, 4, 15, ROCK)
+     # The pier: a landing with an arm along each side of the boat.
+     fill(4, 9, 4, 12, DOCK)
+     fill(1, 9, 3, 9, DOCK)
+     fill(1, 12, 3, 12, DOCK)
+ 
+-    fill(13, 8, 23, 14, PLAZA)   # central square
+-    fill(7, 9, 12, 12, PATH)     # west, to the port
+-    fill(17, 7, 19, 7, PATH)     # north, to the colosseum
+-    fill(24, 10, 24, 11, PATH)   # east, to the shop
+-    fill(17, 14, 19, 14, PATH)   # south, to the shrine
++    fill(12, 2, 24, 7, PAVING)    # walkways around the Colosseum,
++    fill(24, 8, 28, 13, PAVING)   # the shop
++    fill(15, 14, 21, 18, PAVING)  # and the shrine
++    for bed in ((13, 18, 14, 19), (22, 18, 23, 19), (7, 3, 7, 6), (29, 9, 29, 12)):
++        fill(*bed, GARDEN)
++
++    fill(13, 8, 23, 14, INLAY)    # the central square, framed,
++    fill(14, 9, 22, 13, PLAZA)
++    fill(16, 9, 20, 12, INLAY)    # with a second band around the monument
++    fill(17, 10, 19, 11, PLAZA)
++
++    fill(7, 10, 13, 11, ROAD)     # the high street, west to the port
++    fill(7, 9, 7, 12, ROAD)
++    fill(9, 5, 9, 9, ROAD)        # to the red house
++    fill(27, 5, 27, 7, ROAD)      # to the teal house
++    fill(9, 12, 9, 16, ROAD)      # south-west garden
++    fill(10, 16, 14, 16, ROAD)
++    fill(25, 14, 25, 16, ROAD)    # south-east market
++    fill(22, 16, 24, 16, ROAD)
++    fill(5, 9, 5, 12, ROAD)       # through the gap in the mountains
++    fill(6, 9, 6, 12, STAIRS)
++
++    fill(16, 7, 20, 7, ENTRANCE)   # doorsteps: the Colosseum gate,
++    fill(24, 9, 24, 12, ENTRANCE)  # the shop front
++    fill(16, 14, 20, 14, ENTRANCE)  # and the shrine gate
++
++    # Surf where water meets rock, then peaks wherever a 2x2 block of rock is free.
++    for r in range(HUB_H):
++        for c in range(5):
++            if ground[r][c] != WATER:
++                continue
++            if r > 0 and ground[r - 1][c] == ROCK:
++                ground[r][c] = WATER_N
++            elif r + 1 < HUB_H and ground[r + 1][c] == ROCK:
++                ground[r][c] = WATER_S
++            elif ground[r][c + 1] == ROCK:
++                ground[r][c] = WATER_E
++    for r in range(HUB_H - 1):
++        for c in range(HUB_W - 1):
++            block = ((r, c), (r, c + 1), (r + 1, c), (r + 1, c + 1))
++            if all(ground[y][x] == ROCK for y, x in block):
++                first = PEAK_A if rnd(c // 2, r // 2, 1) % 2 else PEAK_B
++                for i, (y, x) in enumerate(block):
++                    ground[y][x] = first + i
+ 
+     objects, oid = [], 1
+ 
+@@ -532,13 +811,19 @@ def write_hub():
+                     if x <= c + .5 < x + w and y <= r + .5 < y + h:
+                         ground[r][c] = FOUNDATION
+ 
++    for kind, spots in PROPS.items():
++        w, h = PROP_SIZE[kind]
++        for x, base in spots:
++            props = {"faces": "south"} if kind.startswith("house") else None
++            add(rect_obj(0, kind, "Prop", x - w // 2, base - h, w, h, props))
++
+     def layer(lid, name, solid, keep):
+         return {"id": lid, "name": name, "type": "tilelayer", "x": 0, "y": 0,
+                 "width": HUB_W, "height": HUB_H, "opacity": 1, "visible": True,
+                 "properties": [{"name": "solid", "type": "bool", "value": solid}],
+                 "data": [g if keep(g) else 0 for row in ground for g in row]}
+ 
+-    blocking = (WATER, MOUNTAIN)
++    blocking = {WATER, WATER_N, WATER_E, WATER_S, ROCK, *range(PEAK_A, PEAK_B + 4)}
+     data = {"compressionlevel": -1, "infinite": False, "width": HUB_W, "height": HUB_H,
+             "tilewidth": TILE, "tileheight": TILE, "orientation": "orthogonal",
+             "renderorder": "right-down", "type": "map", "version": "1.10",
+             

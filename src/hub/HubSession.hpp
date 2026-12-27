@@ -10,6 +10,7 @@
 #include "world/Level.hpp"
 
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -19,7 +20,7 @@ namespace pp::hub {
 
 class HubSession {
   public:
-    static constexpr int kSpriteFrames = 9; // see TopDownWalker::frame
+    static constexpr int kSpriteFrames = 9;   // see TopDownWalker::frame
     static constexpr Uint8 kSeeThrough = 110; // alpha of a landmark the panda is behind
 
     HubSession(Renderer& renderer, const std::filesystem::path& mapFile);
@@ -60,7 +61,7 @@ class HubSession {
     struct Landmark {
         std::string name;
         SDL_FRect footprint;
-        SpriteSheet art; // one frame, assets/sprites/hub/<name>.png
+        const SpriteSheet* art; // one frame, assets/sprites/hub/<name>.png
 
         // Centred on the footprint, standing on its bottom edge.
         SDL_FRect artRect() const;
@@ -72,8 +73,9 @@ class HubSession {
     PhysicsWorld physics_; // Level builds colliders in it; the HUB itself does not simulate
     Level level_;
     TopDownWalker walker_;
-    float time_ = 0.f;  // drives the small animations; stands still while the game is paused
-    std::vector<Landmark> landmarks_; // sorted back to front
+    float time_ = 0.f; // drives the small animations; stands still while the game is paused
+    std::map<std::string, SpriteSheet> art_; // shared by everything of the same name
+    std::vector<Landmark> landmarks_;        // and props; all solid, sorted back to front
     std::vector<PlaceArea> places_;
 };
 

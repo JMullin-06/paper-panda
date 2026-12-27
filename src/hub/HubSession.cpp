@@ -13,10 +13,17 @@ HubSession::HubSession(Renderer& renderer, const std::filesystem::path& mapFile)
     : level_(physics_, renderer, mapFile), walker_(level_.spawnFeet()) {
     // Written by tools/make_hub_art.py.
     const auto artDir = mapFile.parent_path().parent_path() / "sprites" / "hub";
-    for (const TiledObject* o : level_.objectsOfType("Landmark")) {
-        Texture image = renderer.loadImage((artDir / (o->name + ".png")).string());
-        const int w = static_cast<int>(image.width()), h = static_cast<int>(image.height());
-        landmarks_.push_back({o->name, o->bounds, {std::move(image), w, h}});
+    // Landmarks can be used; props (houses, lamps, fences...) only stand there.
+    for (const char* type : {"Landmark", "Prop"}) {
+        for (const TiledObject* o : level_.objectsOfType(type)) {
+            auto found = art_.find(o->name);
+            if (found == art_.end()) {
+                Texture image = renderer.loadImage((artDir / (o->name + ".png")).string());
+                const int w = static_cast<int>(image.width()), h = static_cast<int>(image.height());
+                found = art_.emplace(o->name, SpriteSheet{std::move(image), w, h}).first;
+            }
+            landmarks_.push_back({o->name, o->bounds, &found->second});
+        }
     }
     std::sort(landmarks_.begin(), landmarks_.end(), [](const Landmark& a, const Landmark& b) {
         return a.footprint.y + a.footprint.h < b.footprint.y + b.footprint.h;
@@ -51,7 +58,7 @@ void HubSession::update(const InputManager& in, float dt) {
 }
 
 SDL_FRect HubSession::Landmark::artRect() const {
-    const float w = static_cast<float>(art.frameW), h = static_cast<float>(art.frameH);
+    const float w = static_cast<float>(art->frameW), h = static_cast<float>(art->frameH);
     return {footprint.x + (footprint.w - w) * 0.5f, footprint.y + footprint.h - h, w, h};
 }
 
@@ -72,7 +79,7 @@ void HubSession::render(Renderer& r, const Camera& cam, const SpriteSheet& walke
         // The boat rides the water.
         const float bob = l.name == "boat" ? std::round(std::sin(time_ * 2.f) * 1.5f) : 0.f;
         const Uint8 alpha = alphaOf(l);
-        r.drawSprite(l.art, 0, at.x, at.y + bob, false, cam, 1.f, 1.f, alpha);
+        r.drawSprite(*l.art, 0, at.x, at.y + bob, false, cam, 1.f, 1.f, alpha);
         if (l.name == "ancient") { // the crystal over the altar breathes
             const float glow = 70.f + 55.f * std::sin(time_ * 2.5f);
             const SDL_Color c{214, 190, 255, static_cast<Uint8>(glow * alpha / 255.f)};

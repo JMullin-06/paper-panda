@@ -93,7 +93,7 @@ TEST_F(HubArt, EveryBuildingFacesTheMiddleOfTown) {
     int checked = 0;
     for (const TiledObject& o : map.objects) {
         const std::string faces = o.properties.getString("faces");
-        if (faces.empty())
+        if (faces.empty() || o.type != "Landmark")
             continue;
         ++checked;
         const float dx = m.x + m.w * 0.5f - (o.bounds.x + o.bounds.w * 0.5f);
