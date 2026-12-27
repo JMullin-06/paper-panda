@@ -38,6 +38,9 @@ class WeaponCatalog {
     // The weapon `id` if it belongs in `slot`, otherwise the slot's first weapon (or null).
     const WeaponDef* resolve(WeaponSlot slot, std::string_view id) const;
 
+    // Every weapon that goes in `slot`, in file order.
+    std::vector<const WeaponDef*> inSlot(WeaponSlot slot) const;
+
   private:
     std::vector<WeaponDef> weapons_;
 };

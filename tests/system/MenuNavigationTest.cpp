@@ -51,6 +51,12 @@ struct GameTestAccess {
             const SDL_FRect a = screens::mapHitRects(game->worlds_)[static_cast<std::size_t>(row(wanted))];
             return {a.x + a.w * 0.5f, a.y + a.h * 0.5f};
         }
+        if (state() == State::Inventory) {
+            const int entries = static_cast<int>(game->menu_.items().size()) - 1 - screens::kInvTabs;
+            const SDL_FRect a =
+                screens::inventoryHitRects(entries, selected())[static_cast<std::size_t>(row(wanted))];
+            return {a.x + a.w * 0.5f, a.y + a.h * 0.5f};
+        }
         if (state() == State::LevelSelect) {
             const int count = static_cast<int>(game->menu_.items().size()) - 1;
             const SDL_FRect a = screens::levelHitRects(count)[static_cast<std::size_t>(row(wanted))];
@@ -163,6 +169,7 @@ struct GameTestAccess {
         tick(3);
     }
     int levelNumber() const { return game->levelNumber_; }
+    std::string levelFur() const { return game->progress_.equippedCosmetic(); }
     void startFirstLevel() {
         ASSERT_TRUE(game->startLevel(0, 1));
         tick(5);
@@ -533,4 +540,48 @@ TEST_F(HubFlow, IslandOnePlaysFromTheBoatToTheMapPieceAndBack) {
     g.visit("boat");
     g.click("The Forgotten Bamboo Forest");
     EXPECT_EQ(g.rows()[4].status, "DONE");
+}
+
+TEST_F(HubFlow, TheInventoryTabsWorkWithKeysAndMouse) {
+    g.openMenu();
+    g.click("Inventory");
+    ASSERT_EQ(g.state(), State::Inventory);
+    EXPECT_EQ(g.label(), "Sword");
+    g.key(SDL_SCANCODE_RIGHT);
+    EXPECT_EQ(g.label(), "Boomerang");
+    g.key(SDL_SCANCODE_RIGHT);
+    EXPECT_EQ(g.label(), "Back") << "magic starts empty";
+    g.click("Skins");
+    EXPECT_EQ(g.label(), "Default fur");
+    g.key(SDL_SCANCODE_ESCAPE);
+    EXPECT_EQ(g.state(), State::Paused);
+}
+
+TEST_F(HubFlow, AnEquippedSkinSurvivesARestartAndALockedOneCannotBeWorn) {
+    g.progress().addCosmetic("jade");
+    g.openMenu();
+    g.click("Inventory");
+    g.click("Skins");
+    g.click("Golden Fur");
+    EXPECT_EQ(g.levelFur(), "") << "not bought";
+    g.click("Jade Fur");
+    EXPECT_EQ(g.levelFur(), "jade");
+    g.game.reset();
+    GameTestAccess again{dir / "save.json"};
+    EXPECT_EQ(again.levelFur(), "jade");
+}
+
+TEST_F(HubFlow, EquippingFromAPausedLevelAppliesAndReturnsToTheLevel) {
+    g.progress().addCosmetic("jade");
+    g.startFirstLevel();
+    g.key(SDL_SCANCODE_ESCAPE);
+    g.click("Inventory");
+    g.click("Skins");
+    g.click("Jade Fur");
+    EXPECT_EQ(g.levelFur(), "jade");
+    g.click("Back");
+    ASSERT_EQ(g.state(), State::Paused);
+    g.click("Resume");
+    EXPECT_EQ(g.state(), State::Playing);
+    EXPECT_TRUE(g.inLevel());
 }

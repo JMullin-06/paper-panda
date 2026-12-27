@@ -29,6 +29,13 @@ public:
     equippedWeapons_[static_cast<std::size_t>(slot)] = std::move(id);
   }
 
+  // Equips a weapon in its own slot, only if its ability has been found.
+  bool equipWeapon(const WeaponDef& weapon) {
+    if (!abilities_.has(weapon.ability)) return false;
+    equipWeapon(weapon.slot, weapon.id);
+    return true;
+  }
+
   // --- Completion ---
   void markLevelComplete(const std::string& worldId, int levelNumber);  // also clears the checkpoint
   bool levelComplete(const std::string& worldId, int levelNumber) const;

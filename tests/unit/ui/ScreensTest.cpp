@@ -1,4 +1,4 @@
-#include "ui/screens/InventoryScreens.hpp"
+#include "ui/screens/ShopScreen.hpp"
 #include "ui/screens/SettingsScreens.hpp"
 
 #include "TestSupport.hpp"
@@ -26,15 +26,6 @@ TEST_F(ShopScreen, BuyingSpendsCoinsOnceAndRefusesWithoutThem) {
 TEST_F(ShopScreen, TheBackRowSellsNothing) {
     const int back = static_cast<int>(screens::shopItems(progress, items).size()) - 1;
     EXPECT_TRUE(screens::buy(back, progress, items).message.empty());
-}
-
-TEST_F(ShopScreen, OnlyOwnedFursCanBeEquipped) {
-    progress.addCosmetic("jade");
-    EXPECT_TRUE(screens::equipCosmeticRow(1, progress, items));
-    EXPECT_EQ(progress.equippedCosmetic(), "jade");
-    EXPECT_FALSE(screens::equipCosmeticRow(2, progress, items)) << "that row is Back";
-    EXPECT_TRUE(screens::equipCosmeticRow(0, progress, items));
-    EXPECT_EQ(progress.equippedCosmetic(), "");
 }
 
 TEST(SettingsScreen, AdjustingReportsWhatMustBeApplied) {

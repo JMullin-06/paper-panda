@@ -17,6 +17,7 @@
 #include "settings/Settings.hpp"
 #include "ui/Menu.hpp"
 #include "ui/Navigator.hpp"
+#include "ui/screens/InventoryScreen.hpp"
 #include "ui/screens/PauseScreen.hpp"
 #include "world/LevelSession.hpp"
 #include "world/WorldDatabase.hpp"
@@ -54,7 +55,6 @@ class Game {
         Controls,
         Inventory,
         Shop,
-        Cosmetics,
         // Walking the HUB island
         Hub,
         // In a level
@@ -80,7 +80,7 @@ class Game {
         return s == State::Paused || s == State::ConfirmNew || s == State::Colosseum || s == State::Ancient;
     }
     static bool isMenu(State s) {
-        return static_cast<int>(s) <= static_cast<int>(State::Cosmetics);
+        return static_cast<int>(s) <= static_cast<int>(State::Shop);
     }
 
     void handleEvents();
@@ -121,7 +121,9 @@ class Game {
     void leaveControls();
     void leaveInventory();
     void buyItem(int row);
-    void equipCosmetic(int row);
+    void openInventoryTab(screens::InvTab tab);
+    void equipFromInventory(int row);
+    screens::InventoryData inventoryData() const;
     void applyCosmetic();
     Loadout currentLoadout() const;
     std::string keyName(Action a) const;
@@ -167,6 +169,7 @@ class Game {
     InputManager input_;
     Camera camera_{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
     MenuList menu_;
+    screens::InvTab invTab_ = screens::InvTab::Melee;
     Navigator nav_;
     std::string menuMessage_;
     State state_ = State::Hub;

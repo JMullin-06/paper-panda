@@ -15,8 +15,8 @@ message. Save changes ship with the feature that needs them.
 | 6 | Destinations and interactions | 5 | Done |
 | 7 | Adventure map | 6 | Done |
 | 8 | Level selection and level flow | 7 | Done |
-| 9 | Inventory and equipment | 3, 5 | Next |
-| 10 | Polish and full integration | all | To do |
+| 9 | Inventory and equipment | 3, 5 | Done |
+| 10 | Polish and full integration | all | Next |
 
 ## Phase 4: HUB world (done)
 
@@ -63,10 +63,16 @@ message. Save changes ship with the feature that needs them.
 - The map piece reward is unchanged: the boss drops it and the exit opens once it is taken.
 - Tests: `LevelSelectScreenTest` and a boat-to-HUB run of Island 1 in the system suite.
 
-## Phase 9: Inventory and equipment
+## Phase 9: Inventory and equipment (done)
 
-Melee, ranged, magic and skin tabs driven by the catalogs; magic starts empty. Equipped choices
-survive a restart and apply in levels. New: `ui/screens/InventoryScreen`.
+- `ui/screens/InventoryScreen` has Melee, Ranged, Magic, Skins and Keepsakes tabs. Left/Right or a
+  click changes tab. Keepsakes holds the jump boots, hearts and relics.
+- Weapons come from `weapons.json`, skins from `items.json`. Only owned ones can be equipped, and
+  the choice is saved at once and applied to a running level. Magic has no weapons yet.
+- Skins replace the old Cosmetics screen; the shop code now lives in `ShopScreen`.
+- Each weapon slot still behaves the same whatever is equipped: a second weapon in a slot needs
+  its own gameplay code.
+- Tests: `InventoryScreenTest` and the system suite.
 
 ## Phase 10: Polish and full integration
 
