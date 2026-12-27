@@ -2,6 +2,7 @@
 // Drives the real Game through the same SDL events a mouse and keyboard send.
 #include "core/Game.hpp"
 
+#include "Screenshot.hpp"
 #include "TestSupport.hpp"
 #include "ui/screens/LevelSelectScreen.hpp"
 #include "ui/screens/MapScreen.hpp"
@@ -217,6 +218,15 @@ struct GameTestAccess {
         game->updateCamera(1.f, static_cast<float>(Game::kDt));
         game->render(1.f);
     }
+
+    // --- visual review and developer tools ---
+    void screenshot(const std::filesystem::path& path) {
+        for (int i = 0; i < 120; ++i) // let the camera catch up with a teleported panda
+            game->updateCamera(1.f, static_cast<float>(Game::kDt));
+        test::saveScreenshot(game->window_.get(), Game::kLogicalW, Game::kLogicalH,
+                             [this] { render(); }, path);
+    }
+    bool debugOverlay() const { return game->debugOverlay_; }
 
     std::unique_ptr<Game> game;
 };

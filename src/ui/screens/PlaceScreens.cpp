@@ -19,10 +19,10 @@ std::vector<std::string> colosseumLines(bool open) {
     return {"The gates stand open.", "Swarm Mode is coming soon."};
 }
 
-std::vector<std::string> ancientLines(const ProgressState& progress, std::size_t relicTotal) {
+std::vector<std::string> ancientLines(const ProgressState& progress) {
     return {"Relics to offer: " + std::to_string(progress.relicBalance()),
-            "Relics found: " + std::to_string(progress.relics().size()) + "/" + std::to_string(relicTotal),
-            "", "The Ancient will one day trade relics", "for mystery boxes. Not yet."};
+            "Relics found: " + std::to_string(progress.relics().size()),
+            "", "Relics will one day be traded here", "for mystery boxes. Not yet."};
 }
 
 } // namespace pp::screens

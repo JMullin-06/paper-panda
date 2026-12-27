@@ -169,8 +169,8 @@ endif()
 
 target_include_directories(paperpanda_core PUBLIC src)
 target_include_directories(paperpanda_core SYSTEM PRIVATE ${STB_DIR})
-# Developer shortcuts (F1-F7) exist only in Debug builds.
-target_compile_definitions(paperpanda_core PRIVATE $<$<CONFIG:Debug>:PP_DEV_TOOLS>)
+# Developer shortcuts (F1-F7) exist only in Debug builds. PUBLIC so that tests can check both cases.
+target_compile_definitions(paperpanda_core PUBLIC $<$<CONFIG:Debug>:PP_DEV_TOOLS>)
 
 target_link_libraries(paperpanda_core PUBLIC
   SDL3::SDL3

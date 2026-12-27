@@ -83,7 +83,7 @@ public:
   bool ownsRelic(const std::string& id) const { return relics_.count(id) > 0; }
   const std::set<std::string>& relics() const { return relics_; }
 
-  // Relics are kept for good; the Ancient spends a balance of found minus spent.
+  // Relics are kept for good; the Ancient Shrine spends a balance of found minus spent.
   int relicsSpent() const { return relicsSpent_; }
   int relicBalance() const { return static_cast<int>(relics_.size()) - relicsSpent_; }
   bool spendRelics(int amount) {

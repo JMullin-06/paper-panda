@@ -104,6 +104,18 @@ Coverage (gcovr, `src/`, throw branches excluded): **69.3 % lines (4963/7163), 5
 82.1 % functions.** The thinnest areas are drawing code (`Backdrop`, `EnemyArt`, `LevelProps`,
 `Hud`), and `Checkpoint`, `Coin`, `Collectible` and `Projectile`.
 
+## Screenshots
+
+The system suite can write the main screens to PNG for visual review. The images are 640x360,
+drawn by the software renderer. Give an absolute path:
+
+```bash
+PP_SCREENSHOT_DIR="$PWD/shots" ctest --test-dir build -R 'system\.Screenshots'
+```
+
+`tests/helpers/Screenshot.hpp` captures any other frame. `PP_DEV_TOOLS` is visible to tests,
+so developer-only behaviour can be asserted for both Debug and Release builds.
+
 ## Level checks
 
 `tests/unit/data/IslandProgressionTest.cpp` checks that each Island 1 level can be finished with the abilities earned so far, that abilities are picked up before they are needed, and that only level 5 has a boss. It uses `tests/helpers/Reachability.hpp`, a generous tile-grid approximation: a failure means a gap or ledge is very likely impossible, while a pass does not show that a jump is comfortable. It ignores hazards, treats gates as open and does not model moving or collapsing platforms (the test fails if a level adds one).

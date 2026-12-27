@@ -618,7 +618,7 @@ MenuFrame Game::menuFrame() const {
   if (state_ == State::Colosseum) {
     frame.header = screens::colosseumLines(screens::colosseumOpen(progress_, worlds_));
   }
-  if (state_ == State::Ancient) frame.header = screens::ancientLines(progress_, items_.relics().size());
+  if (state_ == State::Ancient) frame.header = screens::ancientLines(progress_);
   if (isOverlay(state_)) {
     frame.style = MenuStyle::Panel;
     frame.header = overlayLines();
@@ -1167,8 +1167,7 @@ void Game::renderMenu(Renderer& r) {
 }
 
 void Game::renderCounters(Renderer& r) {
-  drawCounters(r, progress_.coins(), static_cast<int>(progress_.relics().size()),
-               static_cast<int>(items_.relics().size()), kLogicalW);
+  drawCounters(r, progress_.coins(), static_cast<int>(progress_.relics().size()), kLogicalW);
 }
 
 void Game::renderPanel(Renderer& r) {
@@ -1178,7 +1177,7 @@ void Game::renderPanel(Renderer& r) {
     title = "NEW GAME?";
     footer = "Esc: cancel";
   } else if (state_ == State::Colosseum || state_ == State::Ancient) {
-    title = state_ == State::Colosseum ? "THE COLOSSEUM" : "THE ANCIENT";
+    title = state_ == State::Colosseum ? screens::kColosseumTitle : screens::kAncientShrineTitle;
     footer = "Enter, click or Esc: leave";
   }
   MenuLook look;

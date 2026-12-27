@@ -20,8 +20,11 @@ FetchContent_Declare(googletest
 FetchContent_MakeAvailable(googletest)
 
 # Shared helpers (temp dirs, asset paths, JSON writers). Test-only; never linked into the game.
-add_library(pp_test_support STATIC helpers/TestSupport.cpp helpers/Headless.cpp)
+add_library(pp_test_support STATIC helpers/TestSupport.cpp helpers/Headless.cpp
+  helpers/Screenshot.cpp)
 target_include_directories(pp_test_support PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/helpers ${CMAKE_CURRENT_SOURCE_DIR}/mocks)
+# Screenshot tests read their PNGs back with the game's stb_image.
+target_include_directories(pp_test_support SYSTEM PUBLIC ${STB_DIR})
 target_compile_definitions(pp_test_support PUBLIC
   PP_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets"
   PP_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")

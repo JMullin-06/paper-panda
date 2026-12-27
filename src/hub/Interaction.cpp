@@ -18,7 +18,7 @@ const char* actionText(Place place) {
     switch (place) {
     case Place::Colosseum: return "approach the Colosseum";
     case Place::Shop: return "enter the Item Shop";
-    case Place::Ancient: return "consult the Ancient";
+    case Place::Ancient: return "consult the Ancient Shrine";
     case Place::Boat: return "board the boat";
     }
     return "";
