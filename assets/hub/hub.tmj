@@ -1516,7 +1516,14 @@
      "width": 352,
      "height": 128,
      "rotation": 0,
-     "visible": true
+     "visible": true,
+     "properties": [
+      {
+       "name": "faces",
+       "type": "string",
+       "value": "south"
+      }
+     ]
     },
     {
      "id": 4,
@@ -1527,7 +1534,14 @@
      "width": 96,
      "height": 128,
      "rotation": 0,
-     "visible": true
+     "visible": true,
+     "properties": [
+      {
+       "name": "faces",
+       "type": "string",
+       "value": "west"
+      }
+     ]
     },
     {
      "id": 5,
@@ -1538,7 +1552,14 @@
      "width": 160,
      "height": 96,
      "rotation": 0,
-     "visible": true
+     "visible": true,
+     "properties": [
+      {
+       "name": "faces",
+       "type": "string",
+       "value": "north"
+      }
+     ]
     },
     {
      "id": 6,
@@ -1549,7 +1570,14 @@
      "width": 96,
      "height": 64,
      "rotation": 0,
-     "visible": true
+     "visible": true,
+     "properties": [
+      {
+       "name": "faces",
+       "type": "string",
+       "value": "east"
+      }
+     ]
     }
    ]
   }

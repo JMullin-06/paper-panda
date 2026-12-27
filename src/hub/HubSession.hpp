@@ -20,6 +20,7 @@ namespace pp::hub {
 class HubSession {
   public:
     static constexpr int kSpriteFrames = 9; // see TopDownWalker::frame
+    static constexpr Uint8 kSeeThrough = 110; // alpha of a landmark the panda is behind
 
     HubSession(Renderer& renderer, const std::filesystem::path& mapFile);
 
@@ -43,6 +44,15 @@ class HubSession {
     }
     // The solid rectangle of a landmark in the map, by name.
     std::optional<SDL_FRect> landmark(std::string_view name) const;
+    // Where a landmark's picture is drawn (the boat also bobs a pixel or two).
+    std::optional<SDL_FRect> artRect(std::string_view name) const;
+    // Alpha a landmark is drawn with: see-through while it would hide the panda.
+    std::optional<Uint8> landmarkAlpha(std::string_view name) const;
+    // Whether a landmark is drawn over the panda. Only one wholly further down the screen is:
+    // a panda beside a building stands in front of anything that overhangs from it.
+    static bool drawnOverPanda(SDL_FPoint feet, const SDL_FRect& footprint) {
+        return feet.y <= footprint.y;
+    }
     // The place the panda is close enough to use.
     std::optional<Place> placeInReach() const;
 
@@ -50,12 +60,18 @@ class HubSession {
     struct Landmark {
         std::string name;
         SDL_FRect footprint;
+        SpriteSheet art; // one frame, assets/sprites/hub/<name>.png
+
+        // Centred on the footprint, standing on its bottom edge.
+        SDL_FRect artRect() const;
     };
+
+    const Landmark* find(std::string_view name) const;
+    Uint8 alphaOf(const Landmark& l) const;
 
     PhysicsWorld physics_; // Level builds colliders in it; the HUB itself does not simulate
     Level level_;
     TopDownWalker walker_;
-    SpriteSheet art_;   // one frame per landmark, see HubSession.cpp
     float time_ = 0.f;  // drives the small animations; stands still while the game is paused
     std::vector<Landmark> landmarks_; // sorted back to front
     std::vector<PlaceArea> places_;

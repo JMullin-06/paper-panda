@@ -31,7 +31,7 @@ class Renderer {
     SpriteSheet createPlaceholderSheet(int frames, int frameW, int frameH, SDL_Color body);
 
     void drawSprite(const SpriteSheet& sheet, int frame, float worldX, float worldY, bool flipX,
-                    const Camera& cam, float scaleX = 1.f, float scaleY = 1.f);
+                    const Camera& cam, float scaleX = 1.f, float scaleY = 1.f, Uint8 alpha = 255);
     // Screen-space image (backgrounds, overlays). `tint` multiplies color and alpha.
     void drawImage(const Texture& tex, const SDL_FRect& dst,
                    SDL_Color tint = SDL_Color{255, 255, 255, 255});

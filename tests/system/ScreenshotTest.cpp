@@ -47,6 +47,22 @@ TEST(Screenshots, EveryMainScreenIsCaptured) {
 
     shot("hub");
     g.screenshotHubMap(out / "hub_map.png");
+    // The panda at each side of each building: orientation and draw order.
+    const SDL_FPoint spawn = g.hubFeet();
+    for (const char* place : {"colosseum", "shop", "ancient", "boat"}) {
+        const SDL_FRect r = g.landmark(place);
+        const float cx = r.x + r.w * 0.5f, cy = r.y + r.h * 0.5f;
+        for (const auto& [side, at] : {std::pair{"north", SDL_FPoint{cx, r.y - 2.f}},
+                                       {"south", SDL_FPoint{cx, r.y + r.h + 12.f}},
+                                       {"west", SDL_FPoint{r.x - 11.f, cy}},
+                                       {"east", SDL_FPoint{r.x + r.w + 11.f, cy}}}) {
+            if (std::string(place) == "boat" && std::string(side) == "west")
+                continue; // open water
+            g.standAt(at);
+            shot((std::string("hub_") + place + "_" + side).c_str());
+        }
+    }
+    g.standAt(spawn);
     for (const auto& [place, name] : {std::pair{"colosseum", "colosseum"},
                                       {"shop", "item_shop"},
                                       {"ancient", "ancient_shrine"},

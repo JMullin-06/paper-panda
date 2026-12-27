@@ -115,7 +115,7 @@ SpriteSheet Renderer::createPlaceholderSheet(int frames, int frameW, int frameH,
 }
 
 void Renderer::drawSprite(const SpriteSheet& sheet, int frame, float wx, float wy, bool flipX,
-                          const Camera& cam, float scaleX, float scaleY) {
+                          const Camera& cam, float scaleX, float scaleY, Uint8 alpha) {
     const int cols = sheet.columns();
     if (cols <= 0)
         return;
@@ -128,6 +128,7 @@ void Renderer::drawSprite(const SpriteSheet& sheet, int frame, float wx, float w
     const float dh = std::round(fh * scaleY);
     const SDL_FPoint p = cam.toScreen(wx + (fw - dw) * 0.5f, wy + (fh - dh));
     const SDL_FRect dst{p.x, p.y, dw, dh};
+    SDL_SetTextureAlphaMod(sheet.texture.get(), alpha); // always set: the sheet is shared
     SDL_RenderTextureRotated(renderer_.get(), sheet.texture.get(), &src, &dst, 0.0, nullptr,
                              flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
 }
