@@ -29,6 +29,30 @@ void ellipse(Renderer& r, const Camera& cam, SDL_FPoint c, float rx, float ry, S
 void text(Renderer& r, float centerX, float y, const std::string& s, SDL_Color color = kInk) {
     r.drawDebugText(centerX - static_cast<float>(s.size() * 8) * 0.5f, y, s, color);
 }
+// A little scenery so islands differ at a glance. Locked islands keep their rocks only.
+void motif(Renderer& r, const Camera& cam, SDL_FPoint p, std::size_t island) {
+    if (island == 0) { // bamboo
+        for (const float dx : {-19.f, -14.f, 15.f}) {
+            r.fillRect({p.x + dx, p.y - 16.f, 2.f, 16.f}, {46, 92, 52, 255}, cam);
+            r.fillRect({p.x + dx - 3.f, p.y - 17.f, 8.f, 2.f}, {70, 130, 66, 255}, cam);
+        }
+    } else if (island == 1) { // the sunken temple
+        r.fillRect({p.x - 22.f, p.y - 16.f, 16.f, 3.f}, kInk, cam);
+        for (const float dx : {-20.f, -15.f, -10.f})
+            r.fillRect({p.x + dx, p.y - 13.f, 2.f, 10.f}, kInk, cam);
+    } else { // uncharted
+        ellipse(r, cam, {p.x - 16.f, p.y - 6.f}, 7.f, 5.f, {88, 90, 98, 255});
+    }
+}
+
+void compass(Renderer& r, const Camera& cam, SDL_FPoint c) {
+    ellipse(r, cam, c, 15.f, 15.f, kInk);
+    ellipse(r, cam, c, 13.f, 13.f, kPaper);
+    r.fillRect({c.x - 1.f, c.y - 11.f, 2.f, 11.f}, {200, 70, 50, 255}, cam);
+    r.fillRect({c.x - 1.f, c.y, 2.f, 11.f}, kInk, cam);
+    r.fillRect({c.x - 9.f, c.y - 1.f, 18.f, 2.f}, kInk, cam);
+    text(r, c.x, c.y - 26.f, "N");
+}
 } // namespace
 
 std::vector<SDL_FPoint> mapPositions(const WorldDatabase& db) {
@@ -90,12 +114,14 @@ void drawMap(Renderer& r, const WorldDatabase& db, const ProgressState& progress
         const bool unlocked = progress.worldUnlocked(db, i);
         const SDL_FPoint p{at[i].x, at[i].y + (down ? 1.f : 0.f)};
         if (selected) ellipse(r, screen, p, 36.f, 23.f, down ? kGoldDown : kGold);
+        ellipse(r, screen, {p.x, p.y + 1.f}, 35.f, 21.f, {200, 225, 225, 255}); // surf
         ellipse(r, screen, p, 32.f, 19.f, unlocked ? SDL_Color{230, 205, 140, 255}
                                                     : SDL_Color{140, 140, 140, 255});
         const SDL_Color land = !unlocked          ? SDL_Color{110, 112, 118, 255}
                                : items[i].enabled ? SDL_Color{95, 155, 80, 255}
                                                   : SDL_Color{150, 165, 120, 255};
         ellipse(r, screen, {p.x, p.y - 2.f}, 26.f, 13.f, land);
+        motif(r, screen, p, i);
         text(r, p.x, p.y - 6.f, std::to_string(i + 1), {255, 250, 235, 255});
         if (!unlocked) { // padlock
             r.fillRect({p.x + 11.f, p.y - 14.f, 8.f, 7.f}, kInk, screen);
@@ -106,6 +132,8 @@ void drawMap(Renderer& r, const WorldDatabase& db, const ProgressState& progress
             r.fillRect({p.x + 16.f, p.y - 20.f, 10.f, 7.f}, {200, 70, 50, 255}, screen);
         }
     }
+
+    compass(r, screen, {44.f, 250.f});
 
     const bool onBack = menu.selected() == static_cast<int>(worlds.size());
     const bool backDown = onBack && look.pressed == menu.selected();

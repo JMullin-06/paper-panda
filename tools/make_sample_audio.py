@@ -129,9 +129,21 @@ def music():
     }
 
 
+def extra_sfx():
+    """Added after the music, and free of noise, so the random stream above never shifts."""
+    return {
+        "step": synth(150, 0.06, "tri", 0.45, slide=-0.5, decay=6),
+        "sail": mix(arp([60, 67, 72, 76], 0.09, "tri", 0.3),
+                    synth(110, 0.36, "sine", 0.25, slide=0.3, decay=2)),
+        "equip": arp([79, 86], 0.06, "square", 0.22),
+    }
+
+
 if __name__ == "__main__":
     for name, samples in sfx().items():
         save(f"{SFX_DIR}/{name}.wav", samples)
     for name, samples in music().items():
         save(f"{MUSIC_DIR}/{name}.wav", samples)
+    for name, samples in extra_sfx().items():
+        save(f"{SFX_DIR}/{name}.wav", samples)
     print("Wrote placeholder audio under assets/audio/")

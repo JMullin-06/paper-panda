@@ -1,8 +1,7 @@
 # Paper Panda — Testing Architecture
 
-Status: **Stages 1–2 complete, Stage 3 largely complete, Stage 5 started.** Stages 4 and 6–10 are
-not finished; see [Status and remaining work](#status-and-remaining-work). Every number in this
-document was measured on the commit it ships with; nothing is estimated.
+Status: unit, integration and system suites are in place. Gameplay-subsystem tests, property/fuzz
+tests and performance work are unfinished; see [Status and remaining work](#status-and-remaining-work).
 
 ## Quick start
 
@@ -21,7 +20,7 @@ test code; only the game and `paperpanda_core` are produced.
 
 | Goal | Command |
 |---|---|
-| Sanitizers | `-DPP_SANITIZERS="address;undefined"` (any gcc/clang list; applied to all targets incl. SDL/Box2D) |
+| Sanitizers | `-DPP_SANITIZERS="address;undefined"` (any gcc/clang list; applied to the game and its tests, not to SDL/Box2D) |
 | Coverage | `-DPP_COVERAGE=ON`, run ctest, then `gcovr -r . --object-directory build --filter 'src/' --exclude-throw-branches --print-summary --html-details coverage.html` |
 | Release + tests | `-DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON` |
 
@@ -33,7 +32,7 @@ paperpanda_core  (static lib: all game code except main.cpp)
    └── pp_test_support     test-only helpers + GoogleTest/GoogleMock
           ├── pp_unit_tests          label "unit"         tests/unit/**
           ├── pp_integration_tests   label "integration"  tests/integration/**
-          └── pp_system_tests        label "system"       tests/system/**   (none yet)
+          └── pp_system_tests        label "system"       tests/system/**
 ```
 
 Test sources are globbed (`CONFIGURE_DEPENDS`): **add a `*Test.cpp` to the right folder and rebuild**;
@@ -47,7 +46,7 @@ so filters and failure output are per-case. Every test process runs with
 |---|---|
 | `tests/unit/` | One class or function in isolation. No window, no game loop. Subfolders mirror `src/`. |
 | `tests/integration/` | Real subsystems together (Level + Physics + Player + LevelSession) in a headless SDL environment. |
-| `tests/system/` | Complete workflows (reserved; empty). |
+| `tests/system/` | Complete workflows through the real `Game`, driven by `GameTestAccess.hpp`. |
 | `tests/helpers/` | `TestSupport` (TempDir, asset/data paths), `Headless` (SDL window/renderer fixture, `ScriptedInput`), `GameData` (loads shipped data as `Game` does), `PhysicsAssert` (tolerances). |
 | `tests/mocks/` | GoogleMock doubles (reserved; none needed yet, see ADR-6). |
 | `tests/data/{valid,invalid}`, `tests/fixtures/`, `tests/property/`, `tests/fuzz/`, `tests/performance/` | Reserved for later stages. |
@@ -69,7 +68,7 @@ so filters and failure output are per-case. Every test process runs with
 | 4 | **Headless via SDL's dummy video driver + software renderer**, not a Renderer mock | Abstract `Renderer` behind an interface; mock it | Zero production changes; `Level`/`LevelSession` run completely unmodified, so integration tests cross the real boundary | Needs SDL built with the dummy driver (always true for SDL3 source builds); renderer output is not visually verified | Logic-level system tests are feasible now. Pixel/visual checks are a separate future layer |
 | 5 | **Drive input with real SDL events through `InputManager`** | Add an input interface/fake | The seam already exists (`processEvent`/`endTick`); tests then also cover binding dispatch and edge handling | Slightly lower-level than a fake | No production refactor needed for input |
 | 6 | **No mocks yet** | Mock `Level`/`PhysicsWorld` | Gameplay code takes concrete `Level&`/`PhysicsWorld&`; real objects are cheap headless and catch more. Mocking deterministic logic would only duplicate it | Failures can localise less precisely | `tests/mocks/` exists for when a true boundary appears (e.g. an audio sink) |
-| 7 | **Sanitizers as a global CMake option (`PP_SANITIZERS`)**, applied to dependencies too | Instrument only our code | Mixed instrumented/uninstrumented objects cause false positives and miss lifetime bugs across SDL/Box2D | Longer first build | ASan+UBSan+LSan run is 194/194 clean at this commit |
+| 7 | **Sanitizers as a CMake option (`PP_SANITIZERS`)**, applied to our code only | Instrument dependencies too | Keeps third-party builds unchanged | Lifetime bugs inside SDL/Box2D can be missed | ASan+UBSan+LSan run is clean |
 | 8 | **Coverage via gcov/gcovr (`PP_COVERAGE`)**, core library only, throw-branches excluded | lcov; llvm-cov | Works with the existing gcc; excluding exception branches stops nlohmann/STL internals from deflating branch % | Not line-exact vs llvm-cov | Numbers below are comparable run to run |
 | 9 | **Physics assertions use a documented slop tolerance (0.25 px)**, and *bounded-penetration + must-settle* properties | Assert `!overlapsSolid` literally | Measured: Box2D leaves resting bodies ~0.013 px inside floors (linear slop 0.005 m × 32 px/m = 0.16 px); strict assertions fail on correct behaviour | A genuine shallow-tunnelling bug under 0.25 px would be tolerated | Tolerances are named constants in `PhysicsAssert.hpp` with their derivation |
 | 10 | **Characterisation tests are labelled as such** in the test name/comment | Silently assert current behaviour | Makes "this documents today's behaviour, change deliberately" explicit | None | See the colour-narrowing test |
@@ -96,51 +95,37 @@ No test in this suite has revealed a gameplay logic defect so far. F1 is the onl
 * **Sanitizers.** 194/194 pass under ASan + UBSan + LeakSanitizer.
 * **Determinism.** A scripted 480-tick run is asserted bit-for-bit identical across two independent sessions.
 
-## Current measurements (commit-local)
+## Current measurements
 
-194 tests (174 unit, 20 integration), all passing in Debug, Debug+ASan/UBSan, and a coverage build. Total CTest time under 1 s in parallel.
+416 tests (285 unit, 98 integration, 33 system), all passing in Debug, Release, Debug with
+ASan/UBSan/LeakSanitizer, and a coverage build. Measured on Linux with GCC, headless.
 
-Coverage (gcovr, `src/`, throw/unreachable branches excluded): **32.7 % lines (1728/5277), 32.8 % branches, 42.5 % functions.**
-
-| Component | Lines | Notes |
-|---|---|---|
-| SaveFile | 99.5 % | Round trip, corruption recovery, 14 malformed documents |
-| ProgressState | 98.6 % | Unlock rules, first-time-only discoveries, currency boundaries, loadout |
-| EnemyDef (loader) | 100 % | Every validation rule at its boundary |
-| Settings, Abilities | 100 % | |
-| Theme / BossDef / Items / TiledMap / WorldDatabase loaders | 70–84 % | Loaded via shipped data; error paths not all covered |
-| Level | 64 % | Real shipped levels, out-of-bounds rule, blockers |
-| Player | 49 % | Movement, jump, wall contact, determinism |
-| Enemy | 44 % | Constructed by sessions only; **no state-machine tests yet** |
-| LevelSession | 28 % | Movement only; combat, pickups, checkpoints, boss untested |
-| Boss | not re-measured | Frog boss behaviour tests added after this measurement |
-| Game, Platform, Breakable, Checkpoint, Coin, Collectible, Projectile, AbilityPickup, Menu, Hud, AudioManager, Backdrop | 0 % | **Not yet tested** |
-
-These totals are far below the Stage-17 targets (≥ 90 % line / ≥ 85 % branch on critical logic). They are not claimed to be met.
+Coverage (gcovr, `src/`, throw branches excluded): **69.3 % lines (4963/7163), 58.6 % branches,
+82.1 % functions.** The thinnest areas are drawing code (`Backdrop`, `EnemyArt`, `LevelProps`,
+`Hud`), and `Checkpoint`, `Coin`, `Collectible` and `Projectile`.
 
 ## Level checks
 
 `tests/unit/data/IslandProgressionTest.cpp` checks that each Island 1 level can be finished with the abilities earned so far, that abilities are picked up before they are needed, and that only level 5 has a boss. It uses `tests/helpers/Reachability.hpp`, a generous tile-grid approximation: a failure means a gap or ledge is very likely impossible, while a pass does not show that a jump is comfortable. It ignores hazards, treats gates as open and does not model moving or collapsing platforms (the test fails if a level adds one).
 
-## Coverage matrix (planned vs. actual)
+## Full-flow and window checks
 
-| Component | Unit | White-box | Integration | System |
-|---|---|---|---|---|
-| Abilities, Settings, ProgressState | Done | Done | n/a | pending |
-| SaveFile | Done | Done | pending (save↔progress↔game) | pending |
-| EnemyDef/BossDef/Items/Theme/World loaders | Enemy done; others partial | Enemy done | Shipped-data cross-refs done | n/a |
-| TiledMap | Shipped maps only | **pending** (error paths) | via Level | n/a |
-| Level | via integration | partial | Done (loading, OOB, blockers) | pending |
-| Player | via integration | **pending** (state machine, coyote/buffer timing) | Movement done | pending |
-| Enemy | **pending** | **pending** (Idle/Patrol/Detect/Chase/Attack/Hurt/Dead transitions) | **pending** | pending |
-| Boss | Definition validation | Phases, attack cycle, tongue, leap (charge/slam/rain **pending**) | Frog boss on the level 5 floor | pending |
-| Combat (Hit/Hurtable, sword, boomerang) | **pending** | **pending** | **pending** | pending |
-| Projectile, Platform, Breakable, Checkpoint, Coin, Collectible, AbilityPickup, TrainingDummy | **pending** | **pending** | **pending** | pending |
-| LevelSession | n/a | **pending** | Movement only | pending |
-| Camera | **pending** | **pending** | n/a | n/a |
-| Renderer/Backdrop/Particles/HUD/Menu | **pending** (render-command / layout logic) | n/a | smoke only | visual layer deferred |
-| AudioManager | **pending** (needs a fake sink or dummy audio) | | | |
-| Game (init/loop/state) | **pending** | | | pending |
+`tests/system/AdventureFlowTest.cpp` plays from first launch to a restart: every HUB place, the
+map, all five Island 1 levels, the map piece, the inventory, settings, New Game and Quit.
+
+* **KeyboardOnly** walks the HUB with real key presses.
+* **MouseOnly** does everything by clicking, except walking, which has no mouse control; the test
+  places the panda at each landmark.
+* Fights and platforming are skipped by teleporting, so the levels' difficulty is not tested.
+* **EveryWindowShape** clicks through menus at seven window sizes from 640x360 to 2560x1080, with
+  both scaling modes. The window cannot be made smaller than 640x360.
+
+The headless driver cannot show how things look or sound. Check these by hand before a release:
+
+1. Walk the whole HUB: landmarks draw in front of and behind the panda correctly; footsteps sound.
+2. Fades between HUB, map, level select and levels look smooth; the pause menu opens at once.
+3. Toggle fullscreen (F11) and both pixel-scaling modes on your own display.
+4. Boarding the boat and equipping an item each play their sound at a sensible volume.
 
 ## Adding tests for a new feature
 
@@ -155,15 +140,12 @@ These totals are far below the Stage-17 targets (≥ 90 % line / ≥ 85 % branch
 
 | Stage | State |
 |---|---|
-| 1 Audit & baseline | **Done** (baseline: Debug builds, 0 warnings, no tests; Release did not build, F1) |
-| 2 Framework & architecture | **Done** (GoogleTest, CTest labels, sanitizers, coverage, headless harness) |
-| 3 Core unit/white-box | **Mostly done** for progress/save/settings/loaders; TiledMap and Items/BossDef error paths incomplete |
-| 4 Gameplay subsystem unit tests | **Not done** (Enemy, Boss, combat, projectiles, platforms, breakables, camera, HUD) |
-| 5 Integration | **Started** (level loading, player-in-level) |
-| 6 System/E2E | **Not started** (`tests/system` empty; CI tolerates that) |
-| 7 Data / property / fuzz | Data validation **done**; property-based and fuzz **not started** (RapidCheck + libFuzzer planned) |
-| 8 Memory / performance / static analysis | Sanitizers **done and verified**; performance benchmarks, clang-tidy, Valgrind **not started** |
-| 9 CI | Workflow **written, YAML-validated, never executed on GitHub** |
-| 10 Final verification | Not done |
+| Audit, framework, core unit tests | Done; `TiledMap`, `Items` and `BossDef` error paths are incomplete |
+| Gameplay subsystem unit tests | Partial (no dedicated tests for enemy states, projectiles, platforms, camera, HUD) |
+| Integration | Levels 1 to 5, combat, HUB |
+| System | Menus, HUB flow, full adventure by keyboard and by mouse |
+| Property / fuzz | Not started |
+| Performance, clang-tidy, Valgrind | Not started |
+| CI | Runs on pull requests and pushes to `main`, not on pushes to `hub-development` |
 
-Known gaps in what *is* written: the CI file has not run on GitHub; Windows/macOS are untested; `.clang-format` exists but no format gate is enforced (it would likely fail on existing code); no coverage threshold gate yet (set one only after the Stage 4 numbers exist).
+Windows and macOS are untested. `.clang-format` exists but no format gate is enforced.

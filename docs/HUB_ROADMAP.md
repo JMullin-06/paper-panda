@@ -16,7 +16,7 @@ message. Save changes ship with the feature that needs them.
 | 7 | Adventure map | 6 | Done |
 | 8 | Level selection and level flow | 7 | Done |
 | 9 | Inventory and equipment | 3, 5 | Done |
-| 10 | Polish and full integration | all | Next |
+| 10 | Polish and full integration | all | Done |
 
 ## Phase 4: HUB world (done)
 
@@ -74,10 +74,18 @@ message. Save changes ship with the feature that needs them.
   its own gameplay code.
 - Tests: `InventoryScreenTest` and the system suite.
 
-## Phase 10: Polish and full integration
+## Phase 10: Polish and full integration (done)
 
-HUB art, transitions, sounds, documentation, window-size checks, and a full-flow system test with
-keyboard only and mouse only.
+- HUB landmarks are a sprite sheet, `assets/sprites/hub_landmarks.png` (five 208x128 frames:
+  colosseum, shop, ancient, boat, monument). Replace it with real art at the same size.
+  Grass and paths have more detail; the boat bobs, the rune glows and leaves drift.
+- Map islands have surf, simple scenery and a compass.
+- A 0.25 s fade-in after moving between places (`ui/Transition.hpp`). It never delays input.
+- New sounds: footsteps, boarding the boat, equipping.
+- The HUB's "Esc: menu" label and the interaction prompt can be clicked.
+- The window cannot be shrunk below 640x360, where text broke up and integer scaling drew nothing.
+- Tests: `AdventureFlowTest`, `TransitionTest`, `SoundTableTest`. Manual checks are in
+  `docs/TESTING.md`.
 
 ## Defaults in use
 

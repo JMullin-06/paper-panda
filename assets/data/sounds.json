@@ -29,7 +29,10 @@
     "levelComplete":   { "file": "assets/audio/sfx/levelComplete.wav",   "volume": 0.7 },
     "menuMove":        { "file": "assets/audio/sfx/menuMove.wav",        "volume": 0.4 },
     "menuSelect":      { "file": "assets/audio/sfx/menuSelect.wav",      "volume": 0.5 },
-    "menuBack":        { "file": "assets/audio/sfx/menuBack.wav",        "volume": 0.4 }
+    "menuBack":        { "file": "assets/audio/sfx/menuBack.wav",        "volume": 0.4 },
+    "step":            { "file": "assets/audio/sfx/step.wav",            "volume": 0.3,  "pitchVariance": 0.12, "cooldown": 0.15 },
+    "sail":            { "file": "assets/audio/sfx/sail.wav",            "volume": 0.6 },
+    "equip":           { "file": "assets/audio/sfx/equip.wav",           "volume": 0.5 }
   },
   "music": {
     "menu":          "assets/audio/music/menu.wav",

@@ -42,6 +42,14 @@ constexpr float kRespawnDelay = 0.8f;     // death screen shows its prompt after
 constexpr float kDeathFadeTime = 0.6f;
 constexpr float kCompleteDelay = 0.4f;    // stray attack keys don't pick a level-complete button
 
+// A label centred near the bottom of the HUB, as drawn by Renderer::drawLabel.
+SDL_FRect hubPromptRect(const std::string& prompt) {
+  const float w = static_cast<float>(prompt.size() * 8);
+  return {(Game::kLogicalW - w) * 0.5f - 3.f, Game::kLogicalH - 36.f, w + 6.f, 12.f};
+}
+constexpr const char* kHubMenuText = "Esc: menu";
+constexpr SDL_FRect kHubMenuButton{5.f, Game::kLogicalH - 16.f, 78.f, 12.f};
+
 // How long the world freezes when a cue plays: a hit "lands" more when it has a pause.
 float hitStopFor(Sfx s) {
   switch (s) {
@@ -65,6 +73,8 @@ Game::Game(std::filesystem::path savePath) {
   if (!window_) {
     throw std::runtime_error(std::string("SDL_CreateWindow failed: ") + SDL_GetError());
   }
+  // Below the drawing resolution text breaks up, and whole-number scaling shows nothing at all.
+  SDL_SetWindowMinimumSize(window_.get(), kLogicalW, kLogicalH);
   renderer_ = std::make_unique<Renderer>(window_.get(), kLogicalW, kLogicalH);
   audio_.init(kSoundsPath);  // optional: failure just means no sound
 
@@ -202,6 +212,7 @@ void Game::openPause(screens::PauseAction focus) {
 }
 
 void Game::resume() {
+  hubPress_.reset();
   state_ = session_ ? State::Playing : State::Hub;
   nav_.reset();
 }
@@ -225,7 +236,10 @@ void Game::usePlace(hub::Place place) {
     case hub::Place::Colosseum: enterMenu(State::Colosseum); break;
     case hub::Place::Shop: enterMenu(State::Shop); break;
     case hub::Place::Ancient: enterMenu(State::Ancient); break;
-    case hub::Place::Boat: enterMenu(State::Map, static_cast<int>(worldIndex_)); break;
+    case hub::Place::Boat:
+      audio_.play(Sfx::Sail);
+      enterMenu(State::Map, static_cast<int>(worldIndex_));
+      break;
   }
 }
 
@@ -294,6 +308,7 @@ void Game::equipFromInventory(int row) {
     }
     return;
   }
+  audio_.play(Sfx::Equip);
   applyCosmetic();
   if (session_) session_->applyLoadout(currentLoadout());  // takes effect at once, even mid-level
   saveGame();
@@ -381,9 +396,11 @@ int Game::firstOpenLevel(std::size_t worldIndex) const {
 
 void Game::enterHub() {
   if (saveDirty_) saveGame();
+  if (session_ || isMenu(state_)) fade_.start();
   backdrop_.reset();
   session_.reset();
   state_ = State::Hub;
+  hubPress_.reset();
   nav_.reset();
   camera_.setBounds(hub_->widthPx(), hub_->heightPx());
   camera_.snapTo(hub_->focus().x, hub_->focus().y);
@@ -393,6 +410,7 @@ void Game::enterHub() {
 void Game::enterMenu(State menuState, int selected) {
   if (!isMenu(menuState) && !isPanel(menuState)) return;
   const int scroll = menuState == state_ ? menu_.first() : 0;  // a rebuilt screen stays put
+  if (menuState != state_ && (menuState == State::Map || menuState == State::LevelSelect)) fade_.start();
   state_ = menuState;
   if (!isPanel(menuState)) SDL_SetWindowTitle(window_.get(), "Paper Panda");
 
@@ -663,6 +681,7 @@ void Game::loadLevel(std::size_t worldIndex, int levelNumber) {
   worldIndex_ = worldIndex;
   levelNumber_ = levelNumber;
   state_ = State::Playing;
+  fade_.start();
   clearHitStop();
   progress_.setLastPlayed(world.id, levelNumber);
   saveDirty_ = true;
@@ -811,6 +830,7 @@ void Game::handleEvents() {
 }
 
 void Game::update(float dt) {
+  fade_.update(dt);
   toastTime_ = std::max(0.f, toastTime_ - dt);
   messageTime_ = std::max(0.f, messageTime_ - dt);
   updateAudio();
@@ -822,14 +842,22 @@ void Game::update(float dt) {
   }
 
   if (state_ == State::Hub) {
-    if (input_.pressed(Action::Pause) || input_.keyPressed(SDL_SCANCODE_ESCAPE)) {
+    const auto place = hub_->placeInReach();
+    const Pointer& pointer = input_.pointer();
+    if (pointer.pressed) hubPress_ = SDL_FPoint{pointer.pressX, pointer.pressY};
+    if (input_.pressed(Action::Pause) || input_.keyPressed(SDL_SCANCODE_ESCAPE) ||
+        clickedHubButton(kHubMenuButton)) {
       audio_.play(Sfx::MenuBack);
       openPause();
-    } else if (const auto place = hub_->placeInReach();
-               place && (input_.pressed(Action::Interact) || input_.keyPressed(SDL_SCANCODE_RETURN))) {
+    } else if (place && (input_.pressed(Action::Interact) || input_.keyPressed(SDL_SCANCODE_RETURN) ||
+                         clickedHubButton(hubPromptRect(hubPrompt(*place))))) {
       usePlace(*place);
     } else {
       hub_->update(input_, dt);
+      // A footstep each time the walk cycle plants the other foot.
+      const int frame = hub_->walker().frame();
+      if (frame != lastStepFrame_ && hub_->walker().moving()) audio_.play(Sfx::Step);
+      lastStepFrame_ = frame;
     }
     return;
   }
@@ -969,6 +997,18 @@ void Game::update(float dt) {
   const float shake = session_->consumeShake();
   if (shake > 0.f) camera_.shake(shake, kShakeDuration);
   camera_.setBoundsRect(session_->cameraBounds());  // eases into / out of boss arenas
+}
+
+bool Game::clickedHubButton(const SDL_FRect& button) const {
+  const Pointer& p = input_.pointer();
+  const SDL_FPoint up{p.releaseX, p.releaseY};
+  // Press and release must both land on it, as for every menu row.
+  return p.released && hubPress_ && SDL_PointInRectFloat(&*hubPress_, &button) &&
+         SDL_PointInRectFloat(&up, &button);
+}
+
+std::string Game::hubPrompt(hub::Place place) const {
+  return keyName(Action::Interact) + ": " + hub::actionText(place);
 }
 
 void Game::updateCamera(float alpha, float frameDt) {
@@ -1153,11 +1193,11 @@ void Game::render(float alpha) {
   if (!isMenu(state_) && !session_) {  // on the HUB, perhaps with a small menu over it
     hub_->render(r, camera_, hubSheet_);
     if (state_ == State::Hub) {
-      r.drawLabel(8.f, static_cast<float>(kLogicalH) - 14.f, "Esc: menu");
+      r.drawLabel(kHubMenuButton.x + 3.f, kHubMenuButton.y + 2.f, kHubMenuText);
       if (const auto place = hub_->placeInReach()) {
-        const std::string prompt = keyName(Action::Interact) + ": " + hub::actionText(*place);
-        r.drawLabel((static_cast<float>(kLogicalW) - static_cast<float>(prompt.size() * 8)) * 0.5f,
-                    static_cast<float>(kLogicalH) - 34.f, prompt);
+        const std::string prompt = hubPrompt(*place);
+        const SDL_FRect at = hubPromptRect(prompt);
+        r.drawLabel(at.x + 3.f, at.y + 2.f, prompt);
       }
     }
     if (toastTime_ > 0.f) {
@@ -1165,15 +1205,13 @@ void Game::render(float alpha) {
                   14.f, toastMessage_);
     }
     if (isPanel(state_)) renderPanel(r);
-    renderCounters(r);
-    r.endFrame();
+    finishFrame(r);
     return;
   }
 
   if (isMenu(state_)) {
     renderMenu(r);
-    renderCounters(r);
-    r.endFrame();
+    finishFrame(r);
     return;
   }
 
@@ -1223,7 +1261,16 @@ void Game::render(float alpha) {
 
   if (isOverlay(state_)) drawOverlay(r, alpha);
   if (isPanel(state_)) renderPanel(r);
-  renderCounters(r);  // last, so no overlay covers them
+  finishFrame(r);
+}
+
+void Game::finishFrame(Renderer& r) {
+  renderCounters(r);  // after everything, so no overlay covers them
+  if (fade_.active()) {
+    const Camera screen{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
+    r.fillRect({0.f, 0.f, static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)},
+               {25, 18, 20, static_cast<Uint8>(fade_.cover() * 255.f)}, screen);
+  }
   r.endFrame();
 }
 

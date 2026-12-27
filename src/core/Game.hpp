@@ -17,6 +17,7 @@
 #include "settings/Settings.hpp"
 #include "ui/Menu.hpp"
 #include "ui/Navigator.hpp"
+#include "ui/Transition.hpp"
 #include "ui/screens/InventoryScreen.hpp"
 #include "ui/screens/PauseScreen.hpp"
 #include "world/LevelSession.hpp"
@@ -25,6 +26,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -92,6 +94,9 @@ class Game {
     void renderPanel(Renderer& r); // the pause menu, a confirmation or a HUB place
     void usePlace(hub::Place place);
     void renderCounters(Renderer& r);
+    void finishFrame(Renderer& r); // counters, the fade, then present
+    bool clickedHubButton(const SDL_FRect& button) const;
+    std::string hubPrompt(hub::Place place) const;
     void drawOverlay(Renderer& r, float alpha);
 
     // Navigation shared by menus and overlays.
@@ -171,6 +176,9 @@ class Game {
     MenuList menu_;
     screens::InvTab invTab_ = screens::InvTab::Melee;
     Navigator nav_;
+    Transition fade_;
+    int lastStepFrame_ = 0; // the HUB walk frame last heard
+    std::optional<SDL_FPoint> hubPress_; // where the left button last went down on the HUB
     std::string menuMessage_;
     State state_ = State::Hub;
     bool capturing_ = false;                 // waiting for a key to bind

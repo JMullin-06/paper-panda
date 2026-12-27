@@ -54,6 +54,8 @@ class HubSession {
     PhysicsWorld physics_; // Level builds colliders in it; the HUB itself does not simulate
     Level level_;
     TopDownWalker walker_;
+    SpriteSheet art_;   // one frame per landmark, see HubSession.cpp
+    float time_ = 0.f;  // drives the small animations; stands still while the game is paused
     std::vector<Landmark> landmarks_; // sorted back to front
     std::vector<PlacePoint> places_;
 };
