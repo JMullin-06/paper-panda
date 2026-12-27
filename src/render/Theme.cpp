@@ -108,6 +108,7 @@ ThemeDatabase ThemeDatabase::load(const std::filesystem::path& file) {
         }
       }
       if (t.contains("tileTint")) d.tileTint = readColor(t["tileTint"], tw);
+      if (t.contains("accent")) d.accent = readColor(t["accent"], tw);
       d.vignette = std::clamp(t.value("vignette", 0.f), 0.f, 1.f);
       if (t.contains("paper")) {
         d.paperImage = t["paper"].value("image", std::string{});

@@ -2,6 +2,7 @@
 #include "core/Game.hpp"
 
 #include "TestSupport.hpp"
+#include "ui/screens/LevelSelectScreen.hpp"
 #include "ui/screens/MapScreen.hpp"
 
 #include <gtest/gtest.h>
@@ -48,6 +49,11 @@ struct GameTestAccess {
     SDL_FPoint at(const std::string& wanted) const {
         if (state() == State::Map) {
             const SDL_FRect a = screens::mapHitRects(game->worlds_)[static_cast<std::size_t>(row(wanted))];
+            return {a.x + a.w * 0.5f, a.y + a.h * 0.5f};
+        }
+        if (state() == State::LevelSelect) {
+            const int count = static_cast<int>(game->menu_.items().size()) - 1;
+            const SDL_FRect a = screens::levelHitRects(count)[static_cast<std::size_t>(row(wanted))];
             return {a.x + a.w * 0.5f, a.y + a.h * 0.5f};
         }
         const SDL_FRect r = layoutMenu(game->menu_, game->menuFrame()).rowRect(row(wanted));
@@ -136,6 +142,27 @@ struct GameTestAccess {
     }
 
     // --- shortcuts into level screens ---
+    // Some exits stay shut until the level's enemies are gone.
+    void defeatEnemies() {
+        std::uint32_t attack = 1000;
+        for (Enemy& e : game->session_->enemies()) e.takeHit({10000, {0.f, 0.f}, ++attack});
+        tick(3);
+    }
+    // Puts the panda on the open exit, or on the waiting map piece.
+    void reachExit() {
+        const auto exit = game->session_->level().exitRect();
+        ASSERT_TRUE(exit);
+        game->session_->player().teleportToFeet({exit->x + exit->w * 0.5f, exit->y + exit->h});
+        tick(3);
+    }
+    void takeMapPiece() {
+        tick(120); // it has to drop and settle first
+        const auto at = game->session_->mapPiecePosition();
+        ASSERT_TRUE(at);
+        game->session_->player().teleportToFeet(*at);
+        tick(3);
+    }
+    int levelNumber() const { return game->levelNumber_; }
     void startFirstLevel() {
         ASSERT_TRUE(game->startLevel(0, 1));
         tick(5);
@@ -417,8 +444,9 @@ TEST_F(MenuNavigation, LevelCompleteButtonsWorkWithTheMouse) {
     EXPECT_EQ(g.state(), State::Playing);
     g.finish();
     g.skipAnimation();
-    g.click("Level select");
-    EXPECT_EQ(g.state(), State::LevelSelect);
+    g.click("Return to HUB");
+    EXPECT_EQ(g.state(), State::Hub);
+    EXPECT_FALSE(g.inLevel());
 }
 
 TEST_F(HubFlow, TheInteractKeyDoesNothingInTheOpen) {
@@ -473,4 +501,36 @@ TEST_F(HubFlow, ArrowsSailTheMapAndLockedIslandsCanBeReadButNotEntered) {
     g.key(SDL_SCANCODE_ESCAPE);
     EXPECT_EQ(g.state(), State::Map);
     EXPECT_EQ(g.label(), "The Forgotten Bamboo Forest");
+}
+
+// Boat -> map -> level select -> all five levels -> map piece -> HUB. The fights and the
+// platforming are skipped by teleporting; the boss counts as already beaten.
+TEST_F(HubFlow, IslandOnePlaysFromTheBoatToTheMapPieceAndBack) {
+    g.visit("boat");
+    g.click("The Forgotten Bamboo Forest");
+    ASSERT_EQ(g.state(), State::LevelSelect);
+    g.progress().markBossDefeated("bamboo_forest", 5);
+    g.click("Level 01");
+    for (int level = 1; level <= 5; ++level) {
+        ASSERT_EQ(g.state(), State::Playing) << level;
+        ASSERT_EQ(g.levelNumber(), level);
+        if (level == 5) {
+            g.takeMapPiece();
+            ASSERT_EQ(g.state(), State::MapPieceReward);
+            g.skipAnimation();
+            g.key(SDL_SCANCODE_RETURN);
+            ASSERT_EQ(g.state(), State::Playing);
+        }
+        g.defeatEnemies();
+        g.reachExit();
+        ASSERT_EQ(g.state(), State::LevelComplete) << level;
+        g.skipAnimation();
+        if (level < 5) g.click("Next level");
+    }
+    EXPECT_TRUE(g.progress().ownsMapPiece("map_bamboo_forest"));
+    g.click("Return to HUB");
+    EXPECT_EQ(g.state(), State::Hub);
+    g.visit("boat");
+    g.click("The Forgotten Bamboo Forest");
+    EXPECT_EQ(g.rows()[4].status, "DONE");
 }

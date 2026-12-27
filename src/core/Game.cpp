@@ -1,6 +1,7 @@
 #include "core/Game.hpp"
 #include "ui/Hud.hpp"
 #include "ui/screens/InventoryScreens.hpp"
+#include "ui/screens/LevelSelectScreen.hpp"
 #include "ui/screens/MapScreen.hpp"
 #include "ui/screens/PlaceScreens.hpp"
 #include "ui/screens/ScreenText.hpp"
@@ -413,11 +414,18 @@ void Game::enterMenu(State menuState, int selected) {
       break;
 
     case State::LevelSelect:
-      items = levelSelectItems(worlds_.worlds()[worldIndex_], progress_);
-      items.push_back({"Back", "", true});
+      items = screens::levelItems(worlds_.worlds()[worldIndex_], progress_);
       break;
     default:
       break;
+  }
+  // The level select sits in front of its island's scenery.
+  if (menuState == State::Map) backdrop_.reset();
+  if (menuState == State::LevelSelect) {
+    backdrop_.reset();
+    if (const ThemeDef* theme = themes_.find(themes_.themeFor(worlds_.worlds()[worldIndex_].id, 1))) {
+      backdrop_ = std::make_unique<Backdrop>(*renderer_, *theme, kLogicalW, kLogicalH);
+    }
   }
   menu_.setItems(std::move(items), selected);
   menu_.setFirst(scroll);
@@ -550,10 +558,15 @@ NavResult Game::navigate(bool jumpConfirms) {
   keys.confirm = input_.pressed(Action::Interact) || (jumpConfirms && input_.pressed(Action::Jump)) ||
                  input_.keyPressed(SDL_SCANCODE_RETURN) || input_.keyPressed(SDL_SCANCODE_KP_ENTER);
 
-  const NavResult result =
-      state_ == State::Map
-          ? nav_.updateSpatial(menu_, screens::mapHitRects(worlds_), keys, input_.pointer())
-          : nav_.update(menu_, menuFrame(), keys, input_.pointer());
+  NavResult result;
+  if (state_ == State::Map) {
+    result = nav_.updateSpatial(menu_, screens::mapHitRects(worlds_), keys, input_.pointer());
+  } else if (state_ == State::LevelSelect) {
+    const auto areas = screens::levelHitRects(worlds_.worlds()[worldIndex_].levelCount);
+    result = nav_.updateSpatial(menu_, areas, keys, input_.pointer());
+  } else {
+    result = nav_.update(menu_, menuFrame(), keys, input_.pointer());
+  }
   if (result.moved) audio_.play(Sfx::MenuMove);
   if (result.blocked) audio_.play(Sfx::MenuBack);
   if (result.activated && state_ != State::Settings) audio_.play(Sfx::MenuSelect);
@@ -585,7 +598,7 @@ void Game::openOverlay(State overlay) {
     items = {{"Respawn", "", true}, {"Level select", "", true}};
   } else if (overlay == State::LevelComplete) {
     if (hasNextLevel()) items.push_back({"Next level", "", true});
-    items.push_back({"Level select", "", true});
+    items.push_back({"Return to HUB", "", true});
   } else {
     items = {{"Continue", "", true}};
   }
@@ -609,7 +622,7 @@ void Game::updateOverlay() {
       else leaveLevel();
       break;
     case State::LevelComplete:
-      if (!hasNextLevel() || menu_.selected() != 0 || !startLevel(worldIndex_, levelNumber_ + 1)) leaveLevel();
+      if (!hasNextLevel() || menu_.selected() != 0 || !startLevel(worldIndex_, levelNumber_ + 1)) enterHub();
       break;
     default:
       state_ = State::Playing;
@@ -809,8 +822,12 @@ void Game::update(float dt) {
       enterMenu(State::Paused);
       return;
     }
-    if (state_ == State::Dead || state_ == State::LevelComplete) {
+    if (state_ == State::Dead) {
       leaveLevel();
+      return;
+    }
+    if (state_ == State::LevelComplete) {
+      enterHub();
       return;
     }
   }
@@ -942,6 +959,7 @@ void Game::updateCamera(float alpha, float frameDt) {
     camera_.updateShake(frameDt);
     return;
   }
+  if (state_ == State::LevelSelect && backdrop_) backdrop_->update(frameDt);
   if (!session_) return;
   if (backdrop_ && !isPanel(state_)) backdrop_->update(frameDt);
   const SDL_FPoint c = session_->player().renderCenter(alpha);
@@ -1024,8 +1042,7 @@ void Game::renderMenu(Renderer& r) {
       footer = "Arrows or mouse: choose   Enter or click: sail   Esc: back";
       break;
     case State::LevelSelect:
-      title = worlds_.worlds()[worldIndex_].name;
-      footer = "Esc: back";
+      footer = "Arrows or mouse: choose   Enter or click: play   Esc: back";
       break;
     case State::Settings:
       title = "SETTINGS";
@@ -1054,6 +1071,21 @@ void Game::renderMenu(Renderer& r) {
   if (messageTime_ > 0.f) footer = menuMessage_;
   if (state_ == State::Map) {
     screens::drawMap(r, worlds_, progress_, menu_, {nav_.pressed(), footer});
+    return;
+  }
+  if (state_ == State::LevelSelect) {
+    const WorldDef& world = worlds_.worlds()[worldIndex_];
+    screens::LevelSelectLook cards{nav_.pressed(), footer};
+    if (const ThemeDef* t = themes_.find(themes_.themeFor(world.id, 1))) cards.accent = t->accent;
+    if (const ThemeDef* t = themes_.find(themes_.themeFor(world.id, world.levelCount))) {
+      cards.bossAccent = t->accent;
+    }
+    if (backdrop_) {
+      const Camera screen{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
+      backdrop_->renderBack(r, screen, static_cast<float>(kLogicalH));
+      backdrop_->renderFront(r, screen, static_cast<float>(kLogicalH));
+    }
+    screens::drawLevelSelect(r, world, progress_, menu_, cards);
     return;
   }
   MenuLook look;

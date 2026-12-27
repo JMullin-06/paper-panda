@@ -135,7 +135,7 @@ class Game {
     // Levels
     void loadLevel(std::size_t worldIndex, int levelNumber);  // throws on a bad map
     bool startLevel(std::size_t worldIndex, int levelNumber); // false + message on failure
-    void leaveLevel();                                        // back to level select
+    void leaveLevel();                                        // back to level select (after dying)
     // (the pause menu's "Return to HUB" uses enterHub)
     bool hasNextLevel() const;
 

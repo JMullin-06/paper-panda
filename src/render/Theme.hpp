@@ -41,6 +41,7 @@ struct ThemeDef {
   float vignette = 0.f;                    // 0..1 edge darkening
   std::string paperImage;                  // optional grain overlay
   float paperAlpha = 0.5f;
+  SDL_Color accent{120, 160, 80, 255};     // level select cards
 };
 
 class ThemeDatabase {

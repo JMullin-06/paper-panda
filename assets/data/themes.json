@@ -2,6 +2,7 @@
   "levelOverrides": { "bamboo_forest/05": "bamboo_dusk" },
   "themes": {
     "bamboo_forest": {
+      "accent": [95, 145, 70],
       "sky": { "top": [188, 214, 196], "bottom": [238, 232, 206] },
       "back": [
         { "image": "assets/backgrounds/bamboo/mountains.png",   "parallax": 0.08, "tint": [255, 255, 255, 225] },
@@ -20,6 +21,7 @@
       "paper": { "image": "assets/backgrounds/paper_grain.png", "alpha": 0.5 }
     },
     "bamboo_dusk": {
+      "accent": [185, 80, 80],
       "sky": { "top": [92, 70, 120], "bottom": [236, 150, 110] },
       "back": [
         { "image": "assets/backgrounds/bamboo/mountains.png",   "parallax": 0.08, "tint": [120, 90, 140, 255] },

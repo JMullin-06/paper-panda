@@ -14,8 +14,8 @@ message. Save changes ship with the feature that needs them.
 | 5 | Pause menu, New Game and Settings | 4 | Done |
 | 6 | Destinations and interactions | 5 | Done |
 | 7 | Adventure map | 6 | Done |
-| 8 | Level selection and level flow | 7 | Next |
-| 9 | Inventory and equipment | 3, 5 | To do |
+| 8 | Level selection and level flow | 7 | Done |
+| 9 | Inventory and equipment | 3, 5 | Next |
 | 10 | Polish and full integration | all | To do |
 
 ## Phase 4: HUB world (done)
@@ -26,7 +26,6 @@ message. Save changes ship with the feature that needs them.
   are solid. The camera follows and stops at the map edge.
 - Monument in the middle; Colosseum north, Item Shop east, Ancient south, boat west. Nothing
   can be used yet: each has a `Destination` point for Phase 6.
-- Finishing a level still goes to level select (Phase 8).
 - Tests: `TopDownWalkerTest`, `HubSessionTest`, `HubFlow` in the system suite.
 
 ## Phase 5: Pause menu, New Game and Settings (done)
@@ -55,10 +54,14 @@ message. Save changes ship with the feature that needs them.
 - The art is drawn in code and is a placeholder for Phase 10.
 - Tests: `MapScreenTest` and the system suite.
 
-## Phase 8: Level selection and level flow
+## Phase 8: Level selection and level flow (done)
 
-Themed five-level screen, boss styling, next level or return to the HUB, map piece reward.
-New: `ui/screens/LevelSelectScreen`.
+- Each island's level select (`ui/screens/LevelSelectScreen`) shows its theme's scenery and a
+  card per level. The boss card is larger, takes the boss theme's `accent` and shows the map piece.
+- Level complete offers Next level or Return to HUB; after the boss, only Return to HUB. Esc there
+  also returns to the HUB. The death screen still offers Level select.
+- The map piece reward is unchanged: the boss drops it and the exit opens once it is taken.
+- Tests: `LevelSelectScreenTest` and a boat-to-HUB run of Island 1 in the system suite.
 
 ## Phase 9: Inventory and equipment
 
