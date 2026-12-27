@@ -1,6 +1,6 @@
 #pragma once
-// The HUB island: a top-down map you walk around between adventures. Landmarks are solid; each
-// has a "Destination" point where its interaction will sit.
+// The HUB: a top-down town you walk around between adventures. Landmarks are solid, and the
+// ones that do something are used from anywhere close to them.
 #include "core/Camera.hpp"
 #include "hub/Interaction.hpp"
 #include "hub/TopDownWalker.hpp"
@@ -41,7 +41,8 @@ class HubSession {
     SDL_FPoint focus() const {
         return {walker_.feet().x, walker_.feet().y - 16.f};
     }
-    std::optional<SDL_FPoint> destination(std::string_view name) const;
+    // The solid rectangle of a landmark in the map, by name.
+    std::optional<SDL_FRect> landmark(std::string_view name) const;
     // The place the panda is close enough to use.
     std::optional<Place> placeInReach() const;
 
@@ -57,7 +58,7 @@ class HubSession {
     SpriteSheet art_;   // one frame per landmark, see HubSession.cpp
     float time_ = 0.f;  // drives the small animations; stands still while the game is paused
     std::vector<Landmark> landmarks_; // sorted back to front
-    std::vector<PlacePoint> places_;
+    std::vector<PlaceArea> places_;
 };
 
 } // namespace pp::hub

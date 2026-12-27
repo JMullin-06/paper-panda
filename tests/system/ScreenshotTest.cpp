@@ -46,6 +46,7 @@ TEST(Screenshots, EveryMainScreenIsCaptured) {
     };
 
     shot("hub");
+    g.screenshotHubMap(out / "hub_map.png");
     for (const auto& [place, name] : {std::pair{"colosseum", "colosseum"},
                                       {"shop", "item_shop"},
                                       {"ancient", "ancient_shrine"},

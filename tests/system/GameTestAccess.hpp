@@ -26,7 +26,7 @@ struct GameTestAccess {
         tick(); // swallow the window's start-up events
     }
 
-    // The game starts on the HUB island; the menu tests begin from the menu it opens.
+    // The game starts on the HUB; the menu tests begin from the menu it opens.
     void openMenu() {
         key(SDL_SCANCODE_ESCAPE);
     }
@@ -128,11 +128,18 @@ struct GameTestAccess {
     SDL_FPoint hubFeet() const {
         return game->hub_->walker().feet();
     }
-    // Stands the panda at a place's destination point.
+    SDL_FRect landmark(const char* place) const {
+        const auto area = game->hub_->landmark(place);
+        EXPECT_TRUE(area) << place;
+        return area.value_or(SDL_FRect{});
+    }
+    void standAt(SDL_FPoint feet) {
+        game->hub_->walker().teleport(feet);
+    }
+    // Stands the panda against a landmark's southern side.
     void standAt(const char* place) {
-        const auto at = game->hub_->destination(place);
-        ASSERT_TRUE(at) << place;
-        game->hub_->walker().teleport(*at);
+        const SDL_FRect a = landmark(place);
+        standAt({a.x + a.w * 0.5f, a.y + a.h + hub::TopDownWalker::kDepth});
     }
     void visit(const char* place) {
         standAt(place);
@@ -227,6 +234,16 @@ struct GameTestAccess {
                              [this] { render(); }, path);
     }
     bool debugOverlay() const { return game->debugOverlay_; }
+    // The whole HUB map in one image, however much of it the game's camera shows.
+    void screenshotHubMap(const std::filesystem::path& path) {
+        const int w = static_cast<int>(game->hub_->widthPx());
+        const int h = static_cast<int>(game->hub_->heightPx());
+        test::saveScreenshot(game->window_.get(), w, h, [&] {
+            const Camera whole{static_cast<float>(w), static_cast<float>(h)};
+            game->renderer_->beginFrame({0, 0, 0, 255});
+            game->hub_->render(*game->renderer_, whole, game->hubSheet_);
+        }, path);
+    }
 
     std::unique_ptr<Game> game;
 };

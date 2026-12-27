@@ -57,7 +57,7 @@ class Game {
         Controls,
         Inventory,
         Shop,
-        // Walking the HUB island
+        // Walking the HUB town
         Hub,
         // In a level
         Playing,

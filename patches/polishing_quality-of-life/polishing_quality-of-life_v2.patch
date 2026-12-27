@@ -1,0 +1,3107 @@
+diff --git a/assets/hub/hub.tmj b/assets/hub/hub.tmj
+index 98ee7dc..568df40 100644
+--- a/assets/hub/hub.tmj
++++ b/assets/hub/hub.tmj
+@@ -1,8 +1,8 @@
+ {
+  "compressionlevel": -1,
+  "infinite": false,
+- "width": 40,
+- "height": 30,
++ "width": 32,
++ "height": 22,
+  "tilewidth": 32,
+  "tileheight": 32,
+  "orientation": "orthogonal",
+@@ -11,7 +11,7 @@
+  "version": "1.10",
+  "tiledversion": "1.10.2",
+  "nextlayerid": 4,
+- "nextobjectid": 12,
++ "nextobjectid": 7,
+  "properties": [
+   {
+    "name": "noExit",
+@@ -32,8 +32,8 @@
+    "type": "tilelayer",
+    "x": 0,
+    "y": 0,
+-   "width": 40,
+-   "height": 30,
++   "width": 32,
++   "height": 22,
+    "opacity": 1,
+    "visible": true,
+    "properties": [
+@@ -115,142 +115,14 @@
+     0,
+     0,
+     0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+     1,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    1,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    1,
+-    1,
+-    1,
+-    1,
+-    2,
+-    1,
+-    1,
+-    1,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+     1,
+     1,
+     1,
+     1,
+     1,
+-    2,
+     1,
+     1,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+     1,
+     1,
+     1,
+@@ -260,24 +132,12 @@
+     1,
+     1,
+     2,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+-    1,
+-    1,
+-    2,
+-    0,
+     0,
+     0,
+     0,
+@@ -287,34 +147,26 @@
+     0,
+     0,
+     0,
+-    0,
+-    0,
+-    0,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    3,
+-    3,
+-    3,
+-    3,
+-    1,
+-    1,
+     1,
+     1,
++    2,
+     1,
+     1,
+     1,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
+     1,
+     1,
++    2,
+     1,
+     1,
+     1,
+@@ -327,38 +179,29 @@
+     0,
+     0,
+     0,
+-    0,
+-    0,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    0,
+-    1,
+-    1,
+-    1,
+-    3,
+-    3,
+-    3,
+-    3,
+-    1,
+-    1,
+     1,
+     1,
+     1,
+-    0,
+     1,
+     1,
++    2,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
+     1,
+     1,
+     1,
+     1,
+     1,
++    2,
+     0,
+     0,
+     0,
+@@ -368,33 +211,25 @@
+     0,
+     0,
+     0,
+-    0,
+-    1,
+-    1,
+-    2,
+-    1,
+-    0,
+-    0,
+-    1,
+-    1,
+     1,
+     1,
+     1,
+     1,
+     1,
+-    3,
+-    3,
+-    3,
+-    3,
+-    1,
+-    1,
+-    2,
+-    1,
+     1,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
+     1,
+     1,
+-    0,
+-    0,
+     1,
+     1,
+     1,
+@@ -408,34 +243,26 @@
+     0,
+     0,
+     0,
+-    0,
+-    1,
+-    1,
+-    1,
+-    1,
+-    0,
+-    2,
+-    1,
+-    1,
+-    1,
+     1,
+     1,
+     1,
+     1,
+-    3,
+-    3,
+-    3,
+-    3,
+     1,
+     1,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
++    8,
+     1,
+     1,
+     1,
+-    2,
+-    1,
+-    1,
+-    0,
+-    1,
+     1,
+     1,
+     1,
+@@ -448,16 +275,12 @@
+     0,
+     0,
+     0,
+-    0,
+-    1,
+-    1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+-    2,
+     1,
+     1,
+     1,
+@@ -465,16 +288,12 @@
+     3,
+     3,
+     3,
+-    3,
+-    1,
+-    1,
+-    1,
+     1,
++    2,
+     1,
+     1,
+     1,
+     1,
+-    2,
+     1,
+     1,
+     1,
+@@ -488,12 +307,7 @@
+     0,
+     0,
+     0,
+-    0,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
++    2,
+     1,
+     1,
+     1,
+@@ -509,69 +323,21 @@
+     4,
+     4,
+     4,
++    4,
++    2,
+     1,
+     1,
+     1,
+     1,
+     1,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    0,
+-    0,
+-    0,
+     0,
+     0,
+     0,
+-    0,
+-    0,
+-    0,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    1,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    1,
+-    2,
+-    1,
+-    1,
++    7,
++    7,
++    7,
++    7,
++    3,
+     3,
+     3,
+     3,
+@@ -589,17 +355,13 @@
+     4,
+     4,
+     4,
+-    3,
+-    3,
+-    3,
+-    3,
+-    3,
+-    4,
+-    4,
+-    4,
+-    4,
+     4,
+     1,
++    8,
++    8,
++    8,
++    1,
++    1,
+     0,
+     0,
+     0,
+@@ -607,11 +369,7 @@
+     0,
+     0,
+     7,
+-    7,
+-    7,
+-    7,
+-    7,
+-    7,
++    3,
+     3,
+     3,
+     3,
+@@ -629,16 +387,12 @@
+     4,
+     4,
+     4,
+-    3,
+-    3,
+-    3,
+-    3,
+-    3,
+-    4,
+-    4,
+-    4,
+-    4,
+     4,
++    3,
++    8,
++    8,
++    8,
++    1,
+     1,
+     0,
+     0,
+@@ -647,11 +401,7 @@
+     0,
+     0,
+     7,
+-    7,
+-    7,
+-    7,
+-    7,
+-    7,
++    3,
+     3,
+     3,
+     3,
+@@ -669,46 +419,23 @@
+     4,
+     4,
+     4,
+-    3,
+-    3,
+-    3,
+-    3,
+-    3,
+-    4,
+-    4,
+-    4,
+-    4,
+     4,
++    3,
++    8,
++    8,
++    8,
++    1,
+     1,
+     0,
+     0,
+     0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    1,
+-    1,
+-    1,
+-    1,
+-    3,
+-    3,
+-    3,
+-    3,
++    7,
++    7,
++    7,
++    7,
+     3,
+     3,
+     3,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+     3,
+     3,
+     3,
+@@ -719,30 +446,6 @@
+     4,
+     4,
+     4,
+-    1,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    4,
+-    4,
+-    4,
+-    4,
+     4,
+     4,
+     4,
+@@ -750,16 +453,11 @@
+     4,
+     4,
+     1,
++    8,
++    8,
++    8,
+     1,
+     1,
+-    1,
+-    1,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    1,
+     0,
+     0,
+     0,
+@@ -775,10 +473,7 @@
+     1,
+     1,
+     1,
+-    1,
+-    1,
+-    1,
+-    1,
++    4,
+     4,
+     4,
+     4,
+@@ -795,11 +490,6 @@
+     1,
+     1,
+     1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    0,
+     0,
+     0,
+     0,
+@@ -815,31 +505,23 @@
+     1,
+     1,
+     1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    3,
++    4,
++    4,
++    4,
++    4,
+     3,
+     3,
+     3,
++    4,
++    4,
++    4,
++    4,
+     1,
+     2,
+     1,
+     1,
+     1,
+     1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    0,
+     0,
+     0,
+     0,
+@@ -858,29 +540,20 @@
+     1,
+     1,
+     1,
++    8,
++    8,
++    8,
++    8,
++    8,
+     1,
+     1,
+     1,
+     1,
+-    3,
+-    3,
+-    3,
+-    3,
+-    1,
+     1,
+     1,
+     1,
+     2,
+     1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    0,
+-    0,
+     0,
+     0,
+     0,
+@@ -889,32 +562,26 @@
+     0,
+     0,
+     0,
+-    1,
+-    1,
+-    1,
+-    1,
+     0,
+     1,
+     1,
+-    2,
+-    1,
+     1,
+     1,
+     1,
+     1,
+-    3,
+-    3,
+-    3,
+-    3,
+     1,
++    2,
+     1,
++    8,
++    8,
++    8,
++    8,
++    8,
+     1,
+     1,
+     1,
+     1,
+     1,
+-    0,
+-    0,
+     1,
+     1,
+     1,
+@@ -928,35 +595,27 @@
+     0,
+     0,
+     0,
+-    0,
+-    1,
+-    1,
+     1,
+     1,
+     1,
+-    0,
+-    1,
+     1,
+-    0,
+     1,
+-    2,
+     1,
+     1,
+-    3,
+-    3,
+-    3,
+-    3,
+     1,
+     1,
++    8,
++    8,
++    8,
++    8,
++    8,
+     1,
+     1,
+-    0,
+     1,
+     1,
+     1,
+     1,
+     1,
+-    2,
+     1,
+     1,
+     0,
+@@ -968,28 +627,12 @@
+     0,
+     0,
+     0,
+-    0,
+-    0,
+-    1,
+-    1,
+-    1,
+-    1,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    1,
+-    1,
+     1,
+     1,
+     1,
+@@ -997,481 +640,16 @@
+     1,
+     1,
+     1,
++    2,
++    1,
++    1,
+     1,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+     1,
+     1,
+     1,
+     1,
+     1,
+     1,
+-    1,
+-    1,
+-    1,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    2,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    1,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    1,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    4,
+-    1,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0
+-   ]
+-  },
+-  {
+-   "id": 2,
+-   "name": "Blocking",
+-   "type": "tilelayer",
+-   "x": 0,
+-   "y": 0,
+-   "width": 40,
+-   "height": 30,
+-   "opacity": 1,
+-   "visible": true,
+-   "properties": [
+-    {
+-     "name": "solid",
+-     "type": "bool",
+-     "value": true
+-    }
+-   ],
+-   "data": [
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    6,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    6,
+-    6,
+-    6,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    6,
+-    6,
+-    6,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    6,
+-    6,
+-    6,
+-    0,
+     0,
+     0,
+     0,
+@@ -1481,6 +659,29 @@
+     0,
+     0,
+     0,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    2,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
+     0,
+     0,
+     0,
+@@ -1497,19 +698,6 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
+-    6,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    6,
+-    6,
+-    6,
+     0,
+     0,
+     0,
+@@ -1538,17 +726,6 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
+-    6,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    6,
+-    6,
+     0,
+     0,
+     0,
+@@ -1558,7 +735,6 @@
+     0,
+     0,
+     0,
+-    6,
+     0,
+     0,
+     0,
+@@ -1571,17 +747,91 @@
+     0,
+     0,
+     0,
++    0
++   ]
++  },
++  {
++   "id": 2,
++   "name": "Blocking",
++   "type": "tilelayer",
++   "x": 0,
++   "y": 0,
++   "width": 32,
++   "height": 22,
++   "opacity": 1,
++   "visible": true,
++   "properties": [
++    {
++     "name": "solid",
++     "type": "bool",
++     "value": true
++    }
++   ],
++   "data": [
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
+     6,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+     6,
+     6,
+-    5,
+     5,
+     5,
+     5,
+@@ -1593,10 +843,6 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
+-    0,
+-    0,
+     0,
+     0,
+     0,
+@@ -1613,9 +859,6 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
+-    0,
+     0,
+     0,
+     0,
+@@ -1626,19 +869,12 @@
+     5,
+     5,
+     5,
+-    5,
+     6,
+     6,
+     0,
+     0,
+     0,
+     0,
+-    6,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+     0,
+     0,
+     0,
+@@ -1654,7 +890,6 @@
+     0,
+     0,
+     0,
+-    6,
+     0,
+     0,
+     0,
+@@ -1666,7 +901,6 @@
+     5,
+     5,
+     5,
+-    5,
+     6,
+     6,
+     0,
+@@ -1692,13 +926,6 @@
+     0,
+     0,
+     0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+     6,
+     6,
+     5,
+@@ -1706,7 +933,6 @@
+     5,
+     5,
+     5,
+-    5,
+     6,
+     6,
+     0,
+@@ -1732,31 +958,15 @@
+     0,
+     0,
+     0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+     6,
+     6,
+     5,
+     5,
+     5,
+     5,
+-    5,
+-    5,
+     6,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
++    6,
++    6,
+     0,
+     0,
+     0,
+@@ -1781,22 +991,14 @@
+     0,
+     0,
+     6,
+-    5,
+-    5,
+-    5,
++    6,
+     5,
+     5,
+     5,
+     6,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
++    6,
++    6,
++    6,
+     0,
+     0,
+     0,
+@@ -1821,22 +1023,14 @@
+     0,
+     0,
+     6,
++    6,
+     5,
+     5,
+-    5,
+-    5,
+-    5,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
++    6,
++    6,
++    6,
++    6,
++    6,
+     0,
+     0,
+     0,
+@@ -1861,16 +1055,8 @@
+     0,
+     0,
+     6,
++    6,
+     5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+     0,
+     0,
+     0,
+@@ -1901,19 +1087,11 @@
+     0,
+     0,
+     6,
++    6,
+     5,
+     5,
+     5,
+     5,
+-    5,
+-    5,
+-    6,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+     0,
+     0,
+     0,
+@@ -1941,19 +1119,11 @@
+     0,
+     0,
+     6,
++    6,
+     5,
+     5,
+     5,
+     5,
+-    5,
+-    5,
+-    6,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+     0,
+     0,
+     0,
+@@ -1981,15 +1151,8 @@
+     0,
+     0,
+     6,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+     6,
+-    6,
+-    0,
++    5,
+     0,
+     0,
+     0,
+@@ -2023,19 +1186,11 @@
+     6,
+     5,
+     5,
+-    5,
+-    5,
+-    5,
+-    5,
+     6,
+     6,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
++    6,
++    6,
++    6,
+     0,
+     0,
+     0,
+@@ -2064,18 +1219,10 @@
+     5,
+     5,
+     5,
+-    5,
+-    5,
+-    5,
+     6,
+     6,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
++    6,
++    6,
+     0,
+     0,
+     0,
+@@ -2105,14 +1252,8 @@
+     5,
+     5,
+     5,
+-    5,
+-    5,
+     6,
+     6,
+-    0,
+-    0,
+-    0,
+-    0,
+     6,
+     0,
+     0,
+@@ -2133,8 +1274,6 @@
+     0,
+     0,
+     0,
+-    6,
+-    6,
+     0,
+     0,
+     0,
+@@ -2146,7 +1285,6 @@
+     5,
+     5,
+     5,
+-    5,
+     6,
+     6,
+     0,
+@@ -2154,12 +1292,6 @@
+     0,
+     0,
+     0,
+-    6,
+-    0,
+-    0,
+-    6,
+-    0,
+-    0,
+     0,
+     0,
+     0,
+@@ -2170,7 +1302,6 @@
+     0,
+     0,
+     0,
+-    6,
+     0,
+     0,
+     0,
+@@ -2186,15 +1317,8 @@
+     5,
+     5,
+     5,
+-    5,
+     6,
+     6,
+-    6,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+     0,
+     0,
+     0,
+@@ -2220,15 +1344,11 @@
+     0,
+     6,
+     6,
+-    6,
+-    5,
+     5,
+     5,
+     5,
+     5,
+     5,
+-    5,
+-    6,
+     6,
+     6,
+     0,
+@@ -2254,10 +1374,6 @@
+     0,
+     0,
+     0,
+-    0,
+-    0,
+-    0,
+-    6,
+     6,
+     6,
+     5,
+@@ -2265,14 +1381,8 @@
+     5,
+     5,
+     5,
+-    5,
+-    5,
+-    5,
+-    5,
+     6,
+     6,
+-    6,
+-    0,
+     0,
+     0,
+     0,
+@@ -2299,17 +1409,6 @@
+     6,
+     6,
+     6,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+     6,
+     6,
+     6,
+@@ -2319,16 +1418,6 @@
+     6,
+     6,
+     6,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+-    0,
+     6,
+     6,
+     6,
+@@ -2338,21 +1427,6 @@
+     6,
+     6,
+     6,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+     6,
+     6,
+     6,
+@@ -2375,95 +1449,29 @@
+     6,
+     6,
+     6,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5,
+-    5
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6
+    ]
+   },
+   {
+@@ -2481,8 +1489,8 @@
+      "name": "spawn",
+      "class": "PlayerSpawn",
+      "point": true,
+-     "x": 640,
+-     "y": 560,
++     "x": 592,
++     "y": 432,
+      "width": 0,
+      "height": 0,
+      "rotation": 0,
+@@ -2492,8 +1500,8 @@
+      "id": 2,
+      "name": "monument",
+      "class": "Landmark",
+-     "x": 608,
+-     "y": 416,
++     "x": 560,
++     "y": 320,
+      "width": 64,
+      "height": 64,
+      "rotation": 0,
+@@ -2503,10 +1511,10 @@
+      "id": 3,
+      "name": "colosseum",
+      "class": "Landmark",
+-     "x": 544,
+-     "y": 64,
+-     "width": 192,
+-     "height": 64,
++     "x": 416,
++     "y": 96,
++     "width": 352,
++     "height": 128,
+      "rotation": 0,
+      "visible": true
+     },
+@@ -2514,10 +1522,10 @@
+      "id": 4,
+      "name": "shop",
+      "class": "Landmark",
+-     "x": 1024,
+-     "y": 368,
++     "x": 800,
++     "y": 288,
+      "width": 96,
+-     "height": 80,
++     "height": 128,
+      "rotation": 0,
+      "visible": true
+     },
+@@ -2525,10 +1533,10 @@
+      "id": 5,
+      "name": "ancient",
+      "class": "Landmark",
+-     "x": 592,
+-     "y": 800,
+-     "width": 96,
+-     "height": 48,
++     "x": 512,
++     "y": 480,
++     "width": 160,
++     "height": 96,
+      "rotation": 0,
+      "visible": true
+     },
+@@ -2536,70 +1544,10 @@
+      "id": 6,
+      "name": "boat",
+      "class": "Landmark",
+-     "x": 8,
+-     "y": 508,
+-     "width": 128,
+-     "height": 51,
+-     "rotation": 0,
+-     "visible": true
+-    },
+-    {
+-     "id": 7,
+-     "name": "monument",
+-     "class": "Destination",
+-     "point": true,
+-     "x": 640,
+-     "y": 499,
+-     "width": 0,
+-     "height": 0,
+-     "rotation": 0,
+-     "visible": true
+-    },
+-    {
+-     "id": 8,
+-     "name": "colosseum",
+-     "class": "Destination",
+-     "point": true,
+-     "x": 640,
+-     "y": 147,
+-     "width": 0,
+-     "height": 0,
+-     "rotation": 0,
+-     "visible": true
+-    },
+-    {
+-     "id": 9,
+-     "name": "shop",
+-     "class": "Destination",
+-     "point": true,
+-     "x": 1072,
+-     "y": 467,
+-     "width": 0,
+-     "height": 0,
+-     "rotation": 0,
+-     "visible": true
+-    },
+-    {
+-     "id": 10,
+-     "name": "ancient",
+-     "class": "Destination",
+-     "point": true,
+-     "x": 640,
+-     "y": 787,
+-     "width": 0,
+-     "height": 0,
+-     "rotation": 0,
+-     "visible": true
+-    },
+-    {
+-     "id": 11,
+-     "name": "boat",
+-     "class": "Destination",
+-     "point": true,
+-     "x": 134,
+-     "y": 499,
+-     "width": 0,
+-     "height": 0,
++     "x": 32,
++     "y": 320,
++     "width": 96,
++     "height": 64,
+      "rotation": 0,
+      "visible": true
+     }
+diff --git a/assets/tilesets/hub.tsj b/assets/tilesets/hub.tsj
+index 0571ba3..13fb495 100644
+--- a/assets/tilesets/hub.tsj
++++ b/assets/tilesets/hub.tsj
+@@ -1,12 +1,12 @@
+ {
+- "columns": 7,
++ "columns": 8,
+  "image": "hub_tiles.png",
+  "imageheight": 32,
+- "imagewidth": 224,
++ "imagewidth": 256,
+  "margin": 0,
+  "spacing": 0,
+  "name": "hub",
+- "tilecount": 7,
++ "tilecount": 8,
+  "tilewidth": 32,
+  "tileheight": 32,
+  "type": "tileset",
+diff --git a/assets/tilesets/hub_tiles.png b/assets/tilesets/hub_tiles.png
+index 7a389483a4a6f29f37911d31c7840226e73f5fa4..a921fef5ee944433c6add5abb0798d3f0b0401e5 100644
+GIT binary patch
+literal 1091
+zcmXYvdoa`q0LQ<--NjmD+bH%T9Ll2zdycNGl3NNp+OwUctuC>WPDRbJw#Xx!Ji54!
+z!R3)VR+6;2vwA9{;k>2^$*d{el_jtAv)q`u|380xJ~N+8e&DwT3^oIRfgjH&7$5+^
+zg02lfQ(ZX<&=`I`-hwklABvUHM&3qkYNz_uOWG?P>REbzmO>tVgudFYCRoekJkLJ&
+zkKnL_M~tm6R8)M&$Z}ZFbF6u^?UuvI_Xe)yt3T%=;%8^~C0aIlMckQ}%#sli>l@}D
+z=QlS5O*Q9V?%c;oPWLG`eAc*8;Y)t=T+y;Pq-k>BwW@a5EavAp&BqUl&;xR>teH~^
+zb3xWaRmfDzS%<j+p?s>&e0ZIpD(j&)r-z+=I4<*U=XEWf0lG{~&{ce3qq)KFPg2*t
+zDlx1yZIkWK_fYXz=ZxIeKIN69M^DrVt7?M@X0st)Xu;;FsC^7vZKTRVSjdY{uI;ZO
+z@5UZypqms^TmK=`Y~=T=;~~u@MEc?m^$%Lo!g>W;58?m>^Z9YUiJxAFZ|+GTDR8+~
+zLM0#y!;52*@v+Zu2C~ahc#P8J`?=8ZB}tO$H#AphT+;z@j&uJe<gA{wL;2Me;8q~A
+zLv0;ZvPBz^>7ZqP2PP~5>#GP;g&tVrs@x-gd&}j{w5J{-1$y{8C7uO-ij-4By}?3n
+z@2^jCilVl95ql}6?~+U4>_h45(C2~alB|!U3a~(+oj0f&G)^<3m3OLk2kwtGp0vBJ
+z{sJ{dt`T!*Iu??UVMCymi88J2-Q^YmtWZ9I8LH^?+4{cw4Qpx#)$Z%-_9;~3317m3
+z3P-Cm*^;<A+U`pW;D+ilFO8W^rT20Y=`=y+h%Dpu@=VSLVL=$V6gA%NJhFADfN`;!
+zS{nPZ&gpX-m@NNgLPRN@Zo;6uQX5H3Al0{FTR4Nc_+zxHia`=Szj>_G)Pn!eQ))j;
+z1=6V80Nqk;oOoVBk($ub0-+e55Io>5nr!$=c|2yKWj-ltOWBdfA-Un9{(z=OBCyM0
+zKsgFn*%q*iJUfSMJJ{Csv3ii+1NW~<4kBsTunKJx*J2(x%G6Zr=@@T&-1ePQCs6Qd
+zk0gnkV@n);RMt<tw}F4-+}l~3X0rgw*tjXMAk2;>(r93{KJ6_W&iv`}DShs}D7rtk
+z!TL?X6)Z|Ez(4m3=S|Rs<y627qvnlGdC|juVu{l1U$$4H*?XN6Yr|gWGZ1CxJnac^
+zBL`g%>5Kefa*~o!JK;b`ee;8$kaZMq8l9~wmdN~~MH}grD<Hn+B-Fk6K?gTC=XuQt
+z+32NI2(Y(LbC}9~7fV3ej+{duyW9U(8Y9@9VoJJ+<TSpR+2ussTu~~0##wT76D|Re
+z(wKaCXL5D?u9+PKmpw^ZCDZM}{T`oE{?|snR;!m&VBbZL5#`q94!@m&KJx9N^Zx<Z
+CkGfz0
+
+literal 995
+zcmV<9104K`P)<h;3K|Lk000e1NJLTq007_s001Be1^@s63&nI*000B3Nkl<Zc%1E>
+zuWuDW5XawNf<h32L?B2*5DgMdDk=~S3W2I3<c07Dkf#t8RaJx__!Fus5c~}Y6v01o
+zCHr!0W^aD(?d;u%Z_>QmoxOJEbF;g%_qsWGf4o1xJlVhc`21GG&ycX|kdkdl8}0oJ
+z*QUl#{cpZ*O?2_$<w2bG+jno(`ttcotY_Pcrm~7Z==#|IrT(W+?lsj$8}Jm!B%<Dr
+z7GMtmY5?jTK&$wZ_TQZyHPxnc!`PEVk`XPQWKz2&Q33n*>GiF+0G9d%fd2!?jlbdN
+zyH6kNkKY^}B#DnM0EB*#IRTW|{kfw#mzudS0HyuB0l2&VK@t@(%nrxL4^JPlv`7GZ
+z&;VbO6@VqMsOkkkj~UPsz+4H0$M^5d2Hkk9#Q`{mj{;!;7yvfSfZ8c#Nf!40{Q54k
+z&&hxoSXP@fCA$G23<xDYC~H8>UH~`&Uy{T=bqyE*`UH>ymqnZA07}8JZdZaYsn&g2
+zfhBEc0iZ@+0F+EGA-K49+|&W{z{IxxH9%0x3V8;!1aKICNdUIUfSR3AO901`*m0Ku
+zu|TGNPA!mP5K8YSL58)rnqp$0Ee${`C4aQafL#MfIqGAzwk%~*?Smo!^Z{V*r`4_j
+zwcv33S&dWsBn)@T836L8pt=8Q1L(dE7yt%<YXZ<+2CNnE*3#aWb-95HY5)lP1%nGJ
+zRY<0?0bl^=3P3MsK?6V}(5*k83()*?Yw);Q`}=?;zd&&1ew>1fTF`e_2Mhq`2hdXn
+zTpNJhWWc0Sea#xMsrsJO4s@)|YDy`c$_9Y2zo8;~?tiEaW+%Vy5<tpVIY_Tlzox<(
+z<kH#F0MH+Rga4&FoY-z^o<LjzsLfQGuc@#AF9#SpTgnAc3tHYkDFB3hDA|O8;*UB7
+zbyo+R6Bwzz-#0JFb~G7q{LWwi_)penK`jB~*y%n4w$cD!619(X4JdtSH>RNV0JLfo
+z04m|*LKpxBfUW?ny=!TuWIss?Uv9^GjmNbU?*qc|Q)?3@x6!-~*eihN$Qp1>04^Z|
+zwgRwu2CM}VwOm0RPh0*dNehq`!~hWXi*^&H+d{lFkn_^R+yG(+1h@cNt^0Zd(9>B^
+zs1Tn6SZXr{aLSH506CD&ts3K70myw3xA!uHl}Zm*D0AiYUCYDRZt8$FA=CV`mRjQn
+zfW81sKEmGPvj)&z2F(93wbq8M#=!uTPBEvZoDkG&2XO8<2mk}X05AYN=r0FS?`!i^
+RTa^F+002ovPDHLkV1j{V!JhyC
+
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index 9df133d..2fd4249 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -57,7 +57,7 @@ class Game {
+         Controls,
+         Inventory,
+         Shop,
+-        // Walking the HUB island
++        // Walking the HUB town
+         Hub,
+         // In a level
+         Playing,
+diff --git a/src/hub/HubSession.cpp b/src/hub/HubSession.cpp
+index 6ce5516..7e887c2 100644
+--- a/src/hub/HubSession.cpp
++++ b/src/hub/HubSession.cpp
+@@ -12,7 +12,7 @@ namespace pp::hub {
+ namespace {
+ 
+ // assets/sprites/hub_landmarks.png: one frame per landmark, in this order, standing on the
+-// bottom edge and centred. Written by tools/make_sample_content.py.
++// bottom edge and centred. Written by tools/make_hub_art.py.
+ constexpr int kArtW = 208, kArtH = 128;
+ constexpr const char* kArtNames[] = {"colosseum", "shop", "ancient", "boat", "monument"};
+ 
+@@ -38,10 +38,10 @@ HubSession::HubSession(Renderer& renderer, const std::filesystem::path& mapFile)
+     if (blocked(TopDownWalker::footprint(walker_.feet())))
+         throw std::runtime_error(mapFile.string() + ": the HUB spawn is inside something solid");
+     for (const Place place : kPlaces) {
+-        const auto at = destination(mapName(place));
+-        if (!at)
+-            throw std::runtime_error(mapFile.string() + ": no destination for " + mapName(place));
+-        places_.push_back({place, *at});
++        const auto footprint = landmark(mapName(place));
++        if (!footprint)
++            throw std::runtime_error(mapFile.string() + ": no landmark for " + mapName(place));
++        places_.push_back({place, *footprint});
+     }
+ }
+ 
+@@ -67,7 +67,7 @@ void HubSession::update(const InputManager& in, float dt) {
+ void HubSession::render(Renderer& r, const Camera& cam, const SpriteSheet& walker) const {
+     level_.render(r, cam);
+     const SDL_FPoint feet = walker_.feet();
+-    const auto landmark = [&](const Landmark& l) {
++    const auto drawLandmark = [&](const Landmark& l) {
+         const float cx = l.footprint.x + l.footprint.w * 0.5f;
+         const float base = l.footprint.y + l.footprint.h;
+         // The boat rides the water.
+@@ -81,29 +81,22 @@ void HubSession::render(Renderer& r, const Camera& cam, const SpriteSheet& walke
+     // Whatever stands further up the screen than the panda is drawn behind it.
+     for (const Landmark& l : landmarks_)
+         if (l.footprint.y + l.footprint.h <= feet.y)
+-            landmark(l);
++            drawLandmark(l);
+     r.fillRect({feet.x - 10.f, feet.y - 4.f, 20.f, 5.f}, {0, 0, 0, 70}, cam); // shadow
+     r.drawSprite(walker, walker_.frame(), feet.x - 16.f, feet.y - 30.f, walker_.flipped(), cam);
+     for (const Landmark& l : landmarks_)
+         if (l.footprint.y + l.footprint.h > feet.y)
+-            landmark(l);
+-    // Bamboo leaves drifting across the island.
+-    for (int i = 0; i < 24; ++i) {
+-        const float x = std::fmod(static_cast<float>(i) * 197.f + time_ * 14.f, widthPx());
+-        const float y = std::fmod(static_cast<float>(i) * 131.f + time_ * 9.f, heightPx());
+-        const float sway = std::sin(time_ * 2.f + static_cast<float>(i)) * 5.f;
+-        r.fillRect({x + sway, y, 5.f, 2.f}, {168, 196, 110, 190}, cam);
+-    }
++            drawLandmark(l);
+ }
+ 
+ std::optional<Place> HubSession::placeInReach() const {
+     return hub::placeInReach(walker_.feet(), places_);
+ }
+ 
+-std::optional<SDL_FPoint> HubSession::destination(std::string_view name) const {
+-    for (const TiledObject* o : level_.objectsOfType("Destination"))
+-        if (o->name == name)
+-            return SDL_FPoint{o->bounds.x, o->bounds.y};
++std::optional<SDL_FRect> HubSession::landmark(std::string_view name) const {
++    for (const Landmark& l : landmarks_)
++        if (l.name == name)
++            return l.footprint;
+     return std::nullopt;
+ }
+ 
+diff --git a/src/hub/HubSession.hpp b/src/hub/HubSession.hpp
+index ff22907..70e7d9c 100644
+--- a/src/hub/HubSession.hpp
++++ b/src/hub/HubSession.hpp
+@@ -1,6 +1,6 @@
+ #pragma once
+-// The HUB island: a top-down map you walk around between adventures. Landmarks are solid; each
+-// has a "Destination" point where its interaction will sit.
++// The HUB: a top-down town you walk around between adventures. Landmarks are solid, and the
++// ones that do something are used from anywhere close to them.
+ #include "core/Camera.hpp"
+ #include "hub/Interaction.hpp"
+ #include "hub/TopDownWalker.hpp"
+@@ -41,7 +41,8 @@ class HubSession {
+     SDL_FPoint focus() const {
+         return {walker_.feet().x, walker_.feet().y - 16.f};
+     }
+-    std::optional<SDL_FPoint> destination(std::string_view name) const;
++    // The solid rectangle of a landmark in the map, by name.
++    std::optional<SDL_FRect> landmark(std::string_view name) const;
+     // The place the panda is close enough to use.
+     std::optional<Place> placeInReach() const;
+ 
+@@ -57,7 +58,7 @@ class HubSession {
+     SpriteSheet art_;   // one frame per landmark, see HubSession.cpp
+     float time_ = 0.f;  // drives the small animations; stands still while the game is paused
+     std::vector<Landmark> landmarks_; // sorted back to front
+-    std::vector<PlacePoint> places_;
++    std::vector<PlaceArea> places_;
+ };
+ 
+ } // namespace pp::hub
+diff --git a/src/hub/Interaction.cpp b/src/hub/Interaction.cpp
+index 088277c..e9fcd8f 100644
+--- a/src/hub/Interaction.cpp
++++ b/src/hub/Interaction.cpp
+@@ -1,5 +1,6 @@
+ #include "hub/Interaction.hpp"
+ 
++#include <algorithm>
+ #include <cmath>
+ 
+ namespace pp::hub {
+@@ -24,14 +25,23 @@ const char* actionText(Place place) {
+     return "";
+ }
+ 
+-std::optional<Place> placeInReach(SDL_FPoint feet, std::span<const PlacePoint> points) {
++float gapTo(SDL_FPoint feet, const SDL_FRect& footprint) {
++    const SDL_FRect body = TopDownWalker::footprint(feet);
++    const float dx =
++        std::max({footprint.x - (body.x + body.w), body.x - (footprint.x + footprint.w), 0.f});
++    const float dy =
++        std::max({footprint.y - (body.y + body.h), body.y - (footprint.y + footprint.h), 0.f});
++    return std::hypot(dx, dy);
++}
++
++std::optional<Place> placeInReach(SDL_FPoint feet, std::span<const PlaceArea> areas) {
+     std::optional<Place> best;
+-    float bestDistance = kReach;
+-    for (const PlacePoint& p : points) {
+-        const float d = std::hypot(p.at.x - feet.x, p.at.y - feet.y);
+-        if (d <= bestDistance) {
+-            best = p.place;
+-            bestDistance = d;
++    float bestGap = kReach;
++    for (const PlaceArea& a : areas) {
++        const float gap = gapTo(feet, a.footprint);
++        if (gap <= bestGap) {
++            best = a.place;
++            bestGap = gap;
+         }
+     }
+     return best;
+diff --git a/src/hub/Interaction.hpp b/src/hub/Interaction.hpp
+index b3ffec9..73c07c3 100644
+--- a/src/hub/Interaction.hpp
++++ b/src/hub/Interaction.hpp
+@@ -1,5 +1,7 @@
+ #pragma once
+-// What can be used on the HUB, and which of those places the panda is standing at.
++// What can be used on the HUB, and which of those places the panda is standing next to.
++#include "hub/TopDownWalker.hpp"
++
+ #include <SDL3/SDL.h>
+ 
+ #include <optional>
+@@ -10,19 +12,22 @@ namespace pp::hub {
+ enum class Place { Colosseum, Shop, Ancient, Boat };
+ 
+ inline constexpr Place kPlaces[] = {Place::Colosseum, Place::Shop, Place::Ancient, Place::Boat};
+-// How near (px) the panda's feet must be to a place's destination point to use it.
+-inline constexpr float kReach = 44.f;
++// How wide (px) the gap between the panda and a place's footprint may be to use it. The same
++// on every side, so a place can be used from anywhere around it.
++inline constexpr float kReach = 24.f;
+ 
+-struct PlacePoint {
++struct PlaceArea {
+     Place place;
+-    SDL_FPoint at;
++    SDL_FRect footprint; // the landmark's solid rectangle
+ };
+ 
+-// The name of the place's "Destination" object in the HUB map.
++// The name of the place's "Landmark" object in the HUB map.
+ const char* mapName(Place place);
+ // What the on-screen prompt offers, e.g. "enter the Item Shop".
+ const char* actionText(Place place);
++// Distance (px) from the panda standing at `feet` to `footprint`; 0 when touching.
++float gapTo(SDL_FPoint feet, const SDL_FRect& footprint);
+ // The closest place within reach of `feet`, if any.
+-std::optional<Place> placeInReach(SDL_FPoint feet, std::span<const PlacePoint> points);
++std::optional<Place> placeInReach(SDL_FPoint feet, std::span<const PlaceArea> areas);
+ 
+ } // namespace pp::hub
+diff --git a/tests/integration/hub/HubSessionTest.cpp b/tests/integration/hub/HubSessionTest.cpp
+index f05424b..d0ed579 100644
+--- a/tests/integration/hub/HubSessionTest.cpp
++++ b/tests/integration/hub/HubSessionTest.cpp
+@@ -4,8 +4,10 @@
+ #include "Headless.hpp"
+ #include "TestSupport.hpp"
+ 
++#include <algorithm>
+ #include <cmath>
+ #include <gtest/gtest.h>
++#include <map>
+ #include <memory>
+ #include <set>
+ #include <utility>
+@@ -46,42 +48,133 @@ class HubMap : public test::HeadlessTest {
+         return seen;
+     }
+ 
++    std::vector<SDL_FPoint> walkableSpots() const {
++        const SDL_FPoint s = hub->walker().feet();
++        std::vector<SDL_FPoint> out;
++        for (const auto& [i, j] : walkable())
++            out.push_back({s.x + 4.f * static_cast<float>(i), s.y + 4.f * static_cast<float>(j)});
++        return out;
++    }
++    // What the HUB offers with the panda standing at `feet`.
++    std::optional<Place> placeAt(SDL_FPoint feet) const {
++        const SDL_FPoint was = hub->walker().feet();
++        hub->walker().teleport(feet);
++        const auto place = hub->placeInReach();
++        hub->walker().teleport(was);
++        return place;
++    }
++
+     std::unique_ptr<HubSession> hub;
+ };
+ 
+-TEST_F(HubMap, EveryDestinationCanBeWalkedTo) {
+-    const SDL_FPoint s = hub->walker().feet();
+-    const auto cells = walkable();
+-    for (const char* name : {"monument", "colosseum", "shop", "ancient", "boat"}) {
+-        const auto d = hub->destination(name);
+-        ASSERT_TRUE(d) << name;
+-        bool reached = false;
+-        for (const auto& [i, j] : cells)
+-            reached = reached || std::hypot(s.x + 4.f * static_cast<float>(i) - d->x,
+-                                            s.y + 4.f * static_cast<float>(j) - d->y) < 8.f;
+-        EXPECT_TRUE(reached) << name;
++constexpr float kTile = 32.f;
++
++TEST_F(HubMap, IsACompactTown) {
++    EXPECT_FLOAT_EQ(hub->widthPx(), 32 * kTile);
++    EXPECT_FLOAT_EQ(hub->heightPx(), 22 * kTile);
++}
++
++TEST_F(HubMap, TheLandmarksStandAroundTheMonumentAndTheColosseumIsLargest) {
++    const auto centre = [&](const char* name) {
++        const SDL_FRect a = *hub->landmark(name);
++        return SDL_FPoint{a.x + a.w * 0.5f, a.y + a.h * 0.5f};
++    };
++    const SDL_FPoint middle = centre("monument");
++    EXPECT_LT(centre("colosseum").y, middle.y - 3 * kTile);
++    EXPECT_GT(centre("ancient").y, middle.y + 3 * kTile);
++    EXPECT_GT(centre("shop").x, middle.x + 3 * kTile);
++    EXPECT_LT(centre("boat").x, middle.x - 10 * kTile);
++    const auto area = [&](const char* name) {
++        const SDL_FRect a = *hub->landmark(name);
++        return a.w * a.h;
++    };
++    for (const char* other : {"shop", "ancient", "boat", "monument"})
++        EXPECT_GT(area("colosseum"), 2.f * area(other)) << other;
++}
++
++TEST_F(HubMap, EveryPlaceCanBeUsedFromEveryAccessibleSide) {
++    enum Side { North, South, West, East };
++    std::map<Place, std::set<Side>> used;
++    for (const SDL_FPoint p : walkableSpots()) {
++        const SDL_FRect body = TopDownWalker::footprint(p);
++        for (const Place place : kPlaces) {
++            const SDL_FRect a = *hub->landmark(mapName(place));
++            if (gapTo(p, a) > kReach)
++                continue;
++            // Anywhere within reach offers this place, whichever side it is.
++            ASSERT_EQ(placeAt(p), place) << mapName(place) << " at " << p.x << "," << p.y;
++            if (body.x < a.x + a.w && body.x + body.w > a.x)
++                used[place].insert(body.y < a.y ? North : South);
++            if (body.y < a.y + a.h && body.y + body.h > a.y)
++                used[place].insert(body.x < a.x ? West : East);
++        }
+     }
++    const std::set<Side> all{North, South, West, East};
++    EXPECT_EQ(used[Place::Colosseum], all);
++    EXPECT_EQ(used[Place::Shop], all);
++    EXPECT_EQ(used[Place::Ancient], all);
++    // Open water lies west of the boat.
++    EXPECT_EQ(used[Place::Boat], (std::set<Side>{North, South, East}));
+ }
+ 
+-TEST_F(HubMap, EachDestinationOffersItsOwnPlaceAndTheSpawnOffersNone) {
+-    EXPECT_FALSE(hub->placeInReach());
+-    for (const Place place : kPlaces) {
+-        hub->walker().teleport(*hub->destination(mapName(place)));
+-        EXPECT_EQ(hub->placeInReach(), place) << mapName(place);
++TEST_F(HubMap, EveryBuildingCanBeWalkedRightAround) {
++    const auto spots = walkableSpots();
++    for (const char* name : {"monument", "colosseum", "shop", "ancient"}) {
++        const SDL_FRect a = *hub->landmark(name);
++        const float cx = a.x + a.w * 0.5f, cy = a.y + a.h * 0.5f;
++        for (const SDL_FPoint want :
++             {SDL_FPoint{cx, a.y - 2.f}, SDL_FPoint{cx, a.y + a.h + 12.f},
++              SDL_FPoint{a.x - 11.f, cy}, SDL_FPoint{a.x + a.w + 11.f, cy}}) {
++            EXPECT_TRUE(std::any_of(
++                spots.begin(), spots.end(),
++                [&](SDL_FPoint p) { return std::hypot(p.x - want.x, p.y - want.y) < 6.f; }))
++                << name << " near " << want.x << "," << want.y;
++        }
+     }
+ }
+ 
+-TEST_F(HubMap, TheShoreKeepsYouOnTheIsland) {
+-    const SDL_FPoint s = hub->walker().feet();
+-    for (const auto& [i, j] : walkable()) {
+-        const float x = s.x + 4.f * static_cast<float>(i), y = s.y + 4.f * static_cast<float>(j);
+-        ASSERT_GT(x, 32.f);
+-        ASSERT_LT(x, hub->widthPx() - 32.f);
+-        ASSERT_GT(y, 32.f);
+-        ASSERT_LT(y, hub->heightPx() - 32.f);
++TEST_F(HubMap, NoTwoPlacesShareGround) {
++    for (float y = 0.f; y <= hub->heightPx(); y += 2.f) {
++        for (float x = 0.f; x <= hub->widthPx(); x += 2.f) {
++            int inReach = 0;
++            for (const Place place : kPlaces)
++                inReach += gapTo({x, y}, *hub->landmark(mapName(place))) <= kReach ? 1 : 0;
++            ASSERT_LE(inReach, 1) << x << "," << y;
++        }
+     }
+ }
+ 
++TEST_F(HubMap, TheSpawnOffersNoPlace) {
++    EXPECT_FALSE(hub->placeInReach());
++}
++
++TEST_F(HubMap, MountainsEncloseTheTownAndThePortIsTheOnlyWayWest) {
++    for (const SDL_FPoint p : walkableSpots()) {
++        ASSERT_GE(p.y, 2 * kTile) << p.x;
++        ASSERT_LE(p.y, 20 * kTile) << p.x;
++        ASSERT_LE(p.x, 30 * kTile) << p.y;
++        ASSERT_GE(p.x, 1 * kTile) << p.y;
++        if (p.x < 7 * kTile) { // past the town: only the gap and the pier
++            ASSERT_GE(p.y, 9 * kTile) << p.x;
++            ASSERT_LE(p.y, 13 * kTile) << p.x;
++        }
++    }
++    // Solid from the map's edge to the town on the north, south and east.
++    for (float x = 7 * kTile; x < 30 * kTile; x += kTile) {
++        EXPECT_TRUE(hub->blocked({x + 8.f, 40.f, 4.f, 4.f}));
++        EXPECT_TRUE(hub->blocked({x + 8.f, 660.f, 4.f, 4.f}));
++    }
++    for (float y = 2 * kTile; y < 20 * kTile; y += kTile)
++        EXPECT_TRUE(hub->blocked({970.f, y + 8.f, 4.f, 4.f}));
++}
++
++TEST_F(HubMap, ThePortReachesTheBoat) {
++    const auto spots = walkableSpots();
++    EXPECT_TRUE(std::any_of(spots.begin(), spots.end(), [](SDL_FPoint p) {
++        return p.x < 2 * kTile;
++    })) << "the pier runs out alongside the boat";
++}
++
+ TEST_F(HubMap, TheMonumentIsSolid) {
+     test::ScriptedInput keys;
+     const SDL_FPoint start = hub->walker().feet();
+@@ -90,8 +183,9 @@ TEST_F(HubMap, TheMonumentIsSolid) {
+         hub->update(keys.input(), test::kDt);
+         keys.endTick();
+     }
++    const SDL_FRect plinth = *hub->landmark("monument");
+     EXPECT_LT(hub->walker().feet().y, start.y);
+-    EXPECT_GT(hub->walker().feet().y, 15.f * 32.f) << "stopped at the plinth";
++    EXPECT_GE(hub->walker().feet().y, plinth.y + plinth.h) << "stopped at the plinth";
+ }
+ 
+ TEST_F(HubMap, TheCameraNeverShowsPastTheMapEdge) {
+diff --git a/tests/system/AdventureFlowTest.cpp b/tests/system/AdventureFlowTest.cpp
+index 85eb0a4..7db3fc6 100644
+--- a/tests/system/AdventureFlowTest.cpp
++++ b/tests/system/AdventureFlowTest.cpp
+@@ -92,18 +92,18 @@ TEST_F(AdventureFlow, KeyboardOnly) {
+     ASSERT_EQ(g.state(), State::Hub);
+     g.progress().recordCoin("bamboo_forest", 1, 900, 50); // pocket money for the shop
+ 
+-    // Item Shop, on foot.
+-    walk({{900.f, spawn.y}, {900.f, 467.f}, {1072.f, 467.f}});
++    // Item Shop, on foot, from its western side.
++    walk({{780.f, spawn.y}, {780.f, 360.f}});
+     g.key(SDL_SCANCODE_E);
+     ASSERT_EQ(g.state(), State::Shop);
+     choose("Jade Fur");
+     EXPECT_TRUE(g.progress().ownsCosmetic("jade"));
+     g.key(SDL_SCANCODE_ESCAPE);
+     ASSERT_EQ(g.state(), State::Hub);
+-    backTo({{900.f, 467.f}, {900.f, spawn.y}, {spawn.x, spawn.y}});
++    backTo({{780.f, spawn.y}, {spawn.x, spawn.y}});
+ 
+-    // The Ancient.
+-    walk({{spawn.x, 787.f}});
++    // The Ancient Shrine, from the north.
++    walk({{spawn.x, 470.f}});
+     g.key(SDL_SCANCODE_E);
+     ASSERT_EQ(g.state(), State::Ancient);
+     g.key(SDL_SCANCODE_RETURN);
+@@ -111,14 +111,14 @@ TEST_F(AdventureFlow, KeyboardOnly) {
+     backTo({{spawn.x, spawn.y}});
+ 
+     // The Colosseum, sealed for now.
+-    walk({{540.f, spawn.y}, {540.f, 180.f}, {640.f, 180.f}, {640.f, 148.f}});
++    walk({{500.f, spawn.y}, {500.f, 250.f}});
+     g.key(SDL_SCANCODE_E);
+     ASSERT_EQ(g.state(), State::Colosseum);
+     g.key(SDL_SCANCODE_ESCAPE);
+-    backTo({{640.f, 180.f}, {540.f, 180.f}, {540.f, spawn.y}});
++    backTo({{500.f, spawn.y}, {spawn.x, spawn.y}});
+ 
+     // Boat -> map -> level select -> Island 1.
+-    walk({{480.f, spawn.y}, {480.f, 499.f}, {140.f, 499.f}});
++    walk({{500.f, spawn.y}, {500.f, 350.f}, {140.f, 350.f}});
+     g.key(SDL_SCANCODE_E);
+     ASSERT_EQ(g.state(), State::Map);
+     ASSERT_EQ(g.label(), kIsland);
+@@ -268,3 +268,31 @@ TEST_F(AdventureFlow, EveryWindowShapeHitsTheRightRowInBothScalingModes) {
+         }
+     }
+ }
++
++TEST_F(AdventureFlow, EveryPlaceOpensFromEverySideByKeyAndByClickingThePrompt) {
++    const float half = hub::TopDownWalker::kHalfWidth, depth = hub::TopDownWalker::kDepth;
++    for (const auto& [place, screen] :
++         {std::pair{"colosseum", State::Colosseum}, std::pair{"shop", State::Shop},
++          std::pair{"ancient", State::Ancient}, std::pair{"boat", State::Map}}) {
++        const SDL_FRect a = g.landmark(place);
++        const float cx = a.x + a.w * 0.5f, cy = a.y + a.h * 0.5f;
++        std::vector<SDL_FPoint> sides{{cx, a.y}, {cx, a.y + a.h + depth}, {a.x + a.w + half, cy}};
++        if (screen != State::Map) // open water lies west of the boat
++            sides.push_back({a.x - half, cy});
++        for (const SDL_FPoint side : sides) {
++            SCOPED_TRACE(std::string(place) + " " + std::to_string(side.x) + "," +
++                         std::to_string(side.y));
++            g.standAt(side);
++            g.tick();
++            g.key(SDL_SCANCODE_E);
++            ASSERT_EQ(g.state(), screen);
++            g.key(SDL_SCANCODE_ESCAPE);
++            ASSERT_EQ(g.state(), State::Hub);
++            g.move(GameTestAccess::hubPrompt());
++            g.click(GameTestAccess::hubPrompt());
++            ASSERT_EQ(g.state(), screen);
++            g.key(SDL_SCANCODE_ESCAPE);
++            ASSERT_EQ(g.state(), State::Hub);
++        }
++    }
++}
+diff --git a/tests/system/GameTestAccess.hpp b/tests/system/GameTestAccess.hpp
+index bffb047..6422be0 100644
+--- a/tests/system/GameTestAccess.hpp
++++ b/tests/system/GameTestAccess.hpp
+@@ -26,7 +26,7 @@ struct GameTestAccess {
+         tick(); // swallow the window's start-up events
+     }
+ 
+-    // The game starts on the HUB island; the menu tests begin from the menu it opens.
++    // The game starts on the HUB; the menu tests begin from the menu it opens.
+     void openMenu() {
+         key(SDL_SCANCODE_ESCAPE);
+     }
+@@ -128,11 +128,18 @@ struct GameTestAccess {
+     SDL_FPoint hubFeet() const {
+         return game->hub_->walker().feet();
+     }
+-    // Stands the panda at a place's destination point.
++    SDL_FRect landmark(const char* place) const {
++        const auto area = game->hub_->landmark(place);
++        EXPECT_TRUE(area) << place;
++        return area.value_or(SDL_FRect{});
++    }
++    void standAt(SDL_FPoint feet) {
++        game->hub_->walker().teleport(feet);
++    }
++    // Stands the panda against a landmark's southern side.
+     void standAt(const char* place) {
+-        const auto at = game->hub_->destination(place);
+-        ASSERT_TRUE(at) << place;
+-        game->hub_->walker().teleport(*at);
++        const SDL_FRect a = landmark(place);
++        standAt({a.x + a.w * 0.5f, a.y + a.h + hub::TopDownWalker::kDepth});
+     }
+     void visit(const char* place) {
+         standAt(place);
+@@ -227,6 +234,16 @@ struct GameTestAccess {
+                              [this] { render(); }, path);
+     }
+     bool debugOverlay() const { return game->debugOverlay_; }
++    // The whole HUB map in one image, however much of it the game's camera shows.
++    void screenshotHubMap(const std::filesystem::path& path) {
++        const int w = static_cast<int>(game->hub_->widthPx());
++        const int h = static_cast<int>(game->hub_->heightPx());
++        test::saveScreenshot(game->window_.get(), w, h, [&] {
++            const Camera whole{static_cast<float>(w), static_cast<float>(h)};
++            game->renderer_->beginFrame({0, 0, 0, 255});
++            game->hub_->render(*game->renderer_, whole, game->hubSheet_);
++        }, path);
++    }
+ 
+     std::unique_ptr<Game> game;
+ };
+diff --git a/tests/system/ScreenshotTest.cpp b/tests/system/ScreenshotTest.cpp
+index 57354f8..0edb271 100644
+--- a/tests/system/ScreenshotTest.cpp
++++ b/tests/system/ScreenshotTest.cpp
+@@ -46,6 +46,7 @@ TEST(Screenshots, EveryMainScreenIsCaptured) {
+     };
+ 
+     shot("hub");
++    g.screenshotHubMap(out / "hub_map.png");
+     for (const auto& [place, name] : {std::pair{"colosseum", "colosseum"},
+                                       {"shop", "item_shop"},
+                                       {"ancient", "ancient_shrine"},
+diff --git a/tests/unit/hub/InteractionTest.cpp b/tests/unit/hub/InteractionTest.cpp
+index 4cac954..36e9843 100644
+--- a/tests/unit/hub/InteractionTest.cpp
++++ b/tests/unit/hub/InteractionTest.cpp
+@@ -7,14 +7,33 @@
+ 
+ using namespace pp::hub;
+ 
+-TEST(Interaction, APlaceIsUsableOnlyWithinReach) {
+-    const std::vector<PlacePoint> points{{Place::Shop, {100.f, 100.f}}};
+-    EXPECT_EQ(placeInReach({100.f, 100.f + kReach}, points), Place::Shop);
+-    EXPECT_FALSE(placeInReach({100.f, 101.f + kReach}, points));
++namespace {
++constexpr float kHalf = TopDownWalker::kHalfWidth;
++constexpr float kDepth = TopDownWalker::kDepth;
++constexpr SDL_FRect kShop{100.f, 100.f, 60.f, 40.f};
++
++// Feet positions that leave a gap of `gap` px on each of the four sides.
++std::vector<SDL_FPoint> around(const SDL_FRect& a, float gap) {
++    return {{a.x + 30.f, a.y - gap},
++            {a.x + 30.f, a.y + a.h + gap + kDepth},
++            {a.x - gap - kHalf, a.y + 20.f},
++            {a.x + a.w + gap + kHalf, a.y + 20.f}};
++}
++} // namespace
++
++TEST(Interaction, APlaceReachesEquallyFarOnEverySide) {
++    const std::vector<PlaceArea> areas{{Place::Shop, kShop}};
++    for (const SDL_FPoint feet : around(kShop, kReach)) {
++        EXPECT_FLOAT_EQ(gapTo(feet, kShop), kReach);
++        EXPECT_EQ(placeInReach(feet, areas), Place::Shop) << feet.x << "," << feet.y;
++    }
++    for (const SDL_FPoint feet : around(kShop, kReach + 1.f))
++        EXPECT_FALSE(placeInReach(feet, areas)) << feet.x << "," << feet.y;
+ }
+ 
+ TEST(Interaction, TheNearestPlaceWins) {
+-    const std::vector<PlacePoint> points{{Place::Shop, {0.f, 0.f}}, {Place::Boat, {40.f, 0.f}}};
+-    EXPECT_EQ(placeInReach({30.f, 0.f}, points), Place::Boat);
+-    EXPECT_EQ(placeInReach({10.f, 0.f}, points), Place::Shop);
++    const std::vector<PlaceArea> areas{{Place::Shop, {0.f, 0.f, 20.f, 20.f}},
++                                       {Place::Boat, {60.f, 0.f, 20.f, 20.f}}};
++    EXPECT_EQ(placeInReach({42.f, 15.f}, areas), Place::Boat);
++    EXPECT_EQ(placeInReach({38.f, 15.f}, areas), Place::Shop);
+ }
+diff --git a/tools/make_hub_art.py b/tools/make_hub_art.py
+index 246d6dc..9c91b35 100644
+--- a/tools/make_hub_art.py
++++ b/tools/make_hub_art.py
+@@ -12,11 +12,13 @@ sys.dont_write_bytecode = True  # no tools/__pycache__ in the repository
+ from make_sample_content import TILE, TILESET_DIR, point_obj, rect_obj, write_png  # noqa: E402
+ 
+ # ---------------------------------------------------------------------------
+-# HUB island (top down). Gids: 1 grass, 2 flowers, 3 path, 4 plaza, 5 water, 6 tree, 7 dock.
++# The HUB (top down): a town ringed by mountains, with a port through the western wall.
++# Gids: 1 grass, 2 flowers, 3 path, 4 plaza, 5 water, 6 mountain, 7 dock, 8 foundation.
+ # ---------------------------------------------------------------------------
+ HUB_DIR = "assets/hub"
+-HUB_W, HUB_H = 40, 30
+-GRASS_T, FLOWERS, PATH, PLAZA, WATER, TREE, DOCK = range(1, 8)
++HUB_W, HUB_H = 32, 22
++GRASS_T, FLOWERS, PATH, PLAZA, WATER, MOUNTAIN, DOCK, FOUNDATION = range(1, 9)
++TILE_KINDS = 8
+ 
+ 
+ def write_hub_tiles():
+@@ -29,7 +31,7 @@ def write_hub_tiles():
+             row = []
+             for x in range(TILE):
+                 n = rnd(x // 2, y // 2, kind)
+-                if kind in (GRASS_T, FLOWERS, TREE):
++                if kind in (GRASS_T, FLOWERS):
+                     c = (122, 164, 92) if n > 14 else (106, 148, 80)
+                     if (x * 7 + y * 3) % 23 == 0 and y % 9 < 3:  # tufts
+                         c = (92, 134, 70)
+@@ -48,28 +50,32 @@ def write_hub_tiles():
+                     c = (72, 132, 160)
+                     if (y % 12 == 3 and 4 <= x % 20 < 14) or (y % 12 == 9 and 14 <= x % 20 < 19):
+                         c = (150, 200, 214)
+-                elif kind == TREE:  # a clump of bamboo
+-                    for bx in (6, 15, 24):
+-                        top = 2 if bx == 15 else 7
+-                        if bx <= x < bx + 4 and top <= y < 30:
+-                            c = (36, 66, 44) if y % 9 == 0 or x == bx else (70, 116, 62)
+-                        if abs(y - top - 2) <= 1 and bx - 4 <= x < bx + 8:
+-                            c = (52, 96, 56)
++                elif kind == MOUNTAIN:  # a peak: lit western face, shaded eastern face
++                    c = (104, 98, 102) if n > 20 else (92, 86, 92)
++                    half = (y * 3) // 5  # widens downwards
++                    if 15 - half <= x <= 16 + half and 5 <= y:
++                        c = (150, 140, 134) if x <= 15 else (116, 106, 108)
++                        if y < 11:
++                            c = (214, 214, 218) if x <= 15 else (176, 180, 192)
++                        elif n > 88:
++                            c = (86, 78, 84)
+                 elif kind == DOCK:
+                     c = (150, 104, 62) if y % 8 else (96, 64, 40)
+                     if x in (2, 29) and y % 8 == 4:
+                         c = (60, 42, 30)
++                elif kind == FOUNDATION:  # dressed stone under a building
++                    c = (146, 138, 128) if y % 16 and (x + 8 * (y // 16)) % 32 else (112, 104, 98)
+                 row.append(c + (255,))
+             rows.append(row)
+         return rows
+ 
+-    tiles = [tile(k) for k in range(1, 8)]
+-    write_png(f"{TILESET_DIR}/hub_tiles.png", TILE * 7, TILE,
++    tiles = [tile(k) for k in range(1, TILE_KINDS + 1)]
++    write_png(f"{TILESET_DIR}/hub_tiles.png", TILE * TILE_KINDS, TILE,
+               [[px for t in tiles for px in t[y]] for y in range(TILE)])
+     with open(f"{TILESET_DIR}/hub.tsj", "w") as f:
+-        json.dump({"columns": 7, "image": "hub_tiles.png", "imageheight": TILE,
+-                   "imagewidth": TILE * 7, "margin": 0, "spacing": 0, "name": "hub",
+-                   "tilecount": 7, "tilewidth": TILE, "tileheight": TILE, "type": "tileset",
++        json.dump({"columns": TILE_KINDS, "image": "hub_tiles.png", "imageheight": TILE,
++                   "imagewidth": TILE * TILE_KINDS, "margin": 0, "spacing": 0, "name": "hub",
++                   "tilecount": TILE_KINDS, "tilewidth": TILE, "tileheight": TILE, "type": "tileset",
+                    "version": "1.10", "tiledversion": "1.10.2"}, f, indent=1)
+ 
+ 
+@@ -196,35 +202,41 @@ def write_hub():
+     write_hub_tiles()
+     write_hub_art()
+     os.makedirs(HUB_DIR, exist_ok=True)
+-    ground = [[WATER] * HUB_W for _ in range(HUB_H)]
++    ground = [[MOUNTAIN] * HUB_W for _ in range(HUB_H)]
+ 
+     def fill(c0, r0, c1, r1, kind):
++        """Paints the tiles from column c0 to c1 and row r0 to r1, both ends included."""
+         for r in range(r0, r1 + 1):
+             for c in range(c0, c1 + 1):
+                 ground[r][c] = kind
+ 
+-    # A rounded island with a ring of bamboo on its shore.
+-    for r in range(HUB_H):
+-        for c in range(HUB_W):
+-            d = ((c + .5 - 20) / 17.5) ** 4 + ((r + .5 - 15) / 13.0) ** 4
+-            if d <= 1.0:
+-                if d > 0.62:
+-                    ground[r][c] = TREE
+-                else:
+-                    ground[r][c] = FLOWERS if (c * 7 + r * 13) % 17 == 0 else GRASS_T
+-    for c, r in ((9, 8), (10, 8), (9, 9), (29, 8), (30, 8), (30, 9), (9, 21), (10, 22),
+-                 (29, 21), (30, 21), (14, 7), (26, 22), (13, 22), (27, 7)):
+-        ground[r][c] = TREE
+-
+-    fill(15, 11, 24, 18, PLAZA)
+-    fill(18, 6, 21, 10, PATH)    # north
+-    fill(25, 13, 31, 16, PATH)   # east
+-    fill(18, 19, 21, 23, PATH)   # south
+-    fill(8, 13, 14, 16, PATH)    # west
+-    fill(16, 3, 23, 5, PLAZA)    # colosseum forecourt
+-    fill(30, 11, 34, 17, PLAZA)  # shop yard
+-    fill(16, 23, 23, 26, PLAZA)  # ancient's clearing
+-    fill(2, 14, 7, 15, DOCK)     # jetty out over the water
++    # The town, enclosed by two tiles of mountain (columns 5-6 form the western wall).
++    fill(7, 2, 29, 19, GRASS_T)
++    for r in range(2, 20):
++        for c in range(7, 30):
++            if (c * 7 + r * 13) % 17 == 0:
++                ground[r][c] = FLOWERS
++
++    # The harbour beyond the western wall, and the gap that leads to it.
++    fill(0, 2, 4, 19, WATER)
++    fill(5, 9, 6, 12, PATH)
++    # The rocky outcropping that shelters the pier.
++    fill(2, 8, 4, 8, MOUNTAIN)
++    fill(2, 13, 4, 13, MOUNTAIN)
++    fill(3, 7, 4, 7, MOUNTAIN)
++    fill(3, 14, 4, 14, MOUNTAIN)
++    fill(4, 6, 4, 6, MOUNTAIN)
++    fill(4, 15, 4, 15, MOUNTAIN)
++    # The pier: a landing with an arm along each side of the boat.
++    fill(4, 9, 4, 12, DOCK)
++    fill(1, 9, 3, 9, DOCK)
++    fill(1, 12, 3, 12, DOCK)
++
++    fill(13, 8, 23, 14, PLAZA)   # central square
++    fill(7, 9, 12, 12, PATH)     # west, to the port
++    fill(17, 7, 19, 7, PATH)     # north, to the colosseum
++    fill(24, 10, 24, 11, PATH)   # east, to the shop
++    fill(17, 14, 19, 14, PATH)   # south, to the shrine
+ 
+     objects, oid = [], 1
+ 
+@@ -237,16 +249,19 @@ def write_hub():
+     def px(v):
+         return int(v * TILE)
+ 
+-    add(point_obj(0, "spawn", "PlayerSpawn", px(20), px(17.5)))
+-    # Landmarks: the rectangle is the solid footprint; the art may rise above it.
+-    for name, x, y, w, h in (("monument", 19, 13, 2, 2), ("colosseum", 17, 2, 6, 2),
+-                             ("shop", 32, 11.5, 3, 2.5), ("ancient", 18.5, 25, 3, 1.5),
+-                             ("boat", 0.25, 15.9, 4, 1.6)):
++    add(point_obj(0, "spawn", "PlayerSpawn", px(18.5), px(13.5)))
++    # Landmarks: the rectangle is the solid footprint; the art may rise above it. Each one is
++    # used from anywhere close to its footprint, so keep walking room around them.
++    landmarks = (("monument", 17.5, 10, 2, 2), ("colosseum", 13, 3, 11, 4),
++                 ("shop", 25, 9, 3, 4), ("ancient", 16, 15, 5, 3),
++                 ("boat", 1, 10, 3, 2))
++    for name, x, y, w, h in landmarks:
+         add(rect_obj(0, name, "Landmark", px(x), px(y), px(w), px(h)))
+-    # Where each destination is used from (interactions arrive in Phase 6).
+-    for name, x, y in (("monument", 20, 15.6), ("colosseum", 20, 4.6), ("shop", 33.5, 14.6),
+-                       ("ancient", 20, 24.6), ("boat", 4.2, 15.6)):
+-        add(point_obj(0, name, "Destination", px(x), px(y)))
++        if name not in ("boat", "monument"):  # show the ground a building stands on
++            for r in range(HUB_H):
++                for c in range(HUB_W):
++                    if x <= c + .5 < x + w and y <= r + .5 < y + h:
++                        ground[r][c] = FOUNDATION
+ 
+     def layer(lid, name, solid, keep):
+         return {"id": lid, "name": name, "type": "tilelayer", "x": 0, "y": 0,
+@@ -254,7 +269,7 @@ def write_hub():
+                 "properties": [{"name": "solid", "type": "bool", "value": solid}],
+                 "data": [g if keep(g) else 0 for row in ground for g in row]}
+ 
+-    blocking = (WATER, TREE)
++    blocking = (WATER, MOUNTAIN)
+     data = {"compressionlevel": -1, "infinite": False, "width": HUB_W, "height": HUB_H,
+             "tilewidth": TILE, "tileheight": TILE, "orientation": "orthogonal",
+             "renderorder": "right-down", "type": "map", "version": "1.10",
+             

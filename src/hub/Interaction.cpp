@@ -1,5 +1,6 @@
 #include "hub/Interaction.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace pp::hub {
@@ -24,14 +25,23 @@ const char* actionText(Place place) {
     return "";
 }
 
-std::optional<Place> placeInReach(SDL_FPoint feet, std::span<const PlacePoint> points) {
+float gapTo(SDL_FPoint feet, const SDL_FRect& footprint) {
+    const SDL_FRect body = TopDownWalker::footprint(feet);
+    const float dx =
+        std::max({footprint.x - (body.x + body.w), body.x - (footprint.x + footprint.w), 0.f});
+    const float dy =
+        std::max({footprint.y - (body.y + body.h), body.y - (footprint.y + footprint.h), 0.f});
+    return std::hypot(dx, dy);
+}
+
+std::optional<Place> placeInReach(SDL_FPoint feet, std::span<const PlaceArea> areas) {
     std::optional<Place> best;
-    float bestDistance = kReach;
-    for (const PlacePoint& p : points) {
-        const float d = std::hypot(p.at.x - feet.x, p.at.y - feet.y);
-        if (d <= bestDistance) {
-            best = p.place;
-            bestDistance = d;
+    float bestGap = kReach;
+    for (const PlaceArea& a : areas) {
+        const float gap = gapTo(feet, a.footprint);
+        if (gap <= bestGap) {
+            best = a.place;
+            bestGap = gap;
         }
     }
     return best;

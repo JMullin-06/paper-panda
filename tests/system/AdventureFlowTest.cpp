@@ -92,18 +92,18 @@ TEST_F(AdventureFlow, KeyboardOnly) {
     ASSERT_EQ(g.state(), State::Hub);
     g.progress().recordCoin("bamboo_forest", 1, 900, 50); // pocket money for the shop
 
-    // Item Shop, on foot.
-    walk({{900.f, spawn.y}, {900.f, 467.f}, {1072.f, 467.f}});
+    // Item Shop, on foot, from its western side.
+    walk({{780.f, spawn.y}, {780.f, 360.f}});
     g.key(SDL_SCANCODE_E);
     ASSERT_EQ(g.state(), State::Shop);
     choose("Jade Fur");
     EXPECT_TRUE(g.progress().ownsCosmetic("jade"));
     g.key(SDL_SCANCODE_ESCAPE);
     ASSERT_EQ(g.state(), State::Hub);
-    backTo({{900.f, 467.f}, {900.f, spawn.y}, {spawn.x, spawn.y}});
+    backTo({{780.f, spawn.y}, {spawn.x, spawn.y}});
 
-    // The Ancient.
-    walk({{spawn.x, 787.f}});
+    // The Ancient Shrine, from the north.
+    walk({{spawn.x, 470.f}});
     g.key(SDL_SCANCODE_E);
     ASSERT_EQ(g.state(), State::Ancient);
     g.key(SDL_SCANCODE_RETURN);
@@ -111,14 +111,14 @@ TEST_F(AdventureFlow, KeyboardOnly) {
     backTo({{spawn.x, spawn.y}});
 
     // The Colosseum, sealed for now.
-    walk({{540.f, spawn.y}, {540.f, 180.f}, {640.f, 180.f}, {640.f, 148.f}});
+    walk({{500.f, spawn.y}, {500.f, 250.f}});
     g.key(SDL_SCANCODE_E);
     ASSERT_EQ(g.state(), State::Colosseum);
     g.key(SDL_SCANCODE_ESCAPE);
-    backTo({{640.f, 180.f}, {540.f, 180.f}, {540.f, spawn.y}});
+    backTo({{500.f, spawn.y}, {spawn.x, spawn.y}});
 
     // Boat -> map -> level select -> Island 1.
-    walk({{480.f, spawn.y}, {480.f, 499.f}, {140.f, 499.f}});
+    walk({{500.f, spawn.y}, {500.f, 350.f}, {140.f, 350.f}});
     g.key(SDL_SCANCODE_E);
     ASSERT_EQ(g.state(), State::Map);
     ASSERT_EQ(g.label(), kIsland);
@@ -265,6 +265,34 @@ TEST_F(AdventureFlow, EveryWindowShapeHitsTheRightRowInBothScalingModes) {
             g.click("Continue");
             ASSERT_EQ(g.state(), State::Hub);
             g.render();
+        }
+    }
+}
+
+TEST_F(AdventureFlow, EveryPlaceOpensFromEverySideByKeyAndByClickingThePrompt) {
+    const float half = hub::TopDownWalker::kHalfWidth, depth = hub::TopDownWalker::kDepth;
+    for (const auto& [place, screen] :
+         {std::pair{"colosseum", State::Colosseum}, std::pair{"shop", State::Shop},
+          std::pair{"ancient", State::Ancient}, std::pair{"boat", State::Map}}) {
+        const SDL_FRect a = g.landmark(place);
+        const float cx = a.x + a.w * 0.5f, cy = a.y + a.h * 0.5f;
+        std::vector<SDL_FPoint> sides{{cx, a.y}, {cx, a.y + a.h + depth}, {a.x + a.w + half, cy}};
+        if (screen != State::Map) // open water lies west of the boat
+            sides.push_back({a.x - half, cy});
+        for (const SDL_FPoint side : sides) {
+            SCOPED_TRACE(std::string(place) + " " + std::to_string(side.x) + "," +
+                         std::to_string(side.y));
+            g.standAt(side);
+            g.tick();
+            g.key(SDL_SCANCODE_E);
+            ASSERT_EQ(g.state(), screen);
+            g.key(SDL_SCANCODE_ESCAPE);
+            ASSERT_EQ(g.state(), State::Hub);
+            g.move(GameTestAccess::hubPrompt());
+            g.click(GameTestAccess::hubPrompt());
+            ASSERT_EQ(g.state(), screen);
+            g.key(SDL_SCANCODE_ESCAPE);
+            ASSERT_EQ(g.state(), State::Hub);
         }
     }
 }

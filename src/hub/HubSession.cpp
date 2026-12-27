@@ -12,7 +12,7 @@ namespace pp::hub {
 namespace {
 
 // assets/sprites/hub_landmarks.png: one frame per landmark, in this order, standing on the
-// bottom edge and centred. Written by tools/make_sample_content.py.
+// bottom edge and centred. Written by tools/make_hub_art.py.
 constexpr int kArtW = 208, kArtH = 128;
 constexpr const char* kArtNames[] = {"colosseum", "shop", "ancient", "boat", "monument"};
 
@@ -38,10 +38,10 @@ HubSession::HubSession(Renderer& renderer, const std::filesystem::path& mapFile)
     if (blocked(TopDownWalker::footprint(walker_.feet())))
         throw std::runtime_error(mapFile.string() + ": the HUB spawn is inside something solid");
     for (const Place place : kPlaces) {
-        const auto at = destination(mapName(place));
-        if (!at)
-            throw std::runtime_error(mapFile.string() + ": no destination for " + mapName(place));
-        places_.push_back({place, *at});
+        const auto footprint = landmark(mapName(place));
+        if (!footprint)
+            throw std::runtime_error(mapFile.string() + ": no landmark for " + mapName(place));
+        places_.push_back({place, *footprint});
     }
 }
 
@@ -67,7 +67,7 @@ void HubSession::update(const InputManager& in, float dt) {
 void HubSession::render(Renderer& r, const Camera& cam, const SpriteSheet& walker) const {
     level_.render(r, cam);
     const SDL_FPoint feet = walker_.feet();
-    const auto landmark = [&](const Landmark& l) {
+    const auto drawLandmark = [&](const Landmark& l) {
         const float cx = l.footprint.x + l.footprint.w * 0.5f;
         const float base = l.footprint.y + l.footprint.h;
         // The boat rides the water.
@@ -81,29 +81,22 @@ void HubSession::render(Renderer& r, const Camera& cam, const SpriteSheet& walke
     // Whatever stands further up the screen than the panda is drawn behind it.
     for (const Landmark& l : landmarks_)
         if (l.footprint.y + l.footprint.h <= feet.y)
-            landmark(l);
+            drawLandmark(l);
     r.fillRect({feet.x - 10.f, feet.y - 4.f, 20.f, 5.f}, {0, 0, 0, 70}, cam); // shadow
     r.drawSprite(walker, walker_.frame(), feet.x - 16.f, feet.y - 30.f, walker_.flipped(), cam);
     for (const Landmark& l : landmarks_)
         if (l.footprint.y + l.footprint.h > feet.y)
-            landmark(l);
-    // Bamboo leaves drifting across the island.
-    for (int i = 0; i < 24; ++i) {
-        const float x = std::fmod(static_cast<float>(i) * 197.f + time_ * 14.f, widthPx());
-        const float y = std::fmod(static_cast<float>(i) * 131.f + time_ * 9.f, heightPx());
-        const float sway = std::sin(time_ * 2.f + static_cast<float>(i)) * 5.f;
-        r.fillRect({x + sway, y, 5.f, 2.f}, {168, 196, 110, 190}, cam);
-    }
+            drawLandmark(l);
 }
 
 std::optional<Place> HubSession::placeInReach() const {
     return hub::placeInReach(walker_.feet(), places_);
 }
 
-std::optional<SDL_FPoint> HubSession::destination(std::string_view name) const {
-    for (const TiledObject* o : level_.objectsOfType("Destination"))
-        if (o->name == name)
-            return SDL_FPoint{o->bounds.x, o->bounds.y};
+std::optional<SDL_FRect> HubSession::landmark(std::string_view name) const {
+    for (const Landmark& l : landmarks_)
+        if (l.name == name)
+            return l.footprint;
     return std::nullopt;
 }
 

@@ -12,11 +12,13 @@ sys.dont_write_bytecode = True  # no tools/__pycache__ in the repository
 from make_sample_content import TILE, TILESET_DIR, point_obj, rect_obj, write_png  # noqa: E402
 
 # ---------------------------------------------------------------------------
-# HUB island (top down). Gids: 1 grass, 2 flowers, 3 path, 4 plaza, 5 water, 6 tree, 7 dock.
+# The HUB (top down): a town ringed by mountains, with a port through the western wall.
+# Gids: 1 grass, 2 flowers, 3 path, 4 plaza, 5 water, 6 mountain, 7 dock, 8 foundation.
 # ---------------------------------------------------------------------------
 HUB_DIR = "assets/hub"
-HUB_W, HUB_H = 40, 30
-GRASS_T, FLOWERS, PATH, PLAZA, WATER, TREE, DOCK = range(1, 8)
+HUB_W, HUB_H = 32, 22
+GRASS_T, FLOWERS, PATH, PLAZA, WATER, MOUNTAIN, DOCK, FOUNDATION = range(1, 9)
+TILE_KINDS = 8
 
 
 def write_hub_tiles():
@@ -29,7 +31,7 @@ def write_hub_tiles():
             row = []
             for x in range(TILE):
                 n = rnd(x // 2, y // 2, kind)
-                if kind in (GRASS_T, FLOWERS, TREE):
+                if kind in (GRASS_T, FLOWERS):
                     c = (122, 164, 92) if n > 14 else (106, 148, 80)
                     if (x * 7 + y * 3) % 23 == 0 and y % 9 < 3:  # tufts
                         c = (92, 134, 70)
@@ -48,28 +50,32 @@ def write_hub_tiles():
                     c = (72, 132, 160)
                     if (y % 12 == 3 and 4 <= x % 20 < 14) or (y % 12 == 9 and 14 <= x % 20 < 19):
                         c = (150, 200, 214)
-                elif kind == TREE:  # a clump of bamboo
-                    for bx in (6, 15, 24):
-                        top = 2 if bx == 15 else 7
-                        if bx <= x < bx + 4 and top <= y < 30:
-                            c = (36, 66, 44) if y % 9 == 0 or x == bx else (70, 116, 62)
-                        if abs(y - top - 2) <= 1 and bx - 4 <= x < bx + 8:
-                            c = (52, 96, 56)
+                elif kind == MOUNTAIN:  # a peak: lit western face, shaded eastern face
+                    c = (104, 98, 102) if n > 20 else (92, 86, 92)
+                    half = (y * 3) // 5  # widens downwards
+                    if 15 - half <= x <= 16 + half and 5 <= y:
+                        c = (150, 140, 134) if x <= 15 else (116, 106, 108)
+                        if y < 11:
+                            c = (214, 214, 218) if x <= 15 else (176, 180, 192)
+                        elif n > 88:
+                            c = (86, 78, 84)
                 elif kind == DOCK:
                     c = (150, 104, 62) if y % 8 else (96, 64, 40)
                     if x in (2, 29) and y % 8 == 4:
                         c = (60, 42, 30)
+                elif kind == FOUNDATION:  # dressed stone under a building
+                    c = (146, 138, 128) if y % 16 and (x + 8 * (y // 16)) % 32 else (112, 104, 98)
                 row.append(c + (255,))
             rows.append(row)
         return rows
 
-    tiles = [tile(k) for k in range(1, 8)]
-    write_png(f"{TILESET_DIR}/hub_tiles.png", TILE * 7, TILE,
+    tiles = [tile(k) for k in range(1, TILE_KINDS + 1)]
+    write_png(f"{TILESET_DIR}/hub_tiles.png", TILE * TILE_KINDS, TILE,
               [[px for t in tiles for px in t[y]] for y in range(TILE)])
     with open(f"{TILESET_DIR}/hub.tsj", "w") as f:
-        json.dump({"columns": 7, "image": "hub_tiles.png", "imageheight": TILE,
-                   "imagewidth": TILE * 7, "margin": 0, "spacing": 0, "name": "hub",
-                   "tilecount": 7, "tilewidth": TILE, "tileheight": TILE, "type": "tileset",
+        json.dump({"columns": TILE_KINDS, "image": "hub_tiles.png", "imageheight": TILE,
+                   "imagewidth": TILE * TILE_KINDS, "margin": 0, "spacing": 0, "name": "hub",
+                   "tilecount": TILE_KINDS, "tilewidth": TILE, "tileheight": TILE, "type": "tileset",
                    "version": "1.10", "tiledversion": "1.10.2"}, f, indent=1)
 
 
@@ -196,35 +202,41 @@ def write_hub():
     write_hub_tiles()
     write_hub_art()
     os.makedirs(HUB_DIR, exist_ok=True)
-    ground = [[WATER] * HUB_W for _ in range(HUB_H)]
+    ground = [[MOUNTAIN] * HUB_W for _ in range(HUB_H)]
 
     def fill(c0, r0, c1, r1, kind):
+        """Paints the tiles from column c0 to c1 and row r0 to r1, both ends included."""
         for r in range(r0, r1 + 1):
             for c in range(c0, c1 + 1):
                 ground[r][c] = kind
 
-    # A rounded island with a ring of bamboo on its shore.
-    for r in range(HUB_H):
-        for c in range(HUB_W):
-            d = ((c + .5 - 20) / 17.5) ** 4 + ((r + .5 - 15) / 13.0) ** 4
-            if d <= 1.0:
-                if d > 0.62:
-                    ground[r][c] = TREE
-                else:
-                    ground[r][c] = FLOWERS if (c * 7 + r * 13) % 17 == 0 else GRASS_T
-    for c, r in ((9, 8), (10, 8), (9, 9), (29, 8), (30, 8), (30, 9), (9, 21), (10, 22),
-                 (29, 21), (30, 21), (14, 7), (26, 22), (13, 22), (27, 7)):
-        ground[r][c] = TREE
+    # The town, enclosed by two tiles of mountain (columns 5-6 form the western wall).
+    fill(7, 2, 29, 19, GRASS_T)
+    for r in range(2, 20):
+        for c in range(7, 30):
+            if (c * 7 + r * 13) % 17 == 0:
+                ground[r][c] = FLOWERS
 
-    fill(15, 11, 24, 18, PLAZA)
-    fill(18, 6, 21, 10, PATH)    # north
-    fill(25, 13, 31, 16, PATH)   # east
-    fill(18, 19, 21, 23, PATH)   # south
-    fill(8, 13, 14, 16, PATH)    # west
-    fill(16, 3, 23, 5, PLAZA)    # colosseum forecourt
-    fill(30, 11, 34, 17, PLAZA)  # shop yard
-    fill(16, 23, 23, 26, PLAZA)  # ancient's clearing
-    fill(2, 14, 7, 15, DOCK)     # jetty out over the water
+    # The harbour beyond the western wall, and the gap that leads to it.
+    fill(0, 2, 4, 19, WATER)
+    fill(5, 9, 6, 12, PATH)
+    # The rocky outcropping that shelters the pier.
+    fill(2, 8, 4, 8, MOUNTAIN)
+    fill(2, 13, 4, 13, MOUNTAIN)
+    fill(3, 7, 4, 7, MOUNTAIN)
+    fill(3, 14, 4, 14, MOUNTAIN)
+    fill(4, 6, 4, 6, MOUNTAIN)
+    fill(4, 15, 4, 15, MOUNTAIN)
+    # The pier: a landing with an arm along each side of the boat.
+    fill(4, 9, 4, 12, DOCK)
+    fill(1, 9, 3, 9, DOCK)
+    fill(1, 12, 3, 12, DOCK)
+
+    fill(13, 8, 23, 14, PLAZA)   # central square
+    fill(7, 9, 12, 12, PATH)     # west, to the port
+    fill(17, 7, 19, 7, PATH)     # north, to the colosseum
+    fill(24, 10, 24, 11, PATH)   # east, to the shop
+    fill(17, 14, 19, 14, PATH)   # south, to the shrine
 
     objects, oid = [], 1
 
@@ -237,16 +249,19 @@ def write_hub():
     def px(v):
         return int(v * TILE)
 
-    add(point_obj(0, "spawn", "PlayerSpawn", px(20), px(17.5)))
-    # Landmarks: the rectangle is the solid footprint; the art may rise above it.
-    for name, x, y, w, h in (("monument", 19, 13, 2, 2), ("colosseum", 17, 2, 6, 2),
-                             ("shop", 32, 11.5, 3, 2.5), ("ancient", 18.5, 25, 3, 1.5),
-                             ("boat", 0.25, 15.9, 4, 1.6)):
+    add(point_obj(0, "spawn", "PlayerSpawn", px(18.5), px(13.5)))
+    # Landmarks: the rectangle is the solid footprint; the art may rise above it. Each one is
+    # used from anywhere close to its footprint, so keep walking room around them.
+    landmarks = (("monument", 17.5, 10, 2, 2), ("colosseum", 13, 3, 11, 4),
+                 ("shop", 25, 9, 3, 4), ("ancient", 16, 15, 5, 3),
+                 ("boat", 1, 10, 3, 2))
+    for name, x, y, w, h in landmarks:
         add(rect_obj(0, name, "Landmark", px(x), px(y), px(w), px(h)))
-    # Where each destination is used from (interactions arrive in Phase 6).
-    for name, x, y in (("monument", 20, 15.6), ("colosseum", 20, 4.6), ("shop", 33.5, 14.6),
-                       ("ancient", 20, 24.6), ("boat", 4.2, 15.6)):
-        add(point_obj(0, name, "Destination", px(x), px(y)))
+        if name not in ("boat", "monument"):  # show the ground a building stands on
+            for r in range(HUB_H):
+                for c in range(HUB_W):
+                    if x <= c + .5 < x + w and y <= r + .5 < y + h:
+                        ground[r][c] = FOUNDATION
 
     def layer(lid, name, solid, keep):
         return {"id": lid, "name": name, "type": "tilelayer", "x": 0, "y": 0,
@@ -254,7 +269,7 @@ def write_hub():
                 "properties": [{"name": "solid", "type": "bool", "value": solid}],
                 "data": [g if keep(g) else 0 for row in ground for g in row]}
 
-    blocking = (WATER, TREE)
+    blocking = (WATER, MOUNTAIN)
     data = {"compressionlevel": -1, "infinite": False, "width": HUB_W, "height": HUB_H,
             "tilewidth": TILE, "tileheight": TILE, "orientation": "orthogonal",
             "renderorder": "right-down", "type": "map", "version": "1.10",
