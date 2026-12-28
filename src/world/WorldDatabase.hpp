@@ -14,7 +14,8 @@ struct WorldDef {
     std::string levelPattern; // contains the token "{NN}" for the 2-digit level number
     std::string mapPiece;     // id (items.json) of the map piece this world's boss drops; may be empty
 
-    float mapX = 0.f, mapY = 0.f; // where the island sits on the adventure map (640x360)
+    // The island's piece of the adventure map: a cell of its 3x3 grid. (1, 1) is the HUB.
+    int mapCol = 0, mapRow = 1;
 
     // 1-based level number.
     std::string levelPath(int levelNumber) const;

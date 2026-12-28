@@ -101,3 +101,32 @@ TEST(MapScreen, AClickNeedsPressAndReleaseOnTheSameIsland) {
     EXPECT_TRUE(click(mid(0), mid(0)).activated);
     EXPECT_TRUE(click(mid(8), mid(8)).activated);
 }
+
+TEST(MapScreen, ThePiecesRingTheHubAndNeverShareACell) {
+    Map m;
+    std::set<std::pair<int, int>> cells;
+    for (const WorldDef& w : m.db.worlds()) {
+        EXPECT_TRUE(w.mapCol >= 0 && w.mapCol <= 2 && w.mapRow >= 0 && w.mapRow <= 2) << w.id;
+        EXPECT_FALSE(w.mapCol == 1 && w.mapRow == 1) << w.id << " covers the HUB";
+        cells.insert({w.mapCol, w.mapRow});
+    }
+    EXPECT_EQ(cells.size(), 8u);
+    EXPECT_EQ(m.db.worlds()[0].mapCol, 0) << "island 1 lies west, off the port";
+    EXPECT_EQ(m.db.worlds()[0].mapRow, 1);
+}
+
+TEST(MapScreen, EachPieceRestoresItsIslandAndSketchesTheNext) {
+    using screens::IslandState;
+    Map m;
+    for (std::size_t found = 0; found <= 8; ++found) {
+        for (std::size_t i = 0; i < 8; ++i) {
+            const IslandState expected = i < found    ? IslandState::Restored
+                                         : i == found ? IslandState::Sketched
+                                                      : IslandState::Missing;
+            EXPECT_EQ(screens::islandState(m.db, m.progress, i), expected) << found << ' ' << i;
+        }
+        EXPECT_EQ(screens::mapTitle(m.db, m.progress),
+                  "Adventure Map - (" + std::to_string(found) + "/8 Pieces Found)");
+        if (found < 8) m.progress.addMapPiece(m.db.worlds()[found].mapPiece);
+    }
+}

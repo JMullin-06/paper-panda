@@ -53,6 +53,15 @@ UiThemes::UiThemes(Renderer& renderer, const std::filesystem::path& dir) {
     shrine.locked = {58, 52, 92, 255};
     shrine.wash = {14, 6, 42, 160};
     set(ThemeId::Shrine, "shrine", std::move(shrine));
+
+    UiTheme boat; // sailcloth, sea blue and rope
+    boat.paper = {236, 240, 228, 255};
+    boat.frame = {48, 74, 96, 255};
+    boat.trim = {196, 164, 108, 255};
+    boat.title = {30, 72, 104, 255};
+    boat.selected = {250, 214, 122, 255};
+    boat.pressed = {222, 170, 80, 255};
+    set(ThemeId::Boat, "boat", std::move(boat));
 }
 
 } // namespace pp

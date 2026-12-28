@@ -13,7 +13,7 @@ import os
 import sys
 
 sys.dont_write_bytecode = True
-from make_hub_art import CREAM, DOOR, GOLD, INK, RED, Canvas, rnd, shade  # noqa: E402
+from make_hub_art import CREAM, DOOR, GOLD, INK, RED, Canvas, art_boat, rnd, shade  # noqa: E402
 from make_sample_content import write_png  # noqa: E402
 
 OUT = "assets/ui"
@@ -283,11 +283,70 @@ def shrine_side():
     return a
 
 
+# --- Boat: the harbour, the pier and the moored boat ----------------------------------------
+PIER_WOOD, PIER_ROPE = (136, 96, 60), (214, 190, 140)
+
+
+def mooring_post(a, x, y, h):
+    a.block(x, y, 10, h, PIER_WOOD)
+    a.block(x - 2, y - 4, 14, 4, shade(PIER_WOOD, 24))
+    for k in (8, 12, 16):
+        a.rect(x, y + k, 10, 2, PIER_ROPE)
+
+
+def boat_page():
+    a = Canvas(640, 360)
+    for y in range(180):
+        a.rect(0, y, 640, 1, (164 + y // 5, 200 + y // 9, 220 - y // 12))
+    for apex, top, half in ((30, 108, 90), (600, 96, 100), (330, 130, 120)):
+        a.poly([(apex - half, 180), (apex, top), (apex + half, 180)], (108, 112, 138))
+    for y in range(180, 360):
+        a.rect(0, y, 640, 1, (58, 122 - (y - 180) // 5, 158 - (y - 180) // 4))
+    for y in range(190, 356, 11):
+        for x in range((y * 7) % 37, 640, 46):
+            a.rect(x, y, 12, 1, (150, 198, 214))
+    for x in range(0, 100, 14):  # the pier on the left
+        a.block(x, 262, 12, 20, shade(PIER_WOOD, -(x % 3) * 6))
+    for x in (8, 46, 80):
+        mooring_post(a, x, 250, 70)
+    lantern(a, 22, 214)
+    boat = art_boat()  # the same boat that waits at the end of the HUB's pier
+    for y in range(128):
+        for x in range(112):
+            if boat.px[y][x][3]:
+                a.put(540 + x, 176 + y, boat.px[y][x])
+    for x in range(536, 640, 24):
+        a.rect(x, 303, 14, 2, (222, 236, 240))
+    return a
+
+
+def boat_crest():
+    a = Canvas(40, 24)
+    for i in range(0, 360, 45):
+        c, s = math.cos(math.radians(i)), math.sin(math.radians(i))
+        a.line(20, 11, 20 + round(c * 11), 11 + round(s * 11), PIER_WOOD, 2)
+    a.paint(lambda x, y: GOLD if 6 <= math.hypot(x - 21, y - 12) < 8.5
+            or math.hypot(x - 21, y - 12) < 2.5 else None)
+    a.outline()
+    return a
+
+
+def boat_side():
+    a = Canvas(32, 240)
+    mooring_post(a, 11, 10, 222)
+    for y in range(40, 220, 36):
+        a.line(11, y, 20, y + 12, PIER_ROPE, 2)
+    a.block(5, 232, 22, 6, shade(PIER_WOOD, -30))
+    a.outline()
+    return a
+
+
 ART = {
     "hub": (hub_page, hub_crest, hub_side),
     "shop": (shop_page, shop_crest, shop_side),
     "colosseum": (colosseum_page, colosseum_crest, colosseum_side),
     "shrine": (shrine_page, shrine_crest, shrine_side),
+    "boat": (boat_page, boat_crest, boat_side),
 }
 
 

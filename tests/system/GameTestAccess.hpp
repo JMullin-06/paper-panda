@@ -183,6 +183,9 @@ struct GameTestAccess {
         game->session_->player().teleportToFeet(*at);
         tick(3);
     }
+    float revealProgress() const { return game->mapReveal_.progress; }
+    std::size_t revealing() const { return game->mapReveal_.islands.size(); }
+    bool hasBackdrop() const { return game->backdrop_ != nullptr; }
     int levelNumber() const { return game->levelNumber_; }
     std::string levelFur() const { return game->progress_.equippedCosmetic(); }
     void startFirstLevel() {

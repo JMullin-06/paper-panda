@@ -8,7 +8,7 @@
 
 namespace pp {
 
-enum class ThemeId { Plain, Hub, Shop, Colosseum, Shrine };
+enum class ThemeId { Plain, Hub, Shop, Colosseum, Shrine, Boat };
 
 struct UiTheme {
     // The defaults are the plain look, used by screens without a place of their own.
@@ -39,7 +39,7 @@ class UiThemes {
     }
 
   private:
-    std::array<UiTheme, 5> themes_;
+    std::array<UiTheme, 6> themes_;
 };
 
 } // namespace pp

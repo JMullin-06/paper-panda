@@ -2,69 +2,64 @@
 
 #include "core/Camera.hpp"
 #include "ui/SelectMenus.hpp"
+#include "ui/screens/TabbedList.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace pp::screens {
 
 namespace {
 constexpr float kW = 640.f, kH = 360.f;
-constexpr float kHalfW = 36.f, kHalfH = 24.f; // half of an island's click area
 constexpr SDL_FRect kBack{12.f, 10.f, 64.f, 20.f};
+constexpr float kHitInset = 3.f; // so neighbouring cells never share an edge
 
 constexpr SDL_Color kInk{60, 45, 35, 255};
 constexpr SDL_Color kPaper{245, 235, 210, 255};
 constexpr SDL_Color kGold{250, 205, 80, 255};
-constexpr SDL_Color kGoldDown{215, 155, 60, 255};
-constexpr SDL_Color kSea{150, 190, 195, 255};
+constexpr SDL_Color kBoard{66, 48, 36, 255}; // the table showing through the torn parts
 
-// A filled ellipse built from one-pixel-high strips.
-void ellipse(Renderer& r, const Camera& cam, SDL_FPoint c, float rx, float ry, SDL_Color color) {
-    for (float dy = -ry; dy <= ry; dy += 1.f) {
-        const float half = rx * std::sqrt(1.f - (dy * dy) / (ry * ry));
-        r.fillRect({c.x - half, c.y + dy, half * 2.f, 1.f}, color, cam);
-    }
+void padlock(Renderer& r, const Camera& cam, SDL_FPoint c, SDL_Color metal, SDL_Color hole) {
+    r.fillRect({c.x - 5.f, c.y - 9.f, 10.f, 8.f}, metal, cam);
+    r.fillRect({c.x - 3.f, c.y - 7.f, 6.f, 6.f}, hole, cam);
+    r.fillRect({c.x - 7.f, c.y - 2.f, 14.f, 11.f}, metal, cam);
+    r.fillRect({c.x - 1.f, c.y + 1.f, 2.f, 4.f}, hole, cam);
 }
 
-void text(Renderer& r, float centerX, float y, const std::string& s, SDL_Color color = kInk) {
-    r.drawDebugText(centerX - static_cast<float>(s.size() * 8) * 0.5f, y, s, color);
-}
-// A little scenery so islands differ at a glance. Locked islands keep their rocks only.
-void motif(Renderer& r, const Camera& cam, SDL_FPoint p, std::size_t island) {
-    if (island == 0) { // bamboo
-        for (const float dx : {-19.f, -14.f, 15.f}) {
-            r.fillRect({p.x + dx, p.y - 16.f, 2.f, 16.f}, {46, 92, 52, 255}, cam);
-            r.fillRect({p.x + dx - 3.f, p.y - 17.f, 8.f, 2.f}, {70, 130, 66, 255}, cam);
-        }
-    } else if (island == 1) { // the sunken temple
-        r.fillRect({p.x - 22.f, p.y - 16.f, 16.f, 3.f}, kInk, cam);
-        for (const float dx : {-20.f, -15.f, -10.f})
-            r.fillRect({p.x + dx, p.y - 13.f, 2.f, 10.f}, kInk, cam);
-    } else { // uncharted
-        ellipse(r, cam, {p.x - 16.f, p.y - 6.f}, 7.f, 5.f, {88, 90, 98, 255});
-    }
+void frame(Renderer& r, const Camera& cam, const SDL_FRect& a, float thick, SDL_Color color) {
+    r.fillRect({a.x, a.y, a.w, thick}, color, cam);
+    r.fillRect({a.x, a.y + a.h - thick, a.w, thick}, color, cam);
+    r.fillRect({a.x, a.y + thick, thick, a.h - thick * 2.f}, color, cam);
+    r.fillRect({a.x + a.w - thick, a.y + thick, thick, a.h - thick * 2.f}, color, cam);
 }
 
-void compass(Renderer& r, const Camera& cam, SDL_FPoint c) {
-    ellipse(r, cam, c, 15.f, 15.f, kInk);
-    ellipse(r, cam, c, 13.f, 13.f, kPaper);
-    r.fillRect({c.x - 1.f, c.y - 11.f, 2.f, 11.f}, {200, 70, 50, 255}, cam);
-    r.fillRect({c.x - 1.f, c.y, 2.f, 11.f}, kInk, cam);
-    r.fillRect({c.x - 9.f, c.y - 1.f, 18.f, 2.f}, kInk, cam);
-    text(r, c.x, c.y - 26.f, "N");
+bool contains(const std::vector<std::size_t>& list, std::size_t value) {
+    return std::find(list.begin(), list.end(), value) != list.end();
 }
 } // namespace
 
-std::vector<SDL_FPoint> mapPositions(const WorldDatabase& db) {
-    std::vector<SDL_FPoint> at;
-    for (const WorldDef& w : db.worlds()) at.push_back({w.mapX, w.mapY});
-    return at;
+IslandState islandState(const WorldDatabase& db, const ProgressState& progress, std::size_t island) {
+    if (progress.ownsMapPiece(db.worlds().at(island).mapPiece)) return IslandState::Restored;
+    return progress.worldUnlocked(db, island) ? IslandState::Sketched : IslandState::Missing;
+}
+
+std::string mapTitle(const WorldDatabase& db, const ProgressState& progress) {
+    return "Adventure Map - (" + std::to_string(progress.mapPiecesFound(db)) + "/" +
+           std::to_string(db.worlds().size()) + " Pieces Found)";
+}
+
+SDL_FRect mapCellRect(const WorldDef& world) {
+    return {kMapOrigin.x + static_cast<float>(world.mapCol) * kMapCellW,
+            kMapOrigin.y + static_cast<float>(world.mapRow) * kMapCellH, kMapCellW, kMapCellH};
 }
 
 std::vector<SDL_FRect> mapHitRects(const WorldDatabase& db) {
     std::vector<SDL_FRect> rects;
-    for (const SDL_FPoint p : mapPositions(db))
-        rects.push_back({p.x - kHalfW, p.y - kHalfH, kHalfW * 2.f, kHalfH * 2.f});
+    for (const WorldDef& w : db.worlds()) {
+        const SDL_FRect c = mapCellRect(w);
+        rects.push_back(
+            {c.x + kHitInset, c.y + kHitInset, c.w - kHitInset * 2.f, c.h - kHitInset * 2.f});
+    }
     rects.push_back(kBack);
     return rects;
 }
@@ -75,102 +70,140 @@ std::vector<MenuItem> mapItems(const WorldDatabase& db, const ProgressState& pro
     return items;
 }
 
-void drawMap(Renderer& r, const WorldDatabase& db, const ProgressState& progress,
+MapArt::MapArt(Renderer& renderer, const std::filesystem::path& dir, const WorldDatabase& db) {
+    const auto load = [&](const std::string& name) {
+        return renderer.loadImage((dir / (name + ".png")).string());
+    };
+    hub_.face = load("hub");
+    hub_.edge = load("hub_edge");
+    for (const WorldDef& w : db.worlds())
+        islands_.push_back({load(w.id), load(w.id + "_edge"), load(w.id + "_sketch")});
+}
+
+void drawWorldMap(Renderer& r, const MapArt& art, const WorldDatabase& db,
+                  const ProgressState& progress, SDL_FPoint origin, float scale,
+                  const MapReveal& reveal) {
+    const auto at = [&](int col, int row, SDL_FPoint shift) {
+        return SDL_FRect{
+            origin.x + (static_cast<float>(col) * kMapCellW - kMapArtPad + shift.x) * scale,
+            origin.y + (static_cast<float>(row) * kMapCellH - kMapArtPad + shift.y) * scale,
+            (kMapCellW + kMapArtPad * 2.f) * scale, (kMapCellH + kMapArtPad * 2.f) * scale};
+    };
+    const auto& worlds = db.worlds();
+    const float t = std::clamp(reveal.progress, 0.f, 1.f);
+    const auto arriving = [&](std::size_t i) { return t < 1.f && contains(reveal.islands, i); };
+    const auto restored = [&](std::size_t i) {
+        return islandState(db, progress, i) == IslandState::Restored;
+    };
+
+    for (std::size_t i = 0; i < worlds.size(); ++i) { // pencil first: torn rims lie over it
+        if (islandState(db, progress, i) == IslandState::Sketched || arriving(i))
+            r.drawImage(art.island(i).sketch, at(worlds[i].mapCol, worlds[i].mapRow, {}));
+    }
+    // Every rim, then every face: between two pieces the rims are hidden and the map is whole.
+    r.drawImage(art.hub().edge, at(1, 1, {}));
+    for (std::size_t i = 0; i < worlds.size(); ++i)
+        if (restored(i) && !arriving(i))
+            r.drawImage(art.island(i).edge, at(worlds[i].mapCol, worlds[i].mapRow, {}));
+    r.drawImage(art.hub().face, at(1, 1, {}));
+    for (std::size_t i = 0; i < worlds.size(); ++i)
+        if (restored(i) && !arriving(i))
+            r.drawImage(art.island(i).face, at(worlds[i].mapCol, worlds[i].mapRow, {}));
+
+    // Arriving pieces drift in from outside and settle into place.
+    const float left = (1.f - t) * (1.f - t);
+    for (std::size_t i = 0; i < worlds.size(); ++i) {
+        if (!arriving(i) || !restored(i)) continue;
+        const SDL_FPoint shift{static_cast<float>(worlds[i].mapCol - 1) * 28.f * left,
+                               static_cast<float>(worlds[i].mapRow - 1) * 28.f * left};
+        const SDL_Color fade{255, 255, 255, static_cast<Uint8>(std::min(1.f, t * 1.6f) * 255.f)};
+        r.drawImage(art.island(i).edge, at(worlds[i].mapCol, worlds[i].mapRow, shift), fade);
+        r.drawImage(art.island(i).face, at(worlds[i].mapCol, worlds[i].mapRow, shift), fade);
+    }
+}
+
+void drawMap(Renderer& r, const MapArt& art, const WorldDatabase& db, const ProgressState& progress,
              const MenuList& menu, const MapLook& look) {
     const Camera screen{kW, kH};
-    const auto at = mapPositions(db);
     const auto& worlds = db.worlds();
     const auto& items = menu.items();
+    const float gridW = kMapCellW * 3.f, gridH = kMapCellH * 3.f;
 
-    r.fillRect({0.f, 0.f, kW, kH}, kPaper, screen);
-    r.fillRect({6.f, 42.f, kW - 12.f, 242.f}, kInk, screen);
-    r.fillRect({8.f, 44.f, kW - 16.f, 238.f}, kSea, screen);
-    for (int row = 0; row < 8; ++row) { // wave marks
-        for (int col = 0; col < 9; ++col) {
-            const float x = 30.f + static_cast<float>(col) * 68.f + static_cast<float>(row % 2) * 30.f;
-            const float y = 54.f + static_cast<float>(row) * 29.f;
-            r.fillRect({x, y, 9.f, 1.f}, {200, 225, 225, 255}, screen);
-        }
-    }
-    text(r, kW * 0.5f, 14.f, "ADVENTURE MAP");
+    r.drawImage(look.theme.page, {0.f, 0.f, kW, kH});
+    r.fillRect({kMapOrigin.x - 6.f, kMapOrigin.y - 6.f, gridW + 12.f, gridH + 12.f}, kBoard, screen);
+    for (const float x : {kMapOrigin.x - 36.f, kMapOrigin.x + gridW + 4.f}) // framing posts
+        r.drawImage(look.theme.side, {x, kMapOrigin.y, 32.f, gridH});
 
-    // The sea route: charted once the map piece for that leg is found.
-    for (std::size_t i = 0; i + 1 < worlds.size(); ++i) {
-        const bool charted = progress.ownsMapPiece(worlds[i].mapPiece);
-        const float size = charted ? 4.f : 2.f;
-        const SDL_Color c = charted ? kInk : SDL_Color{105, 140, 150, 255};
-        for (int step = 1; step < 9; ++step) {
-            const float t = static_cast<float>(step) / 9.f;
-            const float x = at[i].x + (at[i + 1].x - at[i].x) * t;
-            const float y = at[i].y + (at[i + 1].y - at[i].y) * t;
-            r.fillRect({x - size * 0.5f, y - size * 0.5f, size, size}, c, screen);
-        }
-    }
+    drawWorldMap(r, art, db, progress, kMapOrigin, 1.f, look.reveal);
 
     for (std::size_t i = 0; i < worlds.size(); ++i) {
         const int row = static_cast<int>(i);
+        const IslandState state = islandState(db, progress, i);
+        SDL_FRect cell = mapCellRect(worlds[i]);
         const bool selected = menu.selected() == row;
         const bool down = selected && items[i].enabled && look.pressed == row;
-        const bool unlocked = progress.worldUnlocked(db, i);
-        const SDL_FPoint p{at[i].x, at[i].y + (down ? 1.f : 0.f)};
-        if (selected) ellipse(r, screen, p, 36.f, 23.f, down ? kGoldDown : kGold);
-        ellipse(r, screen, {p.x, p.y + 1.f}, 35.f, 21.f, {200, 225, 225, 255}); // surf
-        ellipse(r, screen, p, 32.f, 19.f, unlocked ? SDL_Color{230, 205, 140, 255}
-                                                    : SDL_Color{140, 140, 140, 255});
-        const SDL_Color land = !unlocked          ? SDL_Color{110, 112, 118, 255}
-                               : items[i].enabled ? SDL_Color{95, 155, 80, 255}
-                                                  : SDL_Color{150, 165, 120, 255};
-        ellipse(r, screen, {p.x, p.y - 2.f}, 26.f, 13.f, land);
-        motif(r, screen, p, i);
-        text(r, p.x, p.y - 6.f, std::to_string(i + 1), {255, 250, 235, 255});
-        if (!unlocked) { // padlock
-            r.fillRect({p.x + 11.f, p.y - 14.f, 8.f, 7.f}, kInk, screen);
-            r.fillRect({p.x + 10.f, p.y - 8.f, 10.f, 8.f}, kInk, screen);
-            r.fillRect({p.x + 13.f, p.y - 12.f, 4.f, 4.f}, land, screen);
-        } else if (progress.completedCount(worlds[i]) == worlds[i].levelCount) { // flag
-            r.fillRect({p.x + 14.f, p.y - 20.f, 2.f, 18.f}, kInk, screen);
-            r.fillRect({p.x + 16.f, p.y - 20.f, 10.f, 7.f}, {200, 70, 50, 255}, screen);
+        if (down) cell.y += 1.f;
+
+        if (state == IslandState::Missing) {
+            padlock(r, screen, {cell.x + cell.w * 0.5f, cell.y + cell.h * 0.5f},
+                    {150, 128, 100, 255}, kBoard);
+        } else {
+            const SDL_FRect badge{cell.x + 8.f, cell.y + cell.h - 20.f, 16.f, 14.f};
+            drawBox(r, badge, kInk, kPaper);
+            drawCentered(r, badge.x + badge.w * 0.5f, badge.y + 3.f, std::to_string(i + 1), kInk);
+            if (progress.completedCount(worlds[i]) == worlds[i].levelCount) { // flag
+                r.fillRect({cell.x + cell.w - 22.f, cell.y + 10.f, 2.f, 18.f}, kInk, screen);
+                r.fillRect({cell.x + cell.w - 20.f, cell.y + 10.f, 10.f, 7.f}, {200, 70, 50, 255},
+                           screen);
+            }
+        }
+        if (look.reveal.progress < 1.f && contains(look.reveal.islands, i)) { // a golden glint
+            const float glint = std::sin(look.reveal.progress * 3.14159265f);
+            r.fillRect(cell, {255, 220, 110, static_cast<Uint8>(std::max(0.f, glint) * 110.f)},
+                       screen);
+        }
+        if (selected) {
+            const SDL_Color ring = !items[i].enabled ? SDL_Color{170, 160, 150, 255}
+                                   : down            ? SDL_Color{215, 155, 60, 255}
+                                                     : kGold;
+            frame(r, screen, cell, 4.f, kInk);
+            frame(r, screen, {cell.x + 1.f, cell.y + 1.f, cell.w - 2.f, cell.h - 2.f}, 2.f, ring);
         }
     }
 
-    compass(r, screen, {44.f, 250.f});
-
     const bool onBack = menu.selected() == static_cast<int>(worlds.size());
     const bool backDown = onBack && look.pressed == menu.selected();
-    r.fillRect(kBack, kInk, screen);
-    r.fillRect({kBack.x + 2.f, kBack.y + 2.f, kBack.w - 4.f, kBack.h - 4.f},
-               backDown ? kGoldDown : onBack ? kGold : kPaper, screen);
-    text(r, kBack.x + kBack.w * 0.5f, kBack.y + 6.f + (backDown ? 1.f : 0.f), "Back");
+    drawBox(r, kBack, kInk, backDown ? look.theme.pressed : onBack ? look.theme.selected : kPaper);
+    drawCentered(r, kBack.x + kBack.w * 0.5f, kBack.y + 6.f + (backDown ? 1.f : 0.f), "Back", kInk);
 
-    // What is highlighted.
-    if (onBack) {
-        text(r, kW * 0.5f, 292.f, "Return to the HUB");
-    } else {
+    const std::string title = mapTitle(db, progress);
+    const float titleW = static_cast<float>(title.size() * 8) + 20.f;
+    const SDL_FRect plate{(kW - titleW) * 0.5f, 5.f, titleW, 20.f};
+    drawBox(r, plate, look.theme.frame, look.theme.paper);
+    drawCentered(r, kW * 0.5f, plate.y + 6.f, title, look.theme.title);
+    for (const float x : {plate.x - 46.f, plate.x + plate.w + 6.f})
+        r.drawImage(look.theme.crest, {x, 3.f, 40.f, 24.f});
+
+    drawBox(r, {kMapOrigin.x, 299.f, gridW, 58.f}, look.theme.frame, look.theme.paper);
+    std::string info = look.backHint; // what is highlighted
+    if (!onBack) {
         const auto i = static_cast<std::size_t>(menu.selected());
-        text(r, kW * 0.5f, 290.f, worlds[i].name);
-        const std::string status = items[i].enabled
-                                       ? "Levels complete: " + items[i].status
-                                       : items[i].status;
-        text(r, kW * 0.5f, 303.f, status);
+        info = worlds[i].name + " - " +
+               (items[i].enabled ? "Levels complete: " + items[i].status : items[i].status);
     }
+    drawCentered(r, kW * 0.5f, 305.f, info, look.theme.text);
 
     // One slot per map piece, filled when found.
-    int found = 0;
     const float slot = 20.f;
     const float left = kW * 0.5f - static_cast<float>(worlds.size()) * slot * 0.5f;
     for (std::size_t i = 0; i < worlds.size(); ++i) {
         const bool owned = progress.ownsMapPiece(worlds[i].mapPiece);
-        found += owned ? 1 : 0;
         const float x = left + static_cast<float>(i) * slot;
-        r.fillRect({x + 2.f, 318.f, 16.f, 16.f}, kInk, screen);
-        r.fillRect({x + 3.f, 319.f, 14.f, 14.f}, owned ? kGold : SDL_Color{215, 207, 190, 255}, screen);
-        if (owned) text(r, x + 10.f, 322.f, std::to_string(i + 1));
+        drawBox(r, {x + 2.f, 318.f, 16.f, 16.f}, kInk,
+                owned ? kGold : SDL_Color{215, 207, 190, 255});
+        if (owned) drawCentered(r, x + 10.f, 322.f, std::to_string(i + 1), kInk);
     }
-    r.drawDebugText(left - 72.f, 322.f, "Pieces", kInk);
-    r.drawDebugText(left + static_cast<float>(worlds.size()) * slot + 8.f, 322.f,
-                    std::to_string(found) + "/" + std::to_string(worlds.size()), kInk);
-
-    text(r, kW * 0.5f, 344.f, look.footer);
+    drawCentered(r, kW * 0.5f, 342.f, look.footer, look.theme.text);
 }
 
 } // namespace pp::screens

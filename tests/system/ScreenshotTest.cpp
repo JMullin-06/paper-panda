@@ -104,6 +104,28 @@ TEST(Screenshots, EveryMainScreenIsCaptured) {
     shot("level");
     g.key(SDL_SCANCODE_ESCAPE);
     shot("level_pause");
+
+    // The map as pieces come in, and in the inventory.
+    g.key(SDL_SCANCODE_ESCAPE);
+    g.openMenu();
+    g.click("Return to HUB");
+    for (const auto& [count, name] : {std::pair{3, "map_3_of_8"}, {8, "map_8_of_8"}}) {
+        for (int i = 0; i < count; ++i)
+            g.progress().addMapPiece(i == 0   ? "map_bamboo_forest"
+                                     : i == 1 ? "map_sunken_temple"
+                                     : i == 2 ? "map_frozen_peaks"
+                                     : i == 3 ? "map_crimson_wasteland"
+                                     : i == 4 ? "map_shadow_fortress"
+                                              : "map_island_" + std::to_string(i + 1));
+        g.visit("boat");
+        g.tick(90);
+        shot(name);
+        g.key(SDL_SCANCODE_ESCAPE);
+    }
+    g.openMenu();
+    g.click("Inventory");
+    g.click("Items");
+    shot("inventory_map");
 }
 
 TEST(Screenshots, ThePngHoldsExactlyWhatWasDrawn) {

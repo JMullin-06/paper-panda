@@ -301,13 +301,13 @@ TEST_F(HubFlow, TheInventoryNoLongerSellsThings) {
 TEST_F(HubFlow, ArrowsSailTheMapAndLockedIslandsCanBeReadButNotEntered) {
     g.visit("boat");
     ASSERT_EQ(g.state(), State::Map);
-    g.key(SDL_SCANCODE_RIGHT);
+    g.key(SDL_SCANCODE_UP); // island 2 lies north of island 1, around the HUB
     EXPECT_EQ(g.label(), "The Sunken Temple");
     g.key(SDL_SCANCODE_RETURN);
     EXPECT_EQ(g.state(), State::Map) << "locked";
     g.click("The Sunken Temple");
     EXPECT_EQ(g.state(), State::Map) << "locked to the mouse too";
-    g.key(SDL_SCANCODE_A);
+    g.key(SDL_SCANCODE_S); // the bound movement keys steer too
     g.key(SDL_SCANCODE_RETURN);
     EXPECT_EQ(g.state(), State::LevelSelect);
     g.key(SDL_SCANCODE_ESCAPE);
@@ -359,7 +359,9 @@ TEST_F(HubFlow, TheInventoryTabsWorkWithKeysAndMouse) {
     g.key(SDL_SCANCODE_RIGHT);
     EXPECT_EQ(g.label(), "Default fur") << "the empty magic tab is skipped";
     g.key(SDL_SCANCODE_RIGHT);
-    EXPECT_EQ(g.label(), "Sword") << "no items yet, so it wraps";
+    EXPECT_EQ(g.label(), "Adventure Map - (0/8 Pieces Found)");
+    g.key(SDL_SCANCODE_RIGHT);
+    EXPECT_EQ(g.label(), "Sword") << "it wraps";
     g.click("Skins");
     EXPECT_EQ(g.label(), "Default fur");
     g.key(SDL_SCANCODE_ESCAPE);
@@ -369,14 +371,15 @@ TEST_F(HubFlow, TheInventoryTabsWorkWithKeysAndMouse) {
 TEST_F(HubFlow, ANewInventoryShowsOnlyWhatIsUnlocked) {
     g.openMenu();
     g.click("Inventory");
-    for (const char* hidden : {"Melee", "Ranged", "Magic", "Items", "Sword", "Jade Fur"})
+    for (const char* hidden : {"Melee", "Ranged", "Magic", "Sword", "Jade Fur", "Jade Charm"})
         EXPECT_FALSE(g.hasRow(hidden)) << hidden;
     EXPECT_EQ(g.label(), "Default fur");
     g.key(SDL_SCANCODE_ESCAPE);
     g.progress().addRelic("jade_charm");
     g.click("Inventory");
     g.click("Items");
-    EXPECT_EQ(g.label(), "Jade Charm");
+    EXPECT_EQ(g.label(), "Adventure Map - (0/8 Pieces Found)"); // owned from the start
+    EXPECT_TRUE(g.hasRow("Jade Charm"));
     EXPECT_FALSE(g.hasRow("Jump boots"));
     EXPECT_FALSE(g.hasRow("Heart containers"));
 }

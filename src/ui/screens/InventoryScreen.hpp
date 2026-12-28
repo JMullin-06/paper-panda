@@ -28,6 +28,7 @@ struct InventoryData {
     const ProgressState& progress;
     const ItemDatabase& items;
     const WeaponCatalog& weapons;
+    const WorldDatabase& worlds; // the Adventure Map counts its pieces
     int baseMaxHealth = 5;
 };
 

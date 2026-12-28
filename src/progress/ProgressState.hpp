@@ -99,6 +99,11 @@ public:
   bool addMapPiece(const std::string& id) { return mapPieces_.insert(id).second; }
   bool ownsMapPiece(const std::string& id) const { return mapPieces_.count(id) > 0; }
   const std::set<std::string>& mapPieces() const { return mapPieces_; }
+  // How many of the islands' pieces are on the Adventure Map.
+  int mapPiecesFound(const WorldDatabase& db) const {
+    return static_cast<int>(std::count_if(db.worlds().begin(), db.worlds().end(),
+                                          [&](const WorldDef& w) { return ownsMapPiece(w.mapPiece); }));
+  }
   // Picking up a boss's piece: owns it and completes the boss level (false if already owned).
   bool claimMapPiece(const std::string& worldId, int levelNumber, const std::string& pieceId);
 

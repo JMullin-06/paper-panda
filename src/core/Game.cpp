@@ -35,6 +35,8 @@ constexpr const char* kEnemiesPath = "assets/data/enemies.json";
 constexpr const char* kBossesPath = "assets/data/bosses.json";
 constexpr const char* kSoundsPath = "assets/data/sounds.json";
 constexpr const char* kThemesPath = "assets/data/themes.json";
+constexpr const char* kMapArtPath = "assets/ui/map";
+constexpr float kMapRevealTime = 1.2f; // seconds for a new piece to arrive
 constexpr const char* kItemsPath = "assets/data/items.json";
 constexpr const char* kMenuArtPath = "assets/ui";
 
@@ -108,6 +110,7 @@ Game::Game(std::filesystem::path savePath) {
   }
 
   worlds_ = WorldDatabase::load(kWorldsPath);
+  mapArt_ = std::make_unique<screens::MapArt>(*renderer_, kMapArtPath, worlds_);
   hubSheet_ = renderer_->loadSpriteSheet(kHubSheetPath, 32, 32);
   if (hubSheet_.columns() < hub::HubSession::kSpriteFrames) {
     throw std::runtime_error(std::string(kHubSheetPath) + " has too few frames");
@@ -128,6 +131,7 @@ Game::Game(std::filesystem::path savePath) {
     messageTime_ = 8.f;
   }
   applyCosmetic();
+  rememberMapPieces();
   applySettings();
   if (!loaded.message.empty()) {  // e.g. a recovered save: say so where the game starts
     toastMessage_ = loaded.message;
@@ -143,6 +147,7 @@ Game::~Game() {
   hub_.reset();
   hubSheet_ = SpriteSheet{};
   pandaSheet_ = SpriteSheet{};  // then our textures, while the renderer is alive
+  mapArt_.reset();
   uiThemes_.reset();
   renderer_.reset();
   window_.reset();
@@ -245,6 +250,7 @@ void Game::usePlace(hub::Place place) {
     case hub::Place::Ancient: enterMenu(State::Ancient); break;
     case hub::Place::Boat:
       audio_.play(Sfx::Sail);
+      mapFromInventory_ = false;
       enterMenu(State::Map, static_cast<int>(worldIndex_));
       break;
   }
@@ -257,6 +263,7 @@ void Game::startNewGame() {
   }
   progress_ = ProgressState{};  // settings and key bindings live outside it
   applyCosmetic();
+  rememberMapPieces();
   worldIndex_ = 0;
   levelNumber_ = 1;
   hub_ = std::make_unique<hub::HubSession>(*renderer_, kHubMapPath);  // back to the spawn
@@ -296,7 +303,7 @@ void Game::applyCosmetic() {
 }
 
 screens::InventoryData Game::inventoryData() const {
-  return {progress_, items_, playerData_.weapons, playerData_.movement.maxHealth};
+  return {progress_, items_, playerData_.weapons, worlds_, playerData_.movement.maxHealth};
 }
 
 void Game::openInventoryTab(screens::InvTab tab) {
@@ -310,6 +317,10 @@ void Game::openInventoryTab(screens::InvTab tab) {
 void Game::equipFromInventory(int row) {
   const auto entries = screens::inventoryEntries(invTab_, inventoryData());
   const screens::InvEntry& entry = entries[static_cast<std::size_t>(row)];
+  if (entry.id == screens::kAdventureMapId) {
+    openMapFromInventory();
+    return;
+  }
   if (!screens::equipEntry(invTab_, entry, progress_, playerData_.weapons))
       return;
   audio_.play(Sfx::Equip);
@@ -317,6 +328,22 @@ void Game::equipFromInventory(int row) {
   if (session_) session_->applyLoadout(currentLoadout());  // takes effect at once, even mid-level
   saveGame();
   enterMenu(State::Inventory, row);
+}
+
+void Game::openMapFromInventory() {
+  mapFromInventory_ = true;
+  messageTime_ = 0.f;
+  enterMenu(State::Map, static_cast<int>(worldIndex_));
+}
+
+void Game::leaveMap() {
+  if (mapFromInventory_) openInventoryTab(screens::InvTab::Items);  // the map is its first row
+  else enterHub();
+}
+
+void Game::rememberMapPieces() {
+  mapPiecesSeen_ = progress_.mapPieces();
+  mapReveal_ = {};
 }
 
 void Game::openShopSection(screens::ShopSection section) {
@@ -458,8 +485,17 @@ void Game::enterMenu(State menuState, int selected) {
     default:
       break;
   }
-  // The level select sits in front of its island's scenery.
-  if (menuState == State::Map) backdrop_.reset();
+  // The level select sits in front of its island's scenery. A map opened mid-level keeps the
+  // level's own backdrop for when you return to it.
+  if (menuState == State::Map) {
+    if (!session_) backdrop_.reset();
+    std::vector<std::size_t> arrived;
+    for (std::size_t i = 0; i < worlds_.worlds().size(); ++i) {
+      const std::string& piece = worlds_.worlds()[i].mapPiece;
+      if (progress_.ownsMapPiece(piece) && mapPiecesSeen_.insert(piece).second) arrived.push_back(i);
+    }
+    if (!arrived.empty()) mapReveal_ = {std::move(arrived), 0.f};
+  }
   if (menuState == State::LevelSelect) {
     backdrop_.reset();
     if (const ThemeDef* theme = themes_.find(themes_.themeFor(worlds_.worlds()[worldIndex_].id, 1))) {
@@ -492,8 +528,13 @@ void Game::updateMenu() {
       break;
 
     case State::Map:
+      mapReveal_.progress =
+          std::min(1.f, mapReveal_.progress + static_cast<float>(kDt) / kMapRevealTime);
       if (back || (confirm && menu_.selected() == static_cast<int>(menu_.items().size()) - 1)) {
-        enterHub();
+        leaveMap();
+      } else if (confirm && session_) {  // view only: you can't sail from inside a level
+        menuMessage_ = "Return to the HUB to set sail.";
+        messageTime_ = 2.5f;
       } else if (confirm) {
         worldIndex_ = static_cast<std::size_t>(menu_.selected());
         enterMenu(State::LevelSelect, firstOpenLevel(worldIndex_));
@@ -672,6 +713,7 @@ ThemeId Game::themeId() const {
     case State::ConfirmNew:
     case State::Settings:
     case State::Controls: return ThemeId::Hub;
+    case State::Map: return mapFromInventory_ ? ThemeId::Hub : ThemeId::Boat;
     case State::Shop: return ThemeId::Shop;
     case State::Colosseum: return ThemeId::Colosseum;
     case State::Ancient: return ThemeId::Shrine;
@@ -735,6 +777,7 @@ void Game::loadLevel(std::size_t worldIndex, int levelNumber) {
   state_ = State::Playing;
   fade_.start();
   clearHitStop();
+  mapFromInventory_ = false;  // back out of level select leads to the HUB
   progress_.setLastPlayed(world.id, levelNumber);
   saveDirty_ = true;
   toastTime_ = 0.f;
@@ -866,6 +909,14 @@ void Game::handleEvents() {
       if (e.key.scancode == SDL_SCANCODE_F1) debugOverlay_ = !debugOverlay_;
       if (e.key.scancode == SDL_SCANCODE_F4) debugBoxes_ = !debugBoxes_;
       if (e.key.scancode == SDL_SCANCODE_F8) clock_.nextPhase();
+      if (e.key.scancode == SDL_SCANCODE_F9) {  // the next missing map piece; it is saved
+        for (const WorldDef& w : worlds_.worlds()) {
+          if (w.mapPiece.empty() || !progress_.addMapPiece(w.mapPiece)) continue;
+          saveDirty_ = true;
+          if (isMenu(state_)) enterMenu(state_, menu_.selected());
+          break;
+        }
+      }
       if (e.key.scancode == SDL_SCANCODE_F7) {
         progress_.debugUnlockAll = !progress_.debugUnlockAll;
         if (isMenu(state_)) enterMenu(state_, menu_.selected());  // refresh lock states
@@ -1168,7 +1219,8 @@ void Game::renderMenu(Renderer& r) {
   std::string title, footer;
   switch (state_) {
     case State::Map:
-      footer = "Arrows or mouse: choose   Enter or click: sail   Esc: back";
+      footer = session_ ? "View only during a level.  Esc: back"
+                        : "Arrows or mouse: choose  Enter: sail  Esc: back";
       break;
     case State::LevelSelect:
       footer = "Arrows or mouse: choose   Enter or click: play   Esc: back";
@@ -1183,6 +1235,11 @@ void Game::renderMenu(Renderer& r) {
       break;
     case State::Inventory:
       footer = "Left/Right: tab   Enter or click: equip   Esc: back";
+      if (const auto entries = screens::inventoryEntries(invTab_, inventoryData());
+          menu_.selected() < static_cast<int>(entries.size()) &&
+          entries[static_cast<std::size_t>(menu_.selected())].id == screens::kAdventureMapId) {
+        footer = "Left/Right: tab   Enter or click: open   Esc: back";
+      }
       break;
     case State::Shop:
         footer = "Left/Right: tab   Enter: buy   Esc: back";
@@ -1201,6 +1258,18 @@ void Game::renderMenu(Renderer& r) {
     // The panda, wearing the highlighted fur if you're browsing skins.
     const auto entries = screens::inventoryEntries(invTab_, data);
     const int row = menu_.selected();
+    if (row < static_cast<int>(entries.size()) &&
+        entries[static_cast<std::size_t>(row)].id == screens::kAdventureMapId) {
+        constexpr float kSmall = 0.32f;
+        const SDL_FRect& box = screens::kInventoryPreview;
+        const SDL_FPoint at{box.x + (box.w - screens::kMapCellW * 3.f * kSmall) * 0.5f,
+                            box.y + (box.h - screens::kMapCellH * 3.f * kSmall) * 0.5f};
+        const Camera screen{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
+        r.fillRect({box.x + 4.f, at.y - 4.f, box.w - 8.f, screens::kMapCellH * 3.f * kSmall + 8.f},
+                   {66, 48, 36, 255}, screen);
+        screens::drawWorldMap(r, *mapArt_, worlds_, progress_, at, kSmall);
+        return;
+    }
     std::string fur = progress_.equippedCosmetic();
     if (invTab_ == screens::InvTab::Skins && row < static_cast<int>(entries.size())) {
         fur = entries[static_cast<std::size_t>(row)].id;
@@ -1222,7 +1291,10 @@ void Game::renderMenu(Renderer& r) {
       return;
   }
   if (state_ == State::Map) {
-    screens::drawMap(r, worlds_, progress_, menu_, {nav_.pressed(), footer});
+    screens::drawMap(r, *mapArt_, worlds_, progress_, menu_,
+                     {nav_.pressed(), footer, uiThemes_->get(themeId()),
+                      mapFromInventory_ ? "Return to the inventory" : "Return to the HUB",
+                      mapReveal_});
     return;
   }
   if (state_ == State::LevelSelect) {
@@ -1333,7 +1405,7 @@ void Game::render(float alpha) {
                   player.abilities().boomerang ? "ON" : "OFF",
                   player.boomerangInFlight() ? "(flying)" : "", player.attackStep());
     r.drawLabel(6.f, kTop + 12.f, line);
-    r.drawLabel(6.f, kTop + 24.f, "F1 overlay F2 dbl F3 sword F4 boxes F5 heal F6 boom");
+    r.drawLabel(6.f, kTop + 24.f, "F1 overlay F2 dbl F3 sword F4 boxes F5 heal F6 boom F9 piece");
     r.drawLabel(6.f, kTop + 48.f, timeOfDayText());
     std::snprintf(line, sizeof line, "%s  L%02d  coins here: %d/%d",
                   worlds_.worlds()[worldIndex_].name.c_str(), levelNumber_, session_->coinsFound(),

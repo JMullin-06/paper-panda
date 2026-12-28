@@ -19,6 +19,7 @@
 #include "ui/Navigator.hpp"
 #include "ui/Transition.hpp"
 #include "ui/screens/InventoryScreen.hpp"
+#include "ui/screens/MapScreen.hpp"
 #include "ui/screens/PauseScreen.hpp"
 #include "ui/screens/ShopScreen.hpp"
 #include "world/LevelSession.hpp"
@@ -28,6 +29,7 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -133,6 +135,9 @@ class Game {
     // The panda in a preview box, wearing the skin `fur` ("" = default).
     void drawPreview(Renderer& r, const SDL_FRect& box, const std::string& fur);
     void openInventoryTab(screens::InvTab tab);
+    void openMapFromInventory();
+    void leaveMap(); // back to wherever it was opened from
+    void rememberMapPieces(); // none of the pieces held now needs its arrival shown
     void equipFromInventory(int row);
     screens::InventoryData inventoryData() const;
     void applyCosmetic();
@@ -183,6 +188,10 @@ class Game {
     MenuList menu_;
     screens::InvTab invTab_ = screens::InvTab::Melee;
     screens::ShopSection shopSection_ = screens::ShopSection::Skins;
+    std::unique_ptr<screens::MapArt> mapArt_; // textures, so destroyed before the renderer
+    bool mapFromInventory_ = false;           // otherwise it was opened at the boat
+    std::set<std::string> mapPiecesSeen_;     // already shown on the map; not saved
+    screens::MapReveal mapReveal_;            // pieces sliding into place
     float uiTime_ = 0.f; // for animated menu icons
     Navigator nav_;
     Transition fade_;

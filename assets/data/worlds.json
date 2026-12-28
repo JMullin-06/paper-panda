@@ -1,20 +1,20 @@
 {
   "worlds": [
     { "id": "bamboo_forest",     "name": "The Forgotten Bamboo Forest", "levelCount": 5,
-      "levelPattern": "assets/levels/bamboo_forest/level_{NN}.tmj", "mapPiece": "map_bamboo_forest", "map": [75, 195] },
+      "levelPattern": "assets/levels/bamboo_forest/level_{NN}.tmj", "mapPiece": "map_bamboo_forest", "map": { "cell": [0, 1], "theme": "bamboo" } },
     { "id": "sunken_temple",     "name": "The Sunken Temple",           "levelCount": 5,
-      "levelPattern": "assets/levels/sunken_temple/level_{NN}.tmj", "mapPiece": "map_sunken_temple", "map": [155, 135] },
+      "levelPattern": "assets/levels/sunken_temple/level_{NN}.tmj", "mapPiece": "map_sunken_temple", "map": { "cell": [0, 0], "theme": "temple" } },
     { "id": "frozen_peaks",      "name": "The Frozen Peaks",            "levelCount": 5,
-      "levelPattern": "assets/levels/frozen_peaks/level_{NN}.tmj", "mapPiece": "map_frozen_peaks", "map": [235, 200] },
+      "levelPattern": "assets/levels/frozen_peaks/level_{NN}.tmj", "mapPiece": "map_frozen_peaks", "map": { "cell": [1, 0], "theme": "peaks" } },
     { "id": "crimson_wasteland", "name": "The Crimson Wasteland",       "levelCount": 5,
-      "levelPattern": "assets/levels/crimson_wasteland/level_{NN}.tmj", "mapPiece": "map_crimson_wasteland", "map": [315, 130] },
+      "levelPattern": "assets/levels/crimson_wasteland/level_{NN}.tmj", "mapPiece": "map_crimson_wasteland", "map": { "cell": [2, 0], "theme": "wasteland" } },
     { "id": "shadow_fortress",   "name": "The Shadow Fortress",         "levelCount": 5,
-      "levelPattern": "assets/levels/shadow_fortress/level_{NN}.tmj", "mapPiece": "map_shadow_fortress", "map": [395, 195] },
+      "levelPattern": "assets/levels/shadow_fortress/level_{NN}.tmj", "mapPiece": "map_shadow_fortress", "map": { "cell": [2, 1], "theme": "fortress" } },
     { "id": "island_6",          "name": "Island 6",                    "levelCount": 5,
-      "levelPattern": "assets/levels/island_6/level_{NN}.tmj", "mapPiece": "map_island_6", "map": [475, 120] },
+      "levelPattern": "assets/levels/island_6/level_{NN}.tmj", "mapPiece": "map_island_6", "map": { "cell": [2, 2], "theme": "volcano" } },
     { "id": "island_7",          "name": "Island 7",                    "levelCount": 5,
-      "levelPattern": "assets/levels/island_7/level_{NN}.tmj", "mapPiece": "map_island_7", "map": [565, 170] },
+      "levelPattern": "assets/levels/island_7/level_{NN}.tmj", "mapPiece": "map_island_7", "map": { "cell": [1, 2], "theme": "reef" } },
     { "id": "island_8",          "name": "Island 8",                    "levelCount": 5,
-      "levelPattern": "assets/levels/island_8/level_{NN}.tmj", "mapPiece": "map_island_8", "map": [505, 245] }
+      "levelPattern": "assets/levels/island_8/level_{NN}.tmj", "mapPiece": "map_island_8", "map": { "cell": [0, 2], "theme": "observatory" } }
   ]
 }

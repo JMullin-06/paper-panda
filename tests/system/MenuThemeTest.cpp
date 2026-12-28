@@ -49,7 +49,8 @@ TEST(MenuTheme, EveryPlaceHasItsOwnReadableLook) {
     test::TempDir dir;
     GameTestAccess g{dir / "save.json"};
     std::vector<SDL_Color> papers;
-    for (const ThemeId id : {ThemeId::Hub, ThemeId::Shop, ThemeId::Colosseum, ThemeId::Shrine}) {
+    for (const ThemeId id : {ThemeId::Hub, ThemeId::Shop, ThemeId::Colosseum, ThemeId::Shrine,
+                             ThemeId::Boat}) {
         const UiTheme& t = g.themeArt(id);
         EXPECT_FLOAT_EQ(t.page.width(), 640.f);
         EXPECT_FLOAT_EQ(t.page.height(), 360.f);
@@ -82,7 +83,8 @@ TEST(MenuTheme, EachScreenWearsItsPlace) {
 
     for (const auto& [place, theme] : {std::pair{"shop", ThemeId::Shop},
                                        {"colosseum", ThemeId::Colosseum},
-                                       {"ancient", ThemeId::Shrine}}) {
+                                       {"ancient", ThemeId::Shrine},
+                                       {"boat", ThemeId::Boat}}) {
         g.visit(place);
         EXPECT_EQ(g.theme(), theme) << place;
         g.key(SDL_SCANCODE_ESCAPE);

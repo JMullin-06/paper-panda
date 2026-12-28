@@ -1,6 +1,7 @@
 #include "ui/screens/InventoryScreen.hpp"
 
 #include "core/Camera.hpp"
+#include "ui/screens/MapScreen.hpp"
 #include "ui/screens/ScreenText.hpp"
 
 namespace pp::screens {
@@ -48,7 +49,8 @@ std::vector<InvEntry> inventoryEntries(InvTab tab, const InventoryData& d) {
                 out.push_back({c.id, c.name, worn == c.id ? "EQUIPPED" : ""});
         break;
     }
-    case InvTab::Items:
+    case InvTab::Items: // the map is owned from the start
+        out.push_back({kAdventureMapId, mapTitle(d.worlds, p), "OPEN"});
         if (p.abilities().has("doubleJump"))
             out.push_back({"doubleJump", "Jump boots", "OWNED"});
         if (p.heartCount() > 0)
@@ -121,6 +123,8 @@ std::vector<std::string> inventoryDetail(InvTab tab, int row, const InventoryDat
     case InvTab::Skins:
         return {"Enter or click to wear it."};
     case InvTab::Items:
+        if (e.id == kAdventureMapId)
+            return {"A torn chart of the HUB and its islands.", "Enter or click to unfold it."};
         if (e.id == "hearts")
             return {"Each one permanently adds 1 max health.",
                     "Max health: " + std::to_string(d.baseMaxHealth + d.progress.heartCount())};
