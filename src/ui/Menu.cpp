@@ -180,7 +180,8 @@ void drawMenu(Renderer& r, const MenuFrame& frame, const std::string& title, con
     const UiTheme& t = look.theme ? *look.theme : kPlain;
 
     if (frame.style == MenuStyle::Panel) {
-        r.fillRect({0.f, 0.f, w, h}, look.theme ? t.wash : look.dim, screen);
+        if (look.wash)
+            r.fillRect({0.f, 0.f, w, h}, look.theme ? t.wash : look.dim, screen);
         drawSheet(r, l.panel, t);
         drawOrnaments(r, l.panel, t);
     } else {

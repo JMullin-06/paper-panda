@@ -49,8 +49,8 @@ TEST(MenuTheme, EveryPlaceHasItsOwnReadableLook) {
     test::TempDir dir;
     GameTestAccess g{dir / "save.json"};
     std::vector<SDL_Color> papers;
-    for (const ThemeId id : {ThemeId::Hub, ThemeId::Shop, ThemeId::Colosseum, ThemeId::Shrine,
-                             ThemeId::Boat}) {
+    for (const ThemeId id :
+         {ThemeId::Hub, ThemeId::Shop, ThemeId::Colosseum, ThemeId::Shrine, ThemeId::Boat}) {
         const UiTheme& t = g.themeArt(id);
         EXPECT_FLOAT_EQ(t.page.width(), 640.f);
         EXPECT_FLOAT_EQ(t.page.height(), 360.f);
@@ -132,4 +132,32 @@ TEST(MenuTheme, ThemedMenusWorkWithMouseAndKeysAtAnyWindowShape) {
             EXPECT_EQ(g.state(), State::Hub) << w << 'x' << h;
         }
     }
+}
+
+TEST(MenuTheme, TheInventoryAndInLevelPopupsWearTheHubTheme) {
+    test::TempDir dir;
+    GameTestAccess g{dir / "save.json"};
+    const UiTheme& hub = g.themeArt(ThemeId::Hub);
+
+    g.openMenu();
+    g.click("Inventory");
+    ASSERT_EQ(g.state(), State::Inventory);
+    EXPECT_EQ(g.theme(), ThemeId::Hub);
+    // Inside the title card, clear of the title and the tabs.
+    EXPECT_TRUE(same(pixel(g, dir / "inventory.png", 145, 20), hub.paper));
+    g.key(SDL_SCANCODE_ESCAPE);
+    g.key(SDL_SCANCODE_ESCAPE);
+    ASSERT_EQ(g.state(), State::Hub);
+
+    g.startFirstLevel();
+    g.die();
+    g.tick(120);
+    ASSERT_EQ(g.state(), State::Dead);
+    EXPECT_EQ(g.theme(), ThemeId::Hub);
+    EXPECT_TRUE(same(pixel(g, dir / "dead.png", 132, 180), hub.paper));
+    g.key(SDL_SCANCODE_RETURN); // respawn
+    g.finish();
+    g.tick(60);
+    ASSERT_EQ(g.state(), State::LevelComplete);
+    EXPECT_EQ(g.theme(), ThemeId::Hub);
 }

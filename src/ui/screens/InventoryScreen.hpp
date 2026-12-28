@@ -7,6 +7,7 @@
 #include "progress/ProgressState.hpp"
 #include "render/Renderer.hpp"
 #include "ui/Menu.hpp"
+#include "ui/UiTheme.hpp"
 #include "ui/screens/TabbedList.hpp"
 
 #include <optional>
@@ -48,6 +49,7 @@ struct InventoryLook {
     std::optional<int> pressed; // held down by the mouse button
     std::vector<std::string> detail;
     std::string footer;
+    const UiTheme* theme = nullptr; // null: the plain look
 };
 
 // The panda preview is drawn on top by the caller, inside kInventoryPreview.

@@ -74,7 +74,8 @@ TEST(AdventureMap, DebugKeyGrantsPiecesOnlyInDebugBuilds) {
     g.key(SDL_SCANCODE_F9);
 #ifdef PP_DEV_TOOLS
     EXPECT_EQ(g.progress().mapPieces().size(), 1u);
-    for (int i = 0; i < 10; ++i) g.key(SDL_SCANCODE_F9);
+    for (int i = 0; i < 10; ++i)
+        g.key(SDL_SCANCODE_F9);
     EXPECT_EQ(g.progress().mapPieces().size(), 8u);
 #else
     EXPECT_TRUE(g.progress().mapPieces().empty());

@@ -17,8 +17,13 @@ void ParticleSystem::burst(SDL_FPoint pos, int count, SDL_Color color, float spe
         const float a = angle(rng_);
         const float s = spd(rng_);
         const float l = life * lifeJitter(rng_);
-        particles_.push_back(Particle{
-            pos, {std::cos(a) * s + bias.x, std::sin(a) * s + bias.y}, l, l, size(rng_), color, gravity});
+        particles_.push_back(Particle{pos,
+                                      {std::cos(a) * s + bias.x, std::sin(a) * s + bias.y},
+                                      l,
+                                      l,
+                                      size(rng_),
+                                      color,
+                                      gravity});
     }
 }
 

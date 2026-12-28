@@ -79,6 +79,7 @@ struct MenuLook {
     std::optional<int> pressed;          // row held down by the mouse button
     std::vector<std::string> detail;     // Page only: text box under the rows
     SDL_Color dim{20, 15, 10, 150};      // Panel only: wash over the game
+    bool wash = true;                    // Panel only: false leaves the game undimmed
     const UiTheme* theme = nullptr;      // null: the plain look (a theme brings its own wash)
 };
 

@@ -130,8 +130,7 @@ TEST(TimeOfDayFlow, F8StepsThePhaseInDebugBuildsOnly) {
     test::TempDir dir;
     GameTestAccess g{dir / "save.json"};
     g.key(SDL_SCANCODE_F8);
-    EXPECT_EQ(g.clock().phase(),
-              kDevTools ? hub::DayPhase::Sunset : hub::DayPhase::Day);
+    EXPECT_EQ(g.clock().phase(), kDevTools ? hub::DayPhase::Sunset : hub::DayPhase::Day);
 }
 
 TEST(TimeOfDayFlow, LitArchesDoNotShowThroughThePandaStandingInFront) {

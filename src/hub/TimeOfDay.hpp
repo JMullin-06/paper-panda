@@ -13,8 +13,8 @@ struct Lighting {
     SDL_Color ambient{255, 255, 255, 255}; // multiplied over the town; white changes nothing
     SDL_Color sky{150, 200, 255, 0};       // haze from the top of the screen; alpha is strength
     SDL_Color shadow{20, 24, 40, 40};
-    float lamps = 0.f;          // lanterns and windows, 0 (off) to 1 (fully lit)
-    float shadowLength = 0.1f;  // of the height of whatever casts it
+    float lamps = 0.f;         // lanterns and windows, 0 (off) to 1 (fully lit)
+    float shadowLength = 0.1f; // of the height of whatever casts it
 };
 
 class TimeOfDay {

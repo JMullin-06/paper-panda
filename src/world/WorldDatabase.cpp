@@ -68,8 +68,8 @@ WorldDatabase WorldDatabase::load(const std::filesystem::path& file) {
                 const json& cell = w.at("map").at("cell");
                 def.mapCol = cell.at(0).get<int>();
                 def.mapRow = cell.at(1).get<int>();
-                const bool inGrid = def.mapCol >= 0 && def.mapCol <= 2 && def.mapRow >= 0 &&
-                                    def.mapRow <= 2;
+                const bool inGrid =
+                    def.mapCol >= 0 && def.mapCol <= 2 && def.mapRow >= 0 && def.mapRow <= 2;
                 if (!inGrid || (def.mapCol == 1 && def.mapRow == 1)) {
                     throw std::runtime_error(file.string() + ": world '" + def.id +
                                              "' needs a map cell around the HUB");

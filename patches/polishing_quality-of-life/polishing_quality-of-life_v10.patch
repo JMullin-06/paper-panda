@@ -1,0 +1,518 @@
+diff --git a/docs/OVERHAUL_REPORT.md b/docs/OVERHAUL_REPORT.md
+new file mode 100644
+index 0000000..a9e9df3
+--- /dev/null
++++ b/docs/OVERHAUL_REPORT.md
+@@ -0,0 +1,107 @@
++# HUB, menus, map and level select overhaul: final report
++
++Base: `1ef27b7` on `hub-development`. Ten phases, one patch each.
++
++## Changes
++- **HUB:** a 32x22-tile mountain town with a western port, larger buildings facing the centre, the
++  Colosseum largest, paved roads, lanterns and props, and interaction from every accessible side.
++- **Day and night:** a 10-minute cycle on the HUB, with lanterns, shadows and the Shrine's glow.
++- **Menus:** themes for the HUB, Item Shop, Colosseum, Ancient Shrine and boat. Pause, settings,
++  controls, inventory and in-level popups use the HUB theme.
++- **Inventory and shop:** only unlocked content is listed; `Items` replaces `Keepsakes`; the shop
++  has Skins, Melee, Range, Magic and Items, with a skin preview.
++- **Adventure Map:** a torn parchment map of the HUB and eight islands, also an inventory item.
++- **Level select:** a Bamboo Forest theme; all five cards share one structure.
++- **Fixes:** plain relic counter; "Ancient Shrine" everywhere it is shown.
++
++## How it works
++**Time of day.** `src/hub/TimeOfDay.*` is pure logic: day 4 minutes, sunset 2, night 4, with 30
++second blends. It advances on the HUB and in levels, stops in menus and popups, starts in daylight
++on each launch and is not saved. Only `HubSession` draws with it. F8 steps phases in developer builds.
++
++**Map and unlocking.** Nothing new is saved. An island is *restored* when its map piece is owned,
++*sketched* (selectable) when the existing unlock rule opens it, and otherwise *missing*. Opened
++from the inventory inside a level, the map is view only.
++
++**Menus.** `src/ui/UiTheme.*` holds each look's colours and art; `Game::themeId()` picks one per
++state without changing layout or navigation. The inventory and shop share `TabbedList`. Level
++select art and colours are named per island in `assets/data/themes.json`.
++
++**New systems:** `TimeOfDay`, `UiTheme`, `TabbedList`, `PandaPreview` and four art scripts.
++
++## Verification
++- 479 tests (302 unit, 119 integration, 58 system), up from 416, pass in Debug, Release and
++  ASan/UBSan. The production build without tests compiles and starts.
++- A save written by a build of `1ef27b7` loads with its levels, map piece, relic and coins.
++- The patches for phases 1 to 9 apply in order to `1ef27b7` and reproduce the pushed source.
++- The art scripts reproduce the committed images.
++
++## Acceptance criteria (section 9 of the brief)
++| # | Result | Evidence |
++|---|---|---|
++| 1, 2, 5 | Met | layout tests and screenshots; size of detail is a visual judgement |
++| 3 | Met | orientation tests and screenshots |
++| 4 | Met | tests on every accessible side of all four |
++| 6 | Met | HUB tests and screenshots |
++| 7, 8, 9 | Met | clock and flow tests, screenshots of all three phases |
++| 10 | Met | theme tests and screenshots; inventory and popups fixed in phase 10 |
++| 11, 12 | Met | inventory and shop tests |
++| 13, 14, 15 | Met | map tests with 0 to 8 pieces, save and reload |
++| 16, 17 | Met | level select tests and screenshots |
++| 18, 19 | Met | counter and naming tests |
++| 20 | Met in tests | old-save load above; feel and timing need a playtest |
++
++## Not done or not verified
++- No playtest on real hardware: frame rate, sound, feel and fullscreen are unchecked.
++- Windows and macOS are untested, and CI does not run on pushes to `hub-development`.
++- The game has no gamepad support, so controller input could not be preserved or tested.
++- Only Bamboo Forest has levels. The other seven islands have map art only.
++- The shop's Magic and Items sections are empty because nothing is sold in them yet.
++- The HUB is top-down, so sunset and night "sky" are a tint and haze, not a visible sky.
++- Older formatting differences remain in some files that were unformatted before the overhaul.
++
++## Patches
++`patches/polishing_quality-of-life/polishing_quality-of-life_v1.patch` to `_v9.patch` (phases 1 to
++9), then `phase_10_integration.patch`.
++
++## Tests added or changed
++
++Added:
++- `tests/helpers/Screenshot.cpp`
++- `tests/helpers/Screenshot.hpp`
++- `tests/integration/hub/HubArtTest.cpp`
++- `tests/integration/hub/HubTownTest.cpp`
++- `tests/system/AdventureMapTest.cpp`
++- `tests/system/DeveloperToolsTest.cpp`
++- `tests/system/MenuThemeTest.cpp`
++- `tests/system/ScreenshotTest.cpp`
++- `tests/system/TimeOfDayFlowTest.cpp`
++- `tests/unit/hub/TimeOfDayTest.cpp`
++- `tests/unit/ui/HudTest.cpp`
++
++Changed:
++- `tests/CMakeLists.txt`
++- `tests/integration/hub/HubSessionTest.cpp`
++- `tests/system/AdventureFlowTest.cpp`
++- `tests/system/GameTestAccess.hpp`
++- `tests/system/MenuNavigationTest.cpp`
++- `tests/unit/hub/InteractionTest.cpp`
++- `tests/unit/ui/InventoryScreenTest.cpp`
++- `tests/unit/ui/LevelSelectScreenTest.cpp`
++- `tests/unit/ui/MapScreenTest.cpp`
++- `tests/unit/ui/PlaceScreensTest.cpp`
++- `tests/unit/ui/ScreensTest.cpp`
++
++Removed:
++
++## Files created and modified
++
++Source, data, tools and docs (images under `assets/sprites/hub/` and `assets/ui/` are summarised):
++
++**Created:** `docs/OVERHAUL_REPORT.md`, `src/hub/TimeOfDay.cpp`, `src/hub/TimeOfDay.hpp`, `src/ui/UiTheme.cpp`, `src/ui/UiTheme.hpp`, `src/ui/screens/PandaPreview.cpp`, `src/ui/screens/PandaPreview.hpp`, `src/ui/screens/TabbedList.cpp`, `src/ui/screens/TabbedList.hpp`, `tools/make_hub_art.py`, `tools/make_level_select_art.py`, `tools/make_map_art.py`, `tools/make_menu_art.py`
++
++**Modified:** `CMakeLists.txt`, `assets/data/themes.json`, `assets/data/worlds.json`, `assets/hub/hub.tmj`, `assets/tilesets/hub.tsj`, `assets/tilesets/hub_tiles.png`, `docs/TESTING.md`, `src/core/Game.cpp`, `src/core/Game.hpp`, `src/gameplay/AbilityPickup.cpp`, `src/gameplay/AbilityPickup.hpp`, `src/hub/HubSession.cpp`, `src/hub/HubSession.hpp`, `src/hub/Interaction.cpp`, `src/hub/Interaction.hpp`, `src/progress/ProgressState.hpp`, `src/render/Particles.cpp`, `src/render/Particles.hpp`, `src/render/Renderer.cpp`, `src/render/Renderer.hpp`, `src/render/Texture.hpp`, `src/render/Theme.cpp`, `src/render/Theme.hpp`, `src/ui/Hud.cpp`, `src/ui/Hud.hpp`, `src/ui/Menu.cpp`, `src/ui/Menu.hpp`, `src/ui/screens/InventoryScreen.cpp`, `src/ui/screens/InventoryScreen.hpp`, `src/ui/screens/LevelSelectScreen.cpp`, `src/ui/screens/LevelSelectScreen.hpp`, `src/ui/screens/MapScreen.cpp`, `src/ui/screens/MapScreen.hpp`, `src/ui/screens/PlaceScreens.cpp`, `src/ui/screens/PlaceScreens.hpp`, `src/ui/screens/ShopScreen.cpp`, `src/ui/screens/ShopScreen.hpp`, `src/world/WorldDatabase.cpp`, `src/world/WorldDatabase.hpp`, `tools/make_sample_content.py`
++
++**Removed:** `assets/sprites/hub_landmarks.png`
++
++**Image folders created:** `assets/sprites/hub/`, `assets/ui/` (location themes, `map/`, `bamboo/`).
+diff --git a/docs/TESTING.md b/docs/TESTING.md
+index 8f2ef47..69ab4b0 100644
+--- a/docs/TESTING.md
++++ b/docs/TESTING.md
+@@ -97,10 +97,10 @@ No test in this suite has revealed a gameplay logic defect so far. F1 is the onl
+ 
+ ## Current measurements
+ 
+-416 tests (285 unit, 98 integration, 33 system), all passing in Debug, Release, Debug with
+-ASan/UBSan/LeakSanitizer, and a coverage build. Measured on Linux with GCC, headless.
++479 tests (302 unit, 119 integration, 58 system), all passing in Debug, Release and Debug with ASan/UBSan/LeakSanitizer. Measured
++on Linux with GCC, headless.
+ 
+-Coverage (gcovr, `src/`, throw branches excluded): **69.3 % lines (4963/7163), 58.6 % branches,
++Coverage, last measured before the HUB and menu overhaul (gcovr, `src/`, throw branches excluded): **69.3 % lines (4963/7163), 58.6 % branches,
+ 82.1 % functions.** The thinnest areas are drawing code (`Backdrop`, `EnemyArt`, `LevelProps`,
+ `Hud`), and `Checkpoint`, `Coin`, `Collectible` and `Projectile`.
+ 
+@@ -116,6 +116,29 @@ PP_SCREENSHOT_DIR="$PWD/shots" ctest --test-dir build -R 'system\.Screenshots'
+ `tests/helpers/Screenshot.hpp` captures any other frame. `PP_DEV_TOOLS` is visible to tests,
+ so developer-only behaviour can be asserted for both Debug and Release builds.
+ 
++## HUB, menus and map
++
++Generated art is committed. Rebuild it from the project root after changing a script:
++
++| Script | Writes |
++|---|---|
++| `tools/make_hub_art.py` | HUB tiles and landmarks |
++| `tools/make_menu_art.py` | location menu themes |
++| `tools/make_map_art.py` | Adventure Map |
++| `tools/make_level_select_art.py` | level select; rerun if an island is renamed |
++
++Developer builds add **F8** (next time of day; F1 shows the phase), **F9** (next map piece, which
++is saved) and **F7** (unlock all). Release builds ignore them.
++
++Check these by hand, on real hardware:
++
++1. Frame rate on the HUB at night, when the most lights are drawn.
++2. A full 10-minute day: sunset and night blend in without jumps.
++3. Walk round all four landmarks and try the interact key on every side.
++4. Read every themed menu at your own window size.
++5. Get each in-level popup (died, level complete, ability, map piece) and check nothing you need
++   to see is hidden behind it.
++
+ ## Level checks
+ 
+ `tests/unit/data/IslandProgressionTest.cpp` checks that each Island 1 level can be finished with the abilities earned so far, that abilities are picked up before they are needed, and that only level 5 has a boss. It uses `tests/helpers/Reachability.hpp`, a generous tile-grid approximation: a failure means a gap or ledge is very likely impossible, while a pass does not show that a jump is comfortable. It ignores hazards, treats gates as open and does not model moving or collapsing platforms (the test fails if a level adds one).
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index c1c9deb..5dff837 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -715,7 +715,12 @@ MenuFrame Game::menuFrame() const {
+ 
+ ThemeId Game::themeId() const {
+   switch (state_) {
+-    // The pause menu and what opens from it look the same on the HUB and in a level.
++    // The pause menu, what opens from it and the in-level popups look the same everywhere.
++    case State::Inventory:
++    case State::AbilityIntro:
++    case State::MapPieceReward:
++    case State::LevelComplete:
++    case State::Dead:
+     case State::Paused:
+     case State::ConfirmNew:
+     case State::Settings:
+@@ -1212,7 +1217,8 @@ void Game::drawOverlay(Renderer& r, float alpha) {
+   if (state_ != State::LevelComplete && !overlayReady()) return;
+   MenuLook look;
+   look.pressed = nav_.pressed();
+-  look.dim = {0, 0, 0, 0};
++  look.theme = &uiThemes_->get(themeId());
++  look.wash = false; // the level stays in view behind the popup
+   drawMenu(r, menuFrame(), overlayTitle(), menu_, "", look);
+ }
+ 
+@@ -1260,7 +1266,7 @@ void Game::renderMenu(Renderer& r) {
+     const screens::InventoryData data = inventoryData();
+     screens::InventoryLook inv{nav_.pressed(),
+                                screens::fitDetailBox(screens::inventoryDetail(invTab_, menu_.selected(), data, input_)),
+-                               footer};
++                               footer, &uiThemes_->get(themeId())};
+     screens::drawInventory(r, invTab_, data, menu_, inv);
+     // The panda, wearing the highlighted fur if you're browsing skins.
+     const auto entries = screens::inventoryEntries(invTab_, data);
+diff --git a/src/hub/HubSession.cpp b/src/hub/HubSession.cpp
+index baf7900..698955e 100644
+--- a/src/hub/HubSession.cpp
++++ b/src/hub/HubSession.cpp
+@@ -105,8 +105,8 @@ void HubSession::update(const InputManager& in, float dt) {
+         const float u = std::fmod(static_cast<float>(motesMade_) * 0.618034f, 1.f);
+         const float v = std::fmod(static_cast<float>(motesMade_) * 0.381966f * 2.3f, 1.f);
+         const SDL_FRect& f = shrine->footprint;
+-        const SDL_Color color = motesMade_ % 3 == 0 ? SDL_Color{150, 210, 255, 230}
+-                                                    : SDL_Color{190, 150, 255, 230};
++        const SDL_Color color =
++            motesMade_ % 3 == 0 ? SDL_Color{150, 210, 255, 230} : SDL_Color{190, 150, 255, 230};
+         motes_.burst({f.x + 8.f + u * (f.w - 16.f), f.y + 6.f + v * (f.h - 20.f)}, 1, color, 8.f,
+                      2.2f, {0.f, -16.f}, -4.f);
+     }
+diff --git a/src/hub/TimeOfDay.cpp b/src/hub/TimeOfDay.cpp
+index 4304424..d0ac9d5 100644
+--- a/src/hub/TimeOfDay.cpp
++++ b/src/hub/TimeOfDay.cpp
+@@ -7,8 +7,7 @@ namespace pp::hub {
+ namespace {
+ 
+ constexpr Lighting kDay{};
+-constexpr Lighting kSunset{
+-    {255, 190, 142, 255}, {255, 128, 48, 120}, {90, 34, 20, 90}, 0.5f, 0.6f};
++constexpr Lighting kSunset{{255, 190, 142, 255}, {255, 128, 48, 120}, {90, 34, 20, 90}, 0.5f, 0.6f};
+ constexpr Lighting kNight{{72, 78, 138, 255}, {48, 30, 112, 110}, {8, 8, 34, 45}, 1.f, 0.22f};
+ 
+ struct Key {
+@@ -33,7 +32,8 @@ float mix(float a, float b, float t) {
+ 
+ SDL_Color mix(SDL_Color a, SDL_Color b, float t) {
+     const auto channel = [t](Uint8 x, Uint8 y) {
+-        return static_cast<Uint8>(std::lround(mix(static_cast<float>(x), static_cast<float>(y), t)));
++        return static_cast<Uint8>(
++            std::lround(mix(static_cast<float>(x), static_cast<float>(y), t)));
+     };
+     return {channel(a.r, b.r), channel(a.g, b.g), channel(a.b, b.b), channel(a.a, b.a)};
+ }
+diff --git a/src/hub/TimeOfDay.hpp b/src/hub/TimeOfDay.hpp
+index 3337850..3214818 100644
+--- a/src/hub/TimeOfDay.hpp
++++ b/src/hub/TimeOfDay.hpp
+@@ -13,8 +13,8 @@ struct Lighting {
+     SDL_Color ambient{255, 255, 255, 255}; // multiplied over the town; white changes nothing
+     SDL_Color sky{150, 200, 255, 0};       // haze from the top of the screen; alpha is strength
+     SDL_Color shadow{20, 24, 40, 40};
+-    float lamps = 0.f;          // lanterns and windows, 0 (off) to 1 (fully lit)
+-    float shadowLength = 0.1f;  // of the height of whatever casts it
++    float lamps = 0.f;         // lanterns and windows, 0 (off) to 1 (fully lit)
++    float shadowLength = 0.1f; // of the height of whatever casts it
+ };
+ 
+ class TimeOfDay {
+diff --git a/src/render/Particles.cpp b/src/render/Particles.cpp
+index cd9ef8f..fe39577 100644
+--- a/src/render/Particles.cpp
++++ b/src/render/Particles.cpp
+@@ -17,8 +17,13 @@ void ParticleSystem::burst(SDL_FPoint pos, int count, SDL_Color color, float spe
+         const float a = angle(rng_);
+         const float s = spd(rng_);
+         const float l = life * lifeJitter(rng_);
+-        particles_.push_back(Particle{
+-            pos, {std::cos(a) * s + bias.x, std::sin(a) * s + bias.y}, l, l, size(rng_), color, gravity});
++        particles_.push_back(Particle{pos,
++                                      {std::cos(a) * s + bias.x, std::sin(a) * s + bias.y},
++                                      l,
++                                      l,
++                                      size(rng_),
++                                      color,
++                                      gravity});
+     }
+ }
+ 
+diff --git a/src/ui/Menu.cpp b/src/ui/Menu.cpp
+index eb2b561..02dff8f 100644
+--- a/src/ui/Menu.cpp
++++ b/src/ui/Menu.cpp
+@@ -180,7 +180,8 @@ void drawMenu(Renderer& r, const MenuFrame& frame, const std::string& title, con
+     const UiTheme& t = look.theme ? *look.theme : kPlain;
+ 
+     if (frame.style == MenuStyle::Panel) {
+-        r.fillRect({0.f, 0.f, w, h}, look.theme ? t.wash : look.dim, screen);
++        if (look.wash)
++            r.fillRect({0.f, 0.f, w, h}, look.theme ? t.wash : look.dim, screen);
+         drawSheet(r, l.panel, t);
+         drawOrnaments(r, l.panel, t);
+     } else {
+diff --git a/src/ui/Menu.hpp b/src/ui/Menu.hpp
+index af3ccbd..43cd756 100644
+--- a/src/ui/Menu.hpp
++++ b/src/ui/Menu.hpp
+@@ -79,6 +79,7 @@ struct MenuLook {
+     std::optional<int> pressed;          // row held down by the mouse button
+     std::vector<std::string> detail;     // Page only: text box under the rows
+     SDL_Color dim{20, 15, 10, 150};      // Panel only: wash over the game
++    bool wash = true;                    // Panel only: false leaves the game undimmed
+     const UiTheme* theme = nullptr;      // null: the plain look (a theme brings its own wash)
+ };
+ 
+diff --git a/src/ui/screens/InventoryScreen.cpp b/src/ui/screens/InventoryScreen.cpp
+index 5eb237c..d992fa3 100644
+--- a/src/ui/screens/InventoryScreen.cpp
++++ b/src/ui/screens/InventoryScreen.cpp
+@@ -4,6 +4,8 @@
+ #include "ui/screens/MapScreen.hpp"
+ #include "ui/screens/ScreenText.hpp"
+ 
++#include <algorithm>
++
+ namespace pp::screens {
+ 
+ namespace {
+@@ -145,8 +147,27 @@ void drawInventory(Renderer& r, InvTab tab, const InventoryData& data, const Men
+     const int count = static_cast<int>(entries.size());
+     const auto rects = inventoryHitRects(count, menu.selected(), static_cast<int>(tabs.size()));
+ 
+-    r.fillRect({0.f, 0.f, kW, kH}, {235, 225, 200, 255}, screen);
+-    drawCentered(r, kW * 0.5f, 16.f, "INVENTORY", kInk);
++    static const UiTheme kPlain{};
++    const UiTheme& t = look.theme ? *look.theme : kPlain;
++    const SDL_Color ink = look.theme ? t.text : kInk;
++    const SDL_Color paper = look.theme ? t.paper : kPaper;
++    const SDL_Color gold = look.theme ? t.selected : kGold;
++    const TabbedColors colors = look.theme ? TabbedColors{t.text, t.paper, {232, 208, 170, 255},
++                                                          t.selected, t.pressed}
++                                           : kColors;
++
++    r.fillRect({0.f, 0.f, kW, kH}, t.background, screen);
++    if (t.page) { // the place's backdrop, with cards so the text stays readable over it
++        r.drawImage(t.page, {0.f, 0.f, kW, kH});
++        drawSheet(r, {136.f, 8.f, 368.f, 58.f}, t);
++        if (count > 0) {
++            const int shown = std::min(count, kLayout.visibleRows);
++            drawSheet(r, {32.f, 68.f, 392.f, static_cast<float>(shown) * kLayout.rowStep + 6.f}, t);
++        }
++        const float width = static_cast<float>(look.footer.size() * 8) + 24.f;
++        drawSheet(r, {(kW - width) * 0.5f, 336.f, width, 20.f}, t);
++    }
++    drawCentered(r, kW * 0.5f, 16.f, "INVENTORY", look.theme ? t.title : kInk);
+ 
+     std::vector<std::string> names;
+     int open = 0;
+@@ -155,36 +176,36 @@ void drawInventory(Renderer& r, InvTab tab, const InventoryData& data, const Men
+         if (tabs[i] == tab)
+             open = static_cast<int>(i);
+     }
+-    drawTabBar(r, rects, count, names, open, menu.selected(), look.pressed, kColors);
++    drawTabBar(r, rects, count, names, open, menu.selected(), look.pressed, colors);
+ 
+     for (int i = 0; i < count; ++i) {
+         const SDL_FRect& a = rects[static_cast<std::size_t>(i)];
+         if (a.w <= 0.f) continue; // scrolled away
+         const InvEntry& e = entries[static_cast<std::size_t>(i)];
+-        const SDL_Color fill = menu.selected() != i ? kPaper
+-                               : look.pressed == i  ? kColors.pressed
+-                                                    : kGold;
+-        drawBox(r, a, kInk, fill);
+-        r.drawDebugText(a.x + 10.f, a.y + 7.f, e.name, kInk);
++        const SDL_Color fill = menu.selected() != i ? paper
++                               : look.pressed == i  ? colors.pressed
++                                                    : gold;
++        drawBox(r, a, ink, fill);
++        r.drawDebugText(a.x + 10.f, a.y + 7.f, e.name, ink);
+         r.drawDebugText(a.x + a.w - 10.f - static_cast<float>(e.status.size() * 8), a.y + 7.f,
+-                        e.status, kInk);
++                        e.status, ink);
+     }
+ 
+-    drawBox(r, kInventoryPreview, kInk, kPaper);
++    drawBox(r, kInventoryPreview, ink, paper);
+     if (allContentUnlocked(data)) {
+         const SDL_FRect banner{kInventoryPreview.x, 212.f, kInventoryPreview.w, 36.f};
+-        drawBox(r, banner, kInk, kGold);
+-        drawCentered(r, banner.x + banner.w * 0.5f, banner.y + 8.f, "All content", kInk);
+-        drawCentered(r, banner.x + banner.w * 0.5f, banner.y + 20.f, "unlocked!", kInk);
++        drawBox(r, banner, ink, gold);
++        drawCentered(r, banner.x + banner.w * 0.5f, banner.y + 8.f, "All content", ink);
++        drawCentered(r, banner.x + banner.w * 0.5f, banner.y + 20.f, "unlocked!", ink);
+     }
+ 
+     if (!look.detail.empty()) {
+         const float h = static_cast<float>(look.detail.size()) * 12.f + 12.f;
+-        drawBox(r, {40.f, 244.f, 376.f, h}, kInk, kPaper);
++        drawBox(r, {40.f, 244.f, 376.f, h}, ink, paper);
+         for (std::size_t i = 0; i < look.detail.size(); ++i)
+-            r.drawDebugText(50.f, 251.f + static_cast<float>(i) * 12.f, look.detail[i], kInk);
++            r.drawDebugText(50.f, 251.f + static_cast<float>(i) * 12.f, look.detail[i], ink);
+     }
+-    drawCentered(r, kW * 0.5f, 342.f, look.footer, kInk);
++    drawCentered(r, kW * 0.5f, 342.f, look.footer, ink);
+ }
+ 
+ } // namespace pp::screens
+diff --git a/src/ui/screens/InventoryScreen.hpp b/src/ui/screens/InventoryScreen.hpp
+index b84debd..85cb0a8 100644
+--- a/src/ui/screens/InventoryScreen.hpp
++++ b/src/ui/screens/InventoryScreen.hpp
+@@ -7,6 +7,7 @@
+ #include "progress/ProgressState.hpp"
+ #include "render/Renderer.hpp"
+ #include "ui/Menu.hpp"
++#include "ui/UiTheme.hpp"
+ #include "ui/screens/TabbedList.hpp"
+ 
+ #include <optional>
+@@ -48,6 +49,7 @@ struct InventoryLook {
+     std::optional<int> pressed; // held down by the mouse button
+     std::vector<std::string> detail;
+     std::string footer;
++    const UiTheme* theme = nullptr; // null: the plain look
+ };
+ 
+ // The panda preview is drawn on top by the caller, inside kInventoryPreview.
+diff --git a/src/world/WorldDatabase.cpp b/src/world/WorldDatabase.cpp
+index 140f2be..bb0d71c 100644
+--- a/src/world/WorldDatabase.cpp
++++ b/src/world/WorldDatabase.cpp
+@@ -68,8 +68,8 @@ WorldDatabase WorldDatabase::load(const std::filesystem::path& file) {
+                 const json& cell = w.at("map").at("cell");
+                 def.mapCol = cell.at(0).get<int>();
+                 def.mapRow = cell.at(1).get<int>();
+-                const bool inGrid = def.mapCol >= 0 && def.mapCol <= 2 && def.mapRow >= 0 &&
+-                                    def.mapRow <= 2;
++                const bool inGrid =
++                    def.mapCol >= 0 && def.mapCol <= 2 && def.mapRow >= 0 && def.mapRow <= 2;
+                 if (!inGrid || (def.mapCol == 1 && def.mapRow == 1)) {
+                     throw std::runtime_error(file.string() + ": world '" + def.id +
+                                              "' needs a map cell around the HUB");
+diff --git a/tests/system/AdventureMapTest.cpp b/tests/system/AdventureMapTest.cpp
+index 6e6bd6e..190781b 100644
+--- a/tests/system/AdventureMapTest.cpp
++++ b/tests/system/AdventureMapTest.cpp
+@@ -74,7 +74,8 @@ TEST(AdventureMap, DebugKeyGrantsPiecesOnlyInDebugBuilds) {
+     g.key(SDL_SCANCODE_F9);
+ #ifdef PP_DEV_TOOLS
+     EXPECT_EQ(g.progress().mapPieces().size(), 1u);
+-    for (int i = 0; i < 10; ++i) g.key(SDL_SCANCODE_F9);
++    for (int i = 0; i < 10; ++i)
++        g.key(SDL_SCANCODE_F9);
+     EXPECT_EQ(g.progress().mapPieces().size(), 8u);
+ #else
+     EXPECT_TRUE(g.progress().mapPieces().empty());
+diff --git a/tests/system/MenuThemeTest.cpp b/tests/system/MenuThemeTest.cpp
+index cc479e4..51cf6f5 100644
+--- a/tests/system/MenuThemeTest.cpp
++++ b/tests/system/MenuThemeTest.cpp
+@@ -49,8 +49,8 @@ TEST(MenuTheme, EveryPlaceHasItsOwnReadableLook) {
+     test::TempDir dir;
+     GameTestAccess g{dir / "save.json"};
+     std::vector<SDL_Color> papers;
+-    for (const ThemeId id : {ThemeId::Hub, ThemeId::Shop, ThemeId::Colosseum, ThemeId::Shrine,
+-                             ThemeId::Boat}) {
++    for (const ThemeId id :
++         {ThemeId::Hub, ThemeId::Shop, ThemeId::Colosseum, ThemeId::Shrine, ThemeId::Boat}) {
+         const UiTheme& t = g.themeArt(id);
+         EXPECT_FLOAT_EQ(t.page.width(), 640.f);
+         EXPECT_FLOAT_EQ(t.page.height(), 360.f);
+@@ -133,3 +133,31 @@ TEST(MenuTheme, ThemedMenusWorkWithMouseAndKeysAtAnyWindowShape) {
+         }
+     }
+ }
++
++TEST(MenuTheme, TheInventoryAndInLevelPopupsWearTheHubTheme) {
++    test::TempDir dir;
++    GameTestAccess g{dir / "save.json"};
++    const UiTheme& hub = g.themeArt(ThemeId::Hub);
++
++    g.openMenu();
++    g.click("Inventory");
++    ASSERT_EQ(g.state(), State::Inventory);
++    EXPECT_EQ(g.theme(), ThemeId::Hub);
++    // Inside the title card, clear of the title and the tabs.
++    EXPECT_TRUE(same(pixel(g, dir / "inventory.png", 145, 20), hub.paper));
++    g.key(SDL_SCANCODE_ESCAPE);
++    g.key(SDL_SCANCODE_ESCAPE);
++    ASSERT_EQ(g.state(), State::Hub);
++
++    g.startFirstLevel();
++    g.die();
++    g.tick(120);
++    ASSERT_EQ(g.state(), State::Dead);
++    EXPECT_EQ(g.theme(), ThemeId::Hub);
++    EXPECT_TRUE(same(pixel(g, dir / "dead.png", 132, 180), hub.paper));
++    g.key(SDL_SCANCODE_RETURN); // respawn
++    g.finish();
++    g.tick(60);
++    ASSERT_EQ(g.state(), State::LevelComplete);
++    EXPECT_EQ(g.theme(), ThemeId::Hub);
++}
+diff --git a/tests/system/TimeOfDayFlowTest.cpp b/tests/system/TimeOfDayFlowTest.cpp
+index 8354fb1..c1cf0d3 100644
+--- a/tests/system/TimeOfDayFlowTest.cpp
++++ b/tests/system/TimeOfDayFlowTest.cpp
+@@ -130,8 +130,7 @@ TEST(TimeOfDayFlow, F8StepsThePhaseInDebugBuildsOnly) {
+     test::TempDir dir;
+     GameTestAccess g{dir / "save.json"};
+     g.key(SDL_SCANCODE_F8);
+-    EXPECT_EQ(g.clock().phase(),
+-              kDevTools ? hub::DayPhase::Sunset : hub::DayPhase::Day);
++    EXPECT_EQ(g.clock().phase(), kDevTools ? hub::DayPhase::Sunset : hub::DayPhase::Day);
+ }
+ 
+ TEST(TimeOfDayFlow, LitArchesDoNotShowThroughThePandaStandingInFront) {
+diff --git a/tests/unit/hub/TimeOfDayTest.cpp b/tests/unit/hub/TimeOfDayTest.cpp
+index c76a55b..ecad96c 100644
+--- a/tests/unit/hub/TimeOfDayTest.cpp
++++ b/tests/unit/hub/TimeOfDayTest.cpp
+@@ -21,8 +21,8 @@ DayPhase phaseAt(double seconds) {
+ }
+ 
+ int gap(SDL_Color a, SDL_Color b) {
+-    return std::max({std::abs(a.r - b.r), std::abs(a.g - b.g), std::abs(a.b - b.b),
+-                     std::abs(a.a - b.a)});
++    return std::max(
++        {std::abs(a.r - b.r), std::abs(a.g - b.g), std::abs(a.b - b.b), std::abs(a.a - b.a)});
+ }
+ 
+ TEST(TimeOfDay, StartsInFullDaylight) {
+    

@@ -4,6 +4,8 @@
 #include "ui/screens/MapScreen.hpp"
 #include "ui/screens/ScreenText.hpp"
 
+#include <algorithm>
+
 namespace pp::screens {
 
 namespace {
@@ -145,8 +147,27 @@ void drawInventory(Renderer& r, InvTab tab, const InventoryData& data, const Men
     const int count = static_cast<int>(entries.size());
     const auto rects = inventoryHitRects(count, menu.selected(), static_cast<int>(tabs.size()));
 
-    r.fillRect({0.f, 0.f, kW, kH}, {235, 225, 200, 255}, screen);
-    drawCentered(r, kW * 0.5f, 16.f, "INVENTORY", kInk);
+    static const UiTheme kPlain{};
+    const UiTheme& t = look.theme ? *look.theme : kPlain;
+    const SDL_Color ink = look.theme ? t.text : kInk;
+    const SDL_Color paper = look.theme ? t.paper : kPaper;
+    const SDL_Color gold = look.theme ? t.selected : kGold;
+    const TabbedColors colors = look.theme ? TabbedColors{t.text, t.paper, {232, 208, 170, 255},
+                                                          t.selected, t.pressed}
+                                           : kColors;
+
+    r.fillRect({0.f, 0.f, kW, kH}, t.background, screen);
+    if (t.page) { // the place's backdrop, with cards so the text stays readable over it
+        r.drawImage(t.page, {0.f, 0.f, kW, kH});
+        drawSheet(r, {136.f, 8.f, 368.f, 58.f}, t);
+        if (count > 0) {
+            const int shown = std::min(count, kLayout.visibleRows);
+            drawSheet(r, {32.f, 68.f, 392.f, static_cast<float>(shown) * kLayout.rowStep + 6.f}, t);
+        }
+        const float width = static_cast<float>(look.footer.size() * 8) + 24.f;
+        drawSheet(r, {(kW - width) * 0.5f, 336.f, width, 20.f}, t);
+    }
+    drawCentered(r, kW * 0.5f, 16.f, "INVENTORY", look.theme ? t.title : kInk);
 
     std::vector<std::string> names;
     int open = 0;
@@ -155,36 +176,36 @@ void drawInventory(Renderer& r, InvTab tab, const InventoryData& data, const Men
         if (tabs[i] == tab)
             open = static_cast<int>(i);
     }
-    drawTabBar(r, rects, count, names, open, menu.selected(), look.pressed, kColors);
+    drawTabBar(r, rects, count, names, open, menu.selected(), look.pressed, colors);
 
     for (int i = 0; i < count; ++i) {
         const SDL_FRect& a = rects[static_cast<std::size_t>(i)];
         if (a.w <= 0.f) continue; // scrolled away
         const InvEntry& e = entries[static_cast<std::size_t>(i)];
-        const SDL_Color fill = menu.selected() != i ? kPaper
-                               : look.pressed == i  ? kColors.pressed
-                                                    : kGold;
-        drawBox(r, a, kInk, fill);
-        r.drawDebugText(a.x + 10.f, a.y + 7.f, e.name, kInk);
+        const SDL_Color fill = menu.selected() != i ? paper
+                               : look.pressed == i  ? colors.pressed
+                                                    : gold;
+        drawBox(r, a, ink, fill);
+        r.drawDebugText(a.x + 10.f, a.y + 7.f, e.name, ink);
         r.drawDebugText(a.x + a.w - 10.f - static_cast<float>(e.status.size() * 8), a.y + 7.f,
-                        e.status, kInk);
+                        e.status, ink);
     }
 
-    drawBox(r, kInventoryPreview, kInk, kPaper);
+    drawBox(r, kInventoryPreview, ink, paper);
     if (allContentUnlocked(data)) {
         const SDL_FRect banner{kInventoryPreview.x, 212.f, kInventoryPreview.w, 36.f};
-        drawBox(r, banner, kInk, kGold);
-        drawCentered(r, banner.x + banner.w * 0.5f, banner.y + 8.f, "All content", kInk);
-        drawCentered(r, banner.x + banner.w * 0.5f, banner.y + 20.f, "unlocked!", kInk);
+        drawBox(r, banner, ink, gold);
+        drawCentered(r, banner.x + banner.w * 0.5f, banner.y + 8.f, "All content", ink);
+        drawCentered(r, banner.x + banner.w * 0.5f, banner.y + 20.f, "unlocked!", ink);
     }
 
     if (!look.detail.empty()) {
         const float h = static_cast<float>(look.detail.size()) * 12.f + 12.f;
-        drawBox(r, {40.f, 244.f, 376.f, h}, kInk, kPaper);
+        drawBox(r, {40.f, 244.f, 376.f, h}, ink, paper);
         for (std::size_t i = 0; i < look.detail.size(); ++i)
-            r.drawDebugText(50.f, 251.f + static_cast<float>(i) * 12.f, look.detail[i], kInk);
+            r.drawDebugText(50.f, 251.f + static_cast<float>(i) * 12.f, look.detail[i], ink);
     }
-    drawCentered(r, kW * 0.5f, 342.f, look.footer, kInk);
+    drawCentered(r, kW * 0.5f, 342.f, look.footer, ink);
 }
 
 } // namespace pp::screens

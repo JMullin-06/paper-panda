@@ -715,7 +715,12 @@ MenuFrame Game::menuFrame() const {
 
 ThemeId Game::themeId() const {
   switch (state_) {
-    // The pause menu and what opens from it look the same on the HUB and in a level.
+    // The pause menu, what opens from it and the in-level popups look the same everywhere.
+    case State::Inventory:
+    case State::AbilityIntro:
+    case State::MapPieceReward:
+    case State::LevelComplete:
+    case State::Dead:
     case State::Paused:
     case State::ConfirmNew:
     case State::Settings:
@@ -1212,7 +1217,8 @@ void Game::drawOverlay(Renderer& r, float alpha) {
   if (state_ != State::LevelComplete && !overlayReady()) return;
   MenuLook look;
   look.pressed = nav_.pressed();
-  look.dim = {0, 0, 0, 0};
+  look.theme = &uiThemes_->get(themeId());
+  look.wash = false; // the level stays in view behind the popup
   drawMenu(r, menuFrame(), overlayTitle(), menu_, "", look);
 }
 
@@ -1260,7 +1266,7 @@ void Game::renderMenu(Renderer& r) {
     const screens::InventoryData data = inventoryData();
     screens::InventoryLook inv{nav_.pressed(),
                                screens::fitDetailBox(screens::inventoryDetail(invTab_, menu_.selected(), data, input_)),
-                               footer};
+                               footer, &uiThemes_->get(themeId())};
     screens::drawInventory(r, invTab_, data, menu_, inv);
     // The panda, wearing the highlighted fur if you're browsing skins.
     const auto entries = screens::inventoryEntries(invTab_, data);

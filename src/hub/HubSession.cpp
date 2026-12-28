@@ -105,8 +105,8 @@ void HubSession::update(const InputManager& in, float dt) {
         const float u = std::fmod(static_cast<float>(motesMade_) * 0.618034f, 1.f);
         const float v = std::fmod(static_cast<float>(motesMade_) * 0.381966f * 2.3f, 1.f);
         const SDL_FRect& f = shrine->footprint;
-        const SDL_Color color = motesMade_ % 3 == 0 ? SDL_Color{150, 210, 255, 230}
-                                                    : SDL_Color{190, 150, 255, 230};
+        const SDL_Color color =
+            motesMade_ % 3 == 0 ? SDL_Color{150, 210, 255, 230} : SDL_Color{190, 150, 255, 230};
         motes_.burst({f.x + 8.f + u * (f.w - 16.f), f.y + 6.f + v * (f.h - 20.f)}, 1, color, 8.f,
                      2.2f, {0.f, -16.f}, -4.f);
     }

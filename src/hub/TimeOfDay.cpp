@@ -7,8 +7,7 @@ namespace pp::hub {
 namespace {
 
 constexpr Lighting kDay{};
-constexpr Lighting kSunset{
-    {255, 190, 142, 255}, {255, 128, 48, 120}, {90, 34, 20, 90}, 0.5f, 0.6f};
+constexpr Lighting kSunset{{255, 190, 142, 255}, {255, 128, 48, 120}, {90, 34, 20, 90}, 0.5f, 0.6f};
 constexpr Lighting kNight{{72, 78, 138, 255}, {48, 30, 112, 110}, {8, 8, 34, 45}, 1.f, 0.22f};
 
 struct Key {
@@ -33,7 +32,8 @@ float mix(float a, float b, float t) {
 
 SDL_Color mix(SDL_Color a, SDL_Color b, float t) {
     const auto channel = [t](Uint8 x, Uint8 y) {
-        return static_cast<Uint8>(std::lround(mix(static_cast<float>(x), static_cast<float>(y), t)));
+        return static_cast<Uint8>(
+            std::lround(mix(static_cast<float>(x), static_cast<float>(y), t)));
     };
     return {channel(a.r, b.r), channel(a.g, b.g), channel(a.b, b.b), channel(a.a, b.a)};
 }

@@ -21,8 +21,8 @@ DayPhase phaseAt(double seconds) {
 }
 
 int gap(SDL_Color a, SDL_Color b) {
-    return std::max({std::abs(a.r - b.r), std::abs(a.g - b.g), std::abs(a.b - b.b),
-                     std::abs(a.a - b.a)});
+    return std::max(
+        {std::abs(a.r - b.r), std::abs(a.g - b.g), std::abs(a.b - b.b), std::abs(a.a - b.a)});
 }
 
 TEST(TimeOfDay, StartsInFullDaylight) {

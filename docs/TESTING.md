@@ -97,10 +97,10 @@ No test in this suite has revealed a gameplay logic defect so far. F1 is the onl
 
 ## Current measurements
 
-416 tests (285 unit, 98 integration, 33 system), all passing in Debug, Release, Debug with
-ASan/UBSan/LeakSanitizer, and a coverage build. Measured on Linux with GCC, headless.
+479 tests (302 unit, 119 integration, 58 system), all passing in Debug, Release and Debug with ASan/UBSan/LeakSanitizer. Measured
+on Linux with GCC, headless.
 
-Coverage (gcovr, `src/`, throw branches excluded): **69.3 % lines (4963/7163), 58.6 % branches,
+Coverage, last measured before the HUB and menu overhaul (gcovr, `src/`, throw branches excluded): **69.3 % lines (4963/7163), 58.6 % branches,
 82.1 % functions.** The thinnest areas are drawing code (`Backdrop`, `EnemyArt`, `LevelProps`,
 `Hud`), and `Checkpoint`, `Coin`, `Collectible` and `Projectile`.
 
@@ -115,6 +115,29 @@ PP_SCREENSHOT_DIR="$PWD/shots" ctest --test-dir build -R 'system\.Screenshots'
 
 `tests/helpers/Screenshot.hpp` captures any other frame. `PP_DEV_TOOLS` is visible to tests,
 so developer-only behaviour can be asserted for both Debug and Release builds.
+
+## HUB, menus and map
+
+Generated art is committed. Rebuild it from the project root after changing a script:
+
+| Script | Writes |
+|---|---|
+| `tools/make_hub_art.py` | HUB tiles and landmarks |
+| `tools/make_menu_art.py` | location menu themes |
+| `tools/make_map_art.py` | Adventure Map |
+| `tools/make_level_select_art.py` | level select; rerun if an island is renamed |
+
+Developer builds add **F8** (next time of day; F1 shows the phase), **F9** (next map piece, which
+is saved) and **F7** (unlock all). Release builds ignore them.
+
+Check these by hand, on real hardware:
+
+1. Frame rate on the HUB at night, when the most lights are drawn.
+2. A full 10-minute day: sunset and night blend in without jumps.
+3. Walk round all four landmarks and try the interact key on every side.
+4. Read every themed menu at your own window size.
+5. Get each in-level popup (died, level complete, ability, map piece) and check nothing you need
+   to see is hidden behind it.
 
 ## Level checks
 
