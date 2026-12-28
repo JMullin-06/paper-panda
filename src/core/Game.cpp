@@ -148,6 +148,7 @@ Game::~Game() {
   hubSheet_ = SpriteSheet{};
   pandaSheet_ = SpriteSheet{};  // then our textures, while the renderer is alive
   mapArt_.reset();
+  levelArt_.reset();
   uiThemes_.reset();
   renderer_.reset();
   window_.reset();
@@ -498,8 +499,14 @@ void Game::enterMenu(State menuState, int selected) {
   }
   if (menuState == State::LevelSelect) {
     backdrop_.reset();
-    if (const ThemeDef* theme = themes_.find(themes_.themeFor(worlds_.worlds()[worldIndex_].id, 1))) {
+    levelArt_.reset();
+    const WorldDef& world = worlds_.worlds()[worldIndex_];
+    if (const ThemeDef* theme = themes_.find(themes_.themeFor(world.id, 1))) {
       backdrop_ = std::make_unique<Backdrop>(*renderer_, *theme, kLogicalW, kLogicalH);
+      if (!theme->select.art.empty()) {
+        levelArt_ = std::make_unique<screens::LevelSelectArt>(*renderer_, theme->select,
+                                                              world.levelCount);
+      }
     }
   }
   menu_.setItems(std::move(items), selected);
@@ -1301,9 +1308,7 @@ void Game::renderMenu(Renderer& r) {
     const WorldDef& world = worlds_.worlds()[worldIndex_];
     screens::LevelSelectLook cards{nav_.pressed(), footer};
     if (const ThemeDef* t = themes_.find(themes_.themeFor(world.id, 1))) cards.accent = t->accent;
-    if (const ThemeDef* t = themes_.find(themes_.themeFor(world.id, world.levelCount))) {
-      cards.bossAccent = t->accent;
-    }
+    cards.art = levelArt_.get();
     if (backdrop_) {
       const Camera screen{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
       backdrop_->renderBack(r, screen, static_cast<float>(kLogicalH));

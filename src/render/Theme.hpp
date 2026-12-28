@@ -29,6 +29,15 @@ struct AmbientDef {
   float size = 3.f;
 };
 
+// How an island's level select looks. No art folder: the plain cards.
+struct SelectDef {
+  std::string art;                        // folder of images
+  SDL_Color ink{60, 45, 35, 255};         // text on the plates
+  SDL_Color highlight{250, 205, 80, 255}; // around the selection
+  SDL_Color pressed{215, 155, 60, 255};
+  SDL_Color resting{175, 170, 160, 255};  // around a locked card
+};
+
 // The look of a world (or a single level).
 struct ThemeDef {
   std::string id;
@@ -42,6 +51,7 @@ struct ThemeDef {
   std::string paperImage;                  // optional grain overlay
   float paperAlpha = 0.5f;
   SDL_Color accent{120, 160, 80, 255};     // level select cards
+  SelectDef select;                        // level select of the world with this id
 };
 
 class ThemeDatabase {

@@ -19,6 +19,7 @@
 #include "ui/Navigator.hpp"
 #include "ui/Transition.hpp"
 #include "ui/screens/InventoryScreen.hpp"
+#include "ui/screens/LevelSelectScreen.hpp"
 #include "ui/screens/MapScreen.hpp"
 #include "ui/screens/PauseScreen.hpp"
 #include "ui/screens/ShopScreen.hpp"
@@ -189,6 +190,7 @@ class Game {
     screens::InvTab invTab_ = screens::InvTab::Melee;
     screens::ShopSection shopSection_ = screens::ShopSection::Skins;
     std::unique_ptr<screens::MapArt> mapArt_; // textures, so destroyed before the renderer
+    std::unique_ptr<screens::LevelSelectArt> levelArt_; // the island being browsed; textures too
     bool mapFromInventory_ = false;           // otherwise it was opened at the boat
     std::set<std::string> mapPiecesSeen_;     // already shown on the map; not saved
     screens::MapReveal mapReveal_;            // pieces sliding into place

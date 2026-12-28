@@ -41,14 +41,18 @@ TEST_F(LevelSelect, TheDetailLineExplainsEachState) {
     EXPECT_EQ(screens::levelDetail(world(), progress, 1), "Ready to play.");
     EXPECT_EQ(screens::levelDetail(world(), progress, 2), "Finish Level 01 to unlock.");
     for (int n = 1; n <= 4; ++n) progress.markLevelComplete(world().id, n);
-    EXPECT_EQ(screens::levelDetail(world(), progress, 5), "The boss is waiting.");
+    EXPECT_EQ(screens::levelDetail(world(), progress, 5), "Ready to play.");
     EXPECT_EQ(screens::levelDetail(world(), progress, 1), "Complete. Play it again any time.");
 }
 
-TEST_F(LevelSelect, TheBossCardIsBiggerAndNothingOverlaps) {
+TEST_F(LevelSelect, EveryCardIsTheSameSizeAndNothingOverlaps) {
     const auto rects = screens::levelHitRects(5);
     ASSERT_EQ(rects.size(), 6u);
-    EXPECT_GT(rects[4].w * rects[4].h, rects[0].w * rects[0].h);
+    for (std::size_t i = 1; i < 5; ++i) {
+        EXPECT_EQ(rects[i].w, rects[0].w) << i;
+        EXPECT_EQ(rects[i].h, rects[0].h) << i;
+        EXPECT_EQ(rects[i].y, rects[0].y) << i;
+    }
     for (std::size_t i = 0; i < rects.size(); ++i) {
         const SDL_FRect& a = rects[i];
         EXPECT_TRUE(a.x >= 0 && a.y >= 0 && a.x + a.w <= 640 && a.y + a.h <= 360) << i;
@@ -79,4 +83,20 @@ TEST_F(LevelSelect, ArrowsWalkTheCardsAndReachBack) {
     EXPECT_EQ(menu.selected(), 5) << "Back";
     press(&NavKeys::down);
     EXPECT_EQ(menu.selected(), 0);
+}
+
+TEST_F(LevelSelect, TheBambooForestNamesItsArtInData) {
+    const auto themes = ThemeDatabase::load(test::assetPath("data/themes.json"));
+    const ThemeDef* bamboo = themes.find("bamboo_forest");
+    ASSERT_NE(bamboo, nullptr);
+    ASSERT_EQ(bamboo->select.art, "assets/ui/bamboo");
+    std::vector<std::string> names{"title",       "card",          "card_locked", "select",
+                                   "plate",       "lock",          "seal",        "status_new",
+                                   "status_done", "status_locked", "status_soon"};
+    for (int n = 1; n <= world().levelCount; ++n) {
+        names.push_back("level_" + std::to_string(n));
+        names.push_back("badge_" + std::to_string(n));
+    }
+    for (const std::string& name : names)
+        EXPECT_TRUE(std::filesystem::exists(bamboo->select.art + "/" + name + ".png")) << name;
 }

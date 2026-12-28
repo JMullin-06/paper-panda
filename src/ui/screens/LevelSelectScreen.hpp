@@ -1,8 +1,9 @@
 #pragma once
-// An island's level select: a card per level, the last one styled as the boss. The rows stay a
-// MenuList (level number minus one, then Back).
+// An island's level select: one card per level, all alike. The rows stay a MenuList (level
+// number minus one, then Back).
 #include "progress/ProgressState.hpp"
 #include "render/Renderer.hpp"
+#include "render/Theme.hpp"
 #include "ui/Menu.hpp"
 #include "world/WorldDatabase.hpp"
 
@@ -11,6 +12,18 @@
 #include <vector>
 
 namespace pp::screens {
+
+// One island's selection art, loaded from the folder its theme names (written by
+// tools/make_level_select_art.py). Every island uses the same file names.
+struct LevelSelectArt {
+    // Throws if a file is missing.
+    LevelSelectArt(Renderer& renderer, const SelectDef& def, int levelCount);
+
+    SelectDef colors;
+    Texture title, card, cardLocked, select, plate, lock, seal;
+    Texture statusNew, statusDone, statusLocked, statusSoon;
+    std::vector<Texture> pictures, badges; // per level
+};
 
 // One click area per level, then one for Back: the same order as levelItems().
 std::vector<SDL_FRect> levelHitRects(int levelCount);
@@ -21,8 +34,8 @@ std::string levelDetail(const WorldDef& world, const ProgressState& progress, in
 struct LevelSelectLook {
     std::optional<int> pressed; // held down by the mouse button
     std::string footer;
-    SDL_Color accent{120, 160, 80, 255};     // from the island's theme
-    SDL_Color bossAccent{190, 90, 70, 255};  // from the boss level's theme
+    SDL_Color accent{120, 160, 80, 255};  // for an island without art of its own
+    const LevelSelectArt* art = nullptr;
 };
 
 // Draws over whatever backdrop is already on screen.

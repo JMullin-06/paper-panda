@@ -99,6 +99,13 @@ TEST(Screenshots, EveryMainScreenIsCaptured) {
     g.key(SDL_SCANCODE_RETURN);
     ASSERT_EQ(g.state(), State::LevelSelect);
     shot("level_select");
+    // Every state of a card at once, then an island with no art of its own yet.
+    for (int n = 1; n <= 2; ++n)
+        g.progress().markLevelComplete("bamboo_forest", n);
+    g.key(SDL_SCANCODE_ESCAPE);
+    g.key(SDL_SCANCODE_RETURN);
+    ASSERT_EQ(g.state(), State::LevelSelect);
+    shot("level_select_progress");
     g.key(SDL_SCANCODE_RETURN);
     ASSERT_TRUE(g.inLevel());
     shot("level");
@@ -158,5 +165,42 @@ TEST(Screenshots, ThePngHoldsExactlyWhatWasDrawn) {
     };
     EXPECT_EQ(at(0, 0), (std::vector<int>{10, 20, 30, 255}));
     EXPECT_EQ(at(155, 65), (std::vector<int>{200, 100, 50, 255}));
+    stbi_image_free(px);
+}
+
+TEST(Screenshots, LevelFiveLooksLikeTheOtherCards) {
+    test::TempDir dir;
+    GameTestAccess g{dir / "save.json"};
+    for (int n = 1; n <= 5; ++n)
+        g.progress().markLevelComplete("bamboo_forest", n);
+    g.visit("boat");
+    g.skipAnimation();
+    g.key(SDL_SCANCODE_RETURN);
+    ASSERT_EQ(g.state(), State::LevelSelect);
+    g.key(SDL_SCANCODE_UP); // to Back, so no card carries the selection
+    ASSERT_EQ(g.label(), "Back");
+    g.skipAnimation();
+    g.screenshot(dir / "cards.png");
+
+    int w = 0, h = 0, comp = 0;
+    unsigned char* px = stbi_load((dir / "cards.png").string().c_str(), &w, &h, &comp, 4);
+    ASSERT_NE(px, nullptr);
+    const auto rects = screens::levelHitRects(5);
+    // Left pole and status ribbon: everything that isn't the level's own number and picture.
+    for (const SDL_Rect part : {SDL_Rect{1, 12, 6, 136}, SDL_Rect{20, 132, 68, 14}}) {
+        int different = 0;
+        for (int y = part.y; y < part.y + part.h; ++y) {
+            for (int x = part.x; x < part.x + part.w; ++x) {
+                const auto at = [&](const SDL_FRect& card) {
+                    const int i =
+                        ((static_cast<int>(card.y) + y) * w + static_cast<int>(card.x) + x) * 4;
+                    return std::vector<int>{px[i], px[i + 1], px[i + 2]};
+                };
+                if (at(rects[0]) != at(rects[4]))
+                    ++different;
+            }
+        }
+        EXPECT_EQ(different, 0) << part.x << "," << part.y;
+    }
     stbi_image_free(px);
 }
