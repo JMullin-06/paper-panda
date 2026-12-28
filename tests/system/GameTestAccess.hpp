@@ -55,10 +55,13 @@ struct GameTestAccess {
             const SDL_FRect a = screens::mapHitRects(game->worlds_)[static_cast<std::size_t>(row(wanted))];
             return {a.x + a.w * 0.5f, a.y + a.h * 0.5f};
         }
-        if (state() == State::Inventory) {
-            const int entries = static_cast<int>(game->menu_.items().size()) - 1 - screens::kInvTabs;
-            const SDL_FRect a =
-                screens::inventoryHitRects(entries, selected())[static_cast<std::size_t>(row(wanted))];
+        if (state() == State::Inventory || state() == State::Shop) {
+            const int entries = row("Back"); // the entries come first, the tabs after Back
+            const int tabs = static_cast<int>(game->menu_.items().size()) - entries - 1;
+            const auto areas = state() == State::Shop
+                                   ? screens::shopHitRects(entries, selected())
+                                   : screens::inventoryHitRects(entries, selected(), tabs);
+            const SDL_FRect a = areas[static_cast<std::size_t>(row(wanted))];
             return {a.x + a.w * 0.5f, a.y + a.h * 0.5f};
         }
         if (state() == State::LevelSelect) {
@@ -234,6 +237,14 @@ struct GameTestAccess {
                              [this] { render(); }, path);
     }
     bool debugOverlay() const { return game->debugOverlay_; }
+    const SpriteSheet& panda() const {
+        return game->pandaSheet_;
+    }
+    bool hasRow(const std::string& wanted) const {
+        const auto& items = game->menu_.items();
+        return std::any_of(items.begin(), items.end(),
+                           [&](const MenuItem& i) { return i.label == wanted; });
+    }
     ThemeId theme() const {
         return game->themeId();
     }

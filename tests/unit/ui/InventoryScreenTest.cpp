@@ -34,26 +34,52 @@ struct Inventory : ::testing::Test {
 };
 } // namespace
 
-TEST_F(Inventory, OnlyOwnedWeaponsCanBeEquipped) {
-    EXPECT_EQ(screens::inventoryEntries(InvTab::Melee, data())[1].status, "LOCKED");
-    EXPECT_FALSE(equip(InvTab::Melee, 1));
+TEST_F(Inventory, OnlyOwnedWeaponsAreListedAndEquipped) {
+    EXPECT_TRUE(screens::inventoryEntries(InvTab::Melee, data()).empty());
+    EXPECT_FALSE(
+        screens::equipEntry(InvTab::Melee, {"other", "Other blade", ""}, progress, weapons));
     EXPECT_EQ(progress.equippedWeapons()[0], "sword");
     progress.abilities().unlock("sword");
     EXPECT_TRUE(equip(InvTab::Melee, 1));
     EXPECT_EQ(screens::inventoryEntries(InvTab::Melee, data())[1].status, "EQUIPPED");
 }
 
-TEST_F(Inventory, MagicStartsEmpty) {
-    EXPECT_TRUE(screens::inventoryEntries(InvTab::Magic, data()).empty());
+TEST_F(Inventory, TabsAppearOnlyOnceTheyHoldSomething) {
+    using Tabs = std::vector<InvTab>;
+    EXPECT_EQ(screens::inventoryTabs(data()), Tabs{InvTab::Skins});
+    progress.abilities().unlock("boomerang");
+    EXPECT_EQ(screens::inventoryTabs(data()), (Tabs{InvTab::Ranged, InvTab::Skins}));
+    progress.addRelic(items.relics().front().id);
+    EXPECT_EQ(screens::inventoryTabs(data()), (Tabs{InvTab::Ranged, InvTab::Skins, InvTab::Items}));
+    EXPECT_EQ(screens::inventoryEntries(InvTab::Items, data()).size(), 1u);
 }
 
-TEST_F(Inventory, OnlyOwnedSkinsCanBeWorn) {
-    EXPECT_FALSE(equip(InvTab::Skins, 1));
+TEST_F(Inventory, EverythingUnlockedIsReportedOnlyWhenNothingIsMissing) {
+    EXPECT_FALSE(screens::allContentUnlocked(data()));
+    progress.abilities().unlock("sword");
+    progress.abilities().unlock("boomerang");
+    progress.abilities().unlock("doubleJump");
+    for (const CosmeticDef& c : items.cosmetics())
+        progress.addCosmetic(c.id);
+    for (std::size_t i = 0; i + 1 < items.relics().size(); ++i)
+        progress.addRelic(items.relics()[i].id);
+    EXPECT_FALSE(screens::allContentUnlocked(data())) << "one relic missing";
+    progress.addRelic(items.relics().back().id);
+    EXPECT_TRUE(screens::allContentUnlocked(data()));
+}
+
+TEST_F(Inventory, OnlyOwnedSkinsAreListedAndWorn) {
+    EXPECT_EQ(screens::inventoryEntries(InvTab::Skins, data()).size(), 1u);
+    EXPECT_FALSE(screens::equipEntry(InvTab::Skins, {"jade", "Jade Fur", ""}, progress, weapons));
     progress.addCosmetic(items.cosmetics().front().id);
     EXPECT_TRUE(equip(InvTab::Skins, 1));
     EXPECT_EQ(progress.equippedCosmetic(), items.cosmetics().front().id);
     EXPECT_TRUE(equip(InvTab::Skins, 0));
     EXPECT_EQ(progress.equippedCosmetic(), "");
+}
+
+TEST_F(Inventory, MagicStartsEmpty) {
+    EXPECT_TRUE(screens::inventoryEntries(InvTab::Magic, data()).empty());
 }
 
 TEST_F(Inventory, TheChosenWeaponIsSaved) {
@@ -66,13 +92,13 @@ TEST_F(Inventory, TheChosenWeaponIsSaved) {
 }
 
 TEST_F(Inventory, UpAndDownWrapThroughTheEntriesAndBack) {
-    EXPECT_EQ(screens::stepInventoryRow(0, -1, 3), 3);
-    EXPECT_EQ(screens::stepInventoryRow(3, 1, 3), 0);
-    EXPECT_EQ(screens::stepInventoryRow(6, 1, 3), 0) << "from a tab";
+    EXPECT_EQ(screens::stepTabbedRow(0, -1, 3), 3);
+    EXPECT_EQ(screens::stepTabbedRow(3, 1, 3), 0);
+    EXPECT_EQ(screens::stepTabbedRow(6, 1, 3), 0) << "from a tab";
 }
 
 TEST_F(Inventory, LongListsScrollToTheSelection) {
-    const auto rects = screens::inventoryHitRects(10, 9);
+    const auto rects = screens::inventoryHitRects(10, 9, 5);
     EXPECT_EQ(rects[0].w, 0.f);
     EXPECT_GT(rects[9].w, 0.f);
 }

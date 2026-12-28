@@ -20,6 +20,7 @@
 #include "ui/Transition.hpp"
 #include "ui/screens/InventoryScreen.hpp"
 #include "ui/screens/PauseScreen.hpp"
+#include "ui/screens/ShopScreen.hpp"
 #include "world/LevelSession.hpp"
 #include "world/WorldDatabase.hpp"
 
@@ -127,14 +128,16 @@ class Game {
     void leaveSettings();
     void leaveControls();
     void leaveInventory();
+    void openShopSection(screens::ShopSection section);
     void buyItem(int row);
+    // The panda in a preview box, wearing the skin `fur` ("" = default).
+    void drawPreview(Renderer& r, const SDL_FRect& box, const std::string& fur);
     void openInventoryTab(screens::InvTab tab);
     void equipFromInventory(int row);
     screens::InventoryData inventoryData() const;
     void applyCosmetic();
     Loadout currentLoadout() const;
     std::string keyName(Action a) const;
-    std::vector<std::string> detailLines() const; // text box under the highlighted menu row
     void finishCapture(const Binding* binding); // nullptr = cancelled
     void rebind(Action action, const Binding& binding);
     void restartFromCheckpoint();
@@ -179,6 +182,8 @@ class Game {
     Camera camera_{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
     MenuList menu_;
     screens::InvTab invTab_ = screens::InvTab::Melee;
+    screens::ShopSection shopSection_ = screens::ShopSection::Skins;
+    float uiTime_ = 0.f; // for animated menu icons
     Navigator nav_;
     Transition fade_;
     int lastStepFrame_ = 0; // the HUB walk frame last heard

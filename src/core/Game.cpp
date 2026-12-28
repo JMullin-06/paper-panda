@@ -1,12 +1,15 @@
 #include "core/Game.hpp"
+
 #include "ui/Hud.hpp"
-#include "ui/screens/ShopScreen.hpp"
+#include "ui/SelectMenus.hpp"
 #include "ui/screens/LevelSelectScreen.hpp"
 #include "ui/screens/MapScreen.hpp"
+#include "ui/screens/PandaPreview.hpp"
 #include "ui/screens/PlaceScreens.hpp"
 #include "ui/screens/ScreenText.hpp"
 #include "ui/screens/SettingsScreens.hpp"
-#include "ui/SelectMenus.hpp"
+#include "ui/screens/ShopScreen.hpp"
+
 #include <algorithm>
 #include <array>
 #include <climits>
@@ -18,7 +21,6 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
-
 
 namespace pp {
 
@@ -237,7 +239,9 @@ void Game::usePlace(hub::Place place) {
   audio_.play(Sfx::MenuSelect);
   switch (place) {
     case hub::Place::Colosseum: enterMenu(State::Colosseum); break;
-    case hub::Place::Shop: enterMenu(State::Shop); break;
+    case hub::Place::Shop:
+        openShopSection(screens::ShopSection::Skins);
+        break;
     case hub::Place::Ancient: enterMenu(State::Ancient); break;
     case hub::Place::Boat:
       audio_.play(Sfx::Sail);
@@ -296,21 +300,18 @@ screens::InventoryData Game::inventoryData() const {
 }
 
 void Game::openInventoryTab(screens::InvTab tab) {
-  invTab_ = tab;
-  messageTime_ = 0.f;
-  enterMenu(State::Inventory, 0);
+    const auto tabs = screens::inventoryTabs(inventoryData());
+    // A tab with nothing unlocked isn't shown, so open the first one that is.
+    invTab_ = std::find(tabs.begin(), tabs.end(), tab) != tabs.end() ? tab : tabs.front();
+    messageTime_ = 0.f;
+    enterMenu(State::Inventory, 0);
 }
 
 void Game::equipFromInventory(int row) {
   const auto entries = screens::inventoryEntries(invTab_, inventoryData());
   const screens::InvEntry& entry = entries[static_cast<std::size_t>(row)];
-  if (!screens::equipEntry(invTab_, entry, progress_, playerData_.weapons)) {
-    if (!entry.owned) {
-      menuMessage_ = "You don't have that yet";
-      messageTime_ = 2.f;
-    }
-    return;
-  }
+  if (!screens::equipEntry(invTab_, entry, progress_, playerData_.weapons))
+      return;
   audio_.play(Sfx::Equip);
   applyCosmetic();
   if (session_) session_->applyLoadout(currentLoadout());  // takes effect at once, even mid-level
@@ -318,16 +319,29 @@ void Game::equipFromInventory(int row) {
   enterMenu(State::Inventory, row);
 }
 
+void Game::openShopSection(screens::ShopSection section) {
+    shopSection_ = section;
+    messageTime_ = 0.f;
+    enterMenu(State::Shop, 0);
+}
+
 void Game::buyItem(int row) {
-  const screens::Purchase purchase = screens::buy(row, progress_, items_);
-  if (purchase.message.empty()) return;
-  menuMessage_ = purchase.message;
-  messageTime_ = 2.5f;
-  if (!purchase.bought) return;
-  if (session_) session_->applyLoadout(currentLoadout());  // takes effect at once, even mid-level
-  audio_.play(Sfx::Coin);
-  saveGame();
-  enterMenu(State::Shop, row);
+    const auto entries = screens::shopEntries(shopSection_, progress_, items_);
+    if (row < 0 || row >= static_cast<int>(entries.size()))
+        return;
+    const screens::Purchase purchase =
+        screens::buy(entries[static_cast<std::size_t>(row)], progress_, items_);
+    if (purchase.message.empty())
+        return;
+    menuMessage_ = purchase.message;
+    messageTime_ = 2.5f;
+    if (!purchase.bought)
+        return;
+    if (session_)
+        session_->applyLoadout(currentLoadout()); // takes effect at once, even mid-level
+    audio_.play(Sfx::Coin);
+    saveGame();
+    enterMenu(State::Shop, row);
 }
 
 void Game::leaveInventory() {
@@ -336,14 +350,6 @@ void Game::leaveInventory() {
 }
 
 std::string Game::keyName(Action a) const { return screens::keyName(input_, a); }
-
-std::vector<std::string> Game::detailLines() const {
-  const int row = menu_.selected();
-  switch (state_) {
-    case State::Shop: return screens::fitDetailBox(screens::shopDetail(row, progress_, items_));
-    default: return {};
-  }
-}
 
 void Game::leaveSettings() {
   if (saveDirty_) saveGame();
@@ -426,8 +432,8 @@ void Game::enterMenu(State menuState, int selected) {
       items = screens::inventoryMenu(invTab_, inventoryData());
       break;
     case State::Shop:
-      items = screens::shopItems(progress_, items_);
-      break;
+        items = screens::shopMenu(shopSection_, progress_, items_);
+        break;
     case State::Settings:
       items = screens::settingsItems(settings_);
       break;
@@ -512,28 +518,48 @@ void Game::updateMenu() {
       break;
 
     case State::Inventory: {
-      const int entries = static_cast<int>(screens::inventoryEntries(invTab_, inventoryData()).size());
-      const int row = menu_.selected();
-      if (back) {
-        leaveInventory();
-      } else if (nav.direction != 0) {  // left / right change tab
-        const int tab = (static_cast<int>(invTab_) + nav.direction + screens::kInvTabs) % screens::kInvTabs;
-        openInventoryTab(static_cast<screens::InvTab>(tab));
-      } else if (confirm) {
-        if (row < entries) equipFromInventory(row);
-        else if (row == entries) leaveInventory();
-        else openInventoryTab(static_cast<screens::InvTab>(row - entries - 1));
-      }
+        const auto tabs = screens::inventoryTabs(inventoryData());
+        const int entries =
+            static_cast<int>(screens::inventoryEntries(invTab_, inventoryData()).size());
+        const int row = menu_.selected();
+        if (back) {
+            leaveInventory();
+        } else if (nav.direction != 0) { // left / right change tab, skipping hidden ones
+            const int count = static_cast<int>(tabs.size());
+            const int open =
+                static_cast<int>(std::find(tabs.begin(), tabs.end(), invTab_) - tabs.begin());
+            openInventoryTab(
+                tabs[static_cast<std::size_t>((open + nav.direction + count) % count)]);
+        } else if (confirm) {
+            if (row < entries)
+                equipFromInventory(row);
+            else if (row == entries)
+                leaveInventory();
+            else
+                openInventoryTab(tabs[static_cast<std::size_t>(row - entries - 1)]);
+        }
       break;
     }
 
-    case State::Shop:
-      if (back || (confirm && menu_.selected() == static_cast<int>(menu_.items().size()) - 1)) {
-        enterHub();
-      } else if (confirm) {
-        buyItem(menu_.selected());
-      }
-      break;
+    case State::Shop: {
+        const int entries =
+            static_cast<int>(screens::shopEntries(shopSection_, progress_, items_).size());
+        const int row = menu_.selected();
+        if (back || (confirm && row == entries)) {
+            enterHub();
+        } else if (nav.direction != 0) {
+            const int section =
+                (static_cast<int>(shopSection_) + nav.direction + screens::kShopSections) %
+                screens::kShopSections;
+            openShopSection(static_cast<screens::ShopSection>(section));
+        } else if (confirm) {
+            if (row < entries)
+                buyItem(row);
+            else
+                openShopSection(static_cast<screens::ShopSection>(row - entries - 1));
+        }
+        break;
+    }
 
     case State::Colosseum:
     case State::Ancient:
@@ -586,25 +612,34 @@ NavResult Game::navigate(bool jumpConfirms) {
                  input_.keyPressed(SDL_SCANCODE_RETURN) || input_.keyPressed(SDL_SCANCODE_KP_ENTER);
 
   NavResult result;
-  if (state_ == State::Inventory) {
-    const int entries = static_cast<int>(screens::inventoryEntries(invTab_, inventoryData()).size());
-    const int before = menu_.selected();
-    NavKeys confirmOnly;
-    confirmOnly.confirm = keys.confirm;
-    result = nav_.updateSpatial(menu_, screens::inventoryHitRects(entries, before), confirmOnly,
-                                input_.pointer());
-    if (keys.up != keys.down) {
-      menu_.select(screens::stepInventoryRow(menu_.selected(), keys.down ? 1 : -1, entries));
-    }
-    result.direction = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-    result.moved = menu_.selected() != before;
+  if (state_ == State::Inventory || state_ == State::Shop) {
+      const bool shop = state_ == State::Shop;
+      const int before = menu_.selected();
+      int entries = 0;
+      std::vector<SDL_FRect> areas;
+      if (shop) {
+          entries = static_cast<int>(screens::shopEntries(shopSection_, progress_, items_).size());
+          areas = screens::shopHitRects(entries, before);
+      } else {
+          entries = static_cast<int>(screens::inventoryEntries(invTab_, inventoryData()).size());
+          areas = screens::inventoryHitRects(
+              entries, before, static_cast<int>(screens::inventoryTabs(inventoryData()).size()));
+      }
+      NavKeys confirmOnly;
+      confirmOnly.confirm = keys.confirm;
+      result = nav_.updateSpatial(menu_, areas, confirmOnly, input_.pointer());
+      if (keys.up != keys.down) {
+          menu_.select(screens::stepTabbedRow(menu_.selected(), keys.down ? 1 : -1, entries));
+      }
+      result.direction = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      result.moved = menu_.selected() != before;
   } else if (state_ == State::Map) {
-    result = nav_.updateSpatial(menu_, screens::mapHitRects(worlds_), keys, input_.pointer());
+      result = nav_.updateSpatial(menu_, screens::mapHitRects(worlds_), keys, input_.pointer());
   } else if (state_ == State::LevelSelect) {
-    const auto areas = screens::levelHitRects(worlds_.worlds()[worldIndex_].levelCount);
-    result = nav_.updateSpatial(menu_, areas, keys, input_.pointer());
+      const auto areas = screens::levelHitRects(worlds_.worlds()[worldIndex_].levelCount);
+      result = nav_.updateSpatial(menu_, areas, keys, input_.pointer());
   } else {
-    result = nav_.update(menu_, menuFrame(), keys, input_.pointer());
+      result = nav_.update(menu_, menuFrame(), keys, input_.pointer());
   }
   if (result.moved) audio_.play(Sfx::MenuMove);
   if (result.blocked) audio_.play(Sfx::MenuBack);
@@ -849,6 +884,7 @@ void Game::handleEvents() {
 
 void Game::update(float dt) {
   fade_.update(dt);
+  uiTime_ += dt;
   toastTime_ = std::max(0.f, toastTime_ - dt);
   messageTime_ = std::max(0.f, messageTime_ - dt);
   updateAudio();
@@ -1122,6 +1158,12 @@ void Game::drawOverlay(Renderer& r, float alpha) {
   drawMenu(r, menuFrame(), overlayTitle(), menu_, "", look);
 }
 
+void Game::drawPreview(Renderer& r, const SDL_FRect& box, const std::string& fur) {
+    const CosmeticDef* c = items_.cosmetic(fur);
+    screens::drawPandaPreview(r, pandaSheet_, box, c ? c->tint : SDL_Color{255, 255, 255, 255});
+    applyCosmetic(); // back to what is actually equipped
+}
+
 void Game::renderMenu(Renderer& r) {
   std::string title, footer;
   switch (state_) {
@@ -1143,9 +1185,8 @@ void Game::renderMenu(Renderer& r) {
       footer = "Left/Right: tab   Enter or click: equip   Esc: back";
       break;
     case State::Shop:
-      title = "ITEM SHOP";
-      footer = "Enter or click: buy   Esc: back";
-      break;
+        footer = "Left/Right: tab   Enter: buy   Esc: back";
+        break;
     default:
       break;
   }
@@ -1160,15 +1201,25 @@ void Game::renderMenu(Renderer& r) {
     // The panda, wearing the highlighted fur if you're browsing skins.
     const auto entries = screens::inventoryEntries(invTab_, data);
     const int row = menu_.selected();
+    std::string fur = progress_.equippedCosmetic();
     if (invTab_ == screens::InvTab::Skins && row < static_cast<int>(entries.size())) {
-      const CosmeticDef* c = items_.cosmetic(entries[static_cast<std::size_t>(row)].id);
-      r.setSpriteTint(pandaSheet_, c ? c->tint : SDL_Color{255, 255, 255, 255});
+        fur = entries[static_cast<std::size_t>(row)].id;
     }
-    const Camera screen{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
-    const SDL_FRect& at = screens::kInventoryPreview;
-    r.drawSprite(pandaSheet_, 0, at.x + at.w * 0.5f, at.y + at.h * 0.5f, false, screen, 2.f, 2.f);
-    applyCosmetic();  // back to what is actually equipped
+    drawPreview(r, screens::kInventoryPreview, fur);
     return;
+  }
+  if (state_ == State::Shop) {
+      const screens::ShopLook shop{nav_.pressed(), footer, uiThemes_->get(ThemeId::Shop), uiTime_};
+      screens::drawShop(r, shopSection_, progress_, items_, menu_, shop);
+      if (shopSection_ == screens::ShopSection::Skins) {
+          const auto entries = screens::shopEntries(shopSection_, progress_, items_);
+          const int row = menu_.selected();
+          const std::string fur = row < static_cast<int>(entries.size())
+                                      ? entries[static_cast<std::size_t>(row)].id
+                                      : progress_.equippedCosmetic();
+          drawPreview(r, screens::kShopPreview, fur);
+      }
+      return;
   }
   if (state_ == State::Map) {
     screens::drawMap(r, worlds_, progress_, menu_, {nav_.pressed(), footer});
@@ -1191,7 +1242,6 @@ void Game::renderMenu(Renderer& r) {
   }
   MenuLook look;
   look.pressed = nav_.pressed();
-  look.detail = detailLines();
   look.theme = &uiThemes_->get(themeId());
   drawMenu(r, menuFrame(), title, menu_, footer, look);
 }

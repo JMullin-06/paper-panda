@@ -1,5 +1,8 @@
 // System: the real Game screens, driven by the same SDL events a mouse and keyboard send.
 #include "GameTestAccess.hpp"
+#include "ui/screens/PandaPreview.hpp"
+
+#include <stb_image.h>
 
 using namespace pp;
 using State = GameTestAccess::State;
@@ -345,6 +348,8 @@ TEST_F(HubFlow, IslandOnePlaysFromTheBoatToTheMapPieceAndBack) {
 }
 
 TEST_F(HubFlow, TheInventoryTabsWorkWithKeysAndMouse) {
+    g.progress().abilities().unlock("sword");
+    g.progress().abilities().unlock("boomerang");
     g.openMenu();
     g.click("Inventory");
     ASSERT_EQ(g.state(), State::Inventory);
@@ -352,20 +357,113 @@ TEST_F(HubFlow, TheInventoryTabsWorkWithKeysAndMouse) {
     g.key(SDL_SCANCODE_RIGHT);
     EXPECT_EQ(g.label(), "Boomerang");
     g.key(SDL_SCANCODE_RIGHT);
-    EXPECT_EQ(g.label(), "Back") << "magic starts empty";
+    EXPECT_EQ(g.label(), "Default fur") << "the empty magic tab is skipped";
+    g.key(SDL_SCANCODE_RIGHT);
+    EXPECT_EQ(g.label(), "Sword") << "no items yet, so it wraps";
     g.click("Skins");
     EXPECT_EQ(g.label(), "Default fur");
     g.key(SDL_SCANCODE_ESCAPE);
     EXPECT_EQ(g.state(), State::Paused);
 }
 
-TEST_F(HubFlow, AnEquippedSkinSurvivesARestartAndALockedOneCannotBeWorn) {
+TEST_F(HubFlow, ANewInventoryShowsOnlyWhatIsUnlocked) {
+    g.openMenu();
+    g.click("Inventory");
+    for (const char* hidden : {"Melee", "Ranged", "Magic", "Items", "Sword", "Jade Fur"})
+        EXPECT_FALSE(g.hasRow(hidden)) << hidden;
+    EXPECT_EQ(g.label(), "Default fur");
+    g.key(SDL_SCANCODE_ESCAPE);
+    g.progress().addRelic("jade_charm");
+    g.click("Inventory");
+    g.click("Items");
+    EXPECT_EQ(g.label(), "Jade Charm");
+    EXPECT_FALSE(g.hasRow("Jump boots"));
+    EXPECT_FALSE(g.hasRow("Heart containers"));
+}
+
+TEST_F(HubFlow, TheShopHasFiveSectionsForKeysAndMouseAtAnyWindowShape) {
+    for (const auto& [w, h] : {std::pair{640, 360}, {1280, 960}, {1500, 640}}) {
+        g.resize(w, h);
+        g.visit("shop");
+        ASSERT_EQ(g.state(), State::Shop);
+        EXPECT_EQ(g.label(), "Default fur");
+        for (const char* first :
+             {"Sharpened Edge", "Weighted Boomerang", "Back", "Back", "Default fur"}) {
+            g.key(SDL_SCANCODE_RIGHT);
+            EXPECT_EQ(g.label(), first) << w << 'x' << h;
+        }
+        g.click("Range");
+        EXPECT_EQ(g.label(), "Weighted Boomerang") << w << 'x' << h;
+        g.click("Skins");
+        g.key(SDL_SCANCODE_DOWN);
+        EXPECT_EQ(g.label(), "Moonlit Fur");
+        g.click("Back");
+        EXPECT_EQ(g.state(), State::Hub) << w << 'x' << h;
+    }
+}
+
+TEST_F(HubFlow, ShopUpgradesSellUntilMaxedAndTakeNoMoreCoins) {
+    g.progress().recordCoin("bamboo_forest", 1, 1, 100);
+    g.visit("shop");
+    g.click("Melee");
+    for (int level = 0; level < 3; ++level)
+        g.click("Sharpened Edge");
+    EXPECT_EQ(g.progress().upgradeLevel("sword_edge"), 3);
+    EXPECT_EQ(g.progress().coins(), 35);
+    EXPECT_EQ(g.rows()[0].status, "Lv 3/3 OWNED");
+    g.click("Sharpened Edge");
+    EXPECT_EQ(g.progress().coins(), 35);
+    EXPECT_EQ(SaveFile(dir / "save.json").load().data.progress.upgradeLevel("sword_edge"), 3);
+}
+
+// The preview's pixels, not just its data: the highlighted fur is the one drawn.
+TEST_F(HubFlow, TheShopPreviewFollowsTheHighlightedSkin) {
+    g.visit("shop");
+    const auto capture = [&](const char* name) {
+        g.skipAnimation();
+        const auto path = dir / name;
+        g.frame(path);
+        int w = 0, h = 0, comp = 0;
+        unsigned char* px = stbi_load(path.string().c_str(), &w, &h, &comp, 4);
+        std::vector<unsigned char> box;
+        EXPECT_NE(px, nullptr);
+        if (!px)
+            return box;
+        const SDL_FRect at = screens::kShopPreview;
+        for (int y = static_cast<int>(at.y) + 2; y < static_cast<int>(at.y) + 100; ++y) {
+            const unsigned char* row = px + (y * w + static_cast<int>(at.x) + 2) * 4;
+            box.insert(box.end(), row, row + (static_cast<int>(at.w) - 4) * 4);
+        }
+        stbi_image_free(px);
+        return box;
+    };
+    const auto plain = capture("a.png");
+    g.key(SDL_SCANCODE_DOWN);
+    const auto moonlit = capture("b.png");
+    EXPECT_NE(plain, moonlit);
+    EXPECT_EQ(g.levelFur(), "") << "looking is not wearing";
+    g.key(SDL_SCANCODE_UP);
+    EXPECT_EQ(capture("c.png"), plain);
+}
+
+TEST_F(HubFlow, ThePreviewPandaSitsInTheMiddleOfItsBox) {
+    const SpriteSheet& sheet = g.panda();
+    for (const SDL_FRect box : {screens::kInventoryPreview, screens::kShopPreview}) {
+        const SDL_FPoint at = screens::previewOrigin(sheet, box);
+        const float s = screens::kPreviewScale;
+        const float left = at.x + sheet.frameW * (1.f - s) * 0.5f + sheet.content.x * s;
+        const float top = at.y + sheet.frameH * (1.f - s) + sheet.content.y * s;
+        EXPECT_NEAR(left + sheet.content.w * s * 0.5f, box.x + box.w * 0.5f, 1.f);
+        EXPECT_NEAR(top + sheet.content.h * s * 0.5f, box.y + box.h * 0.5f, 1.f);
+    }
+}
+
+TEST_F(HubFlow, AnEquippedSkinSurvivesARestartAndALockedOneIsNotListed) {
     g.progress().addCosmetic("jade");
     g.openMenu();
     g.click("Inventory");
     g.click("Skins");
-    g.click("Golden Fur");
-    EXPECT_EQ(g.levelFur(), "") << "not bought";
+    EXPECT_FALSE(g.hasRow("Golden Fur")) << "not bought";
     g.click("Jade Fur");
     EXPECT_EQ(g.levelFur(), "jade");
     g.game.reset();

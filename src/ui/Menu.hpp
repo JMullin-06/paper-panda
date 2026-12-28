@@ -82,6 +82,9 @@ struct MenuLook {
     const UiTheme* theme = nullptr;      // null: the plain look (a theme brings its own wash)
 };
 
+// A bordered sheet, with the theme's inner line if it has one (screen space).
+void drawSheet(Renderer& r, const SDL_FRect& at, const UiTheme& theme);
+
 // Draws a menu (screen space).
 void drawMenu(Renderer& r, const MenuFrame& frame, const std::string& title, const MenuList& menu,
               const std::string& footer, const MenuLook& look = {});

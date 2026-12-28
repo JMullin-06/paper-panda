@@ -137,7 +137,8 @@ TEST_F(AdventureFlow, KeyboardOnly) {
     g.key(SDL_SCANCODE_ESCAPE);
     choose("Inventory");
     ASSERT_EQ(g.state(), State::Inventory);
-    for (int tab = 0; tab < 3; ++tab) g.key(SDL_SCANCODE_RIGHT); // melee -> skins
+    for (int tab = 0; tab < 5 && !g.hasRow("Default fur"); ++tab)
+        g.key(SDL_SCANCODE_RIGHT); // to the skins tab
     choose("Jade Fur");
     EXPECT_EQ(g.levelFur(), "jade");
     g.key(SDL_SCANCODE_ESCAPE);

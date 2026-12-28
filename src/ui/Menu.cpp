@@ -18,15 +18,6 @@ bool inside(const SDL_FRect& r, float x, float y) {
 constexpr float kBorder = 2.f;
 constexpr float kPillarCap = 40.f; // see tools/make_menu_art.py
 
-// A bordered sheet, with the theme's inner line if it has one.
-void drawSheet(Renderer& r, const SDL_FRect& at, const UiTheme& t, const Camera& screen) {
-    r.fillRect({at.x - kBorder, at.y - kBorder, at.w + 2 * kBorder, at.h + 2 * kBorder}, t.frame,
-               screen);
-    r.fillRect(at, t.paper, screen);
-    if (t.trim.a > 0)
-        r.strokeRect({at.x + 3.f, at.y + 3.f, at.w - 6.f, at.h - 6.f}, t.trim, screen);
-}
-
 // The crest on top of a panel and a pillar at each side, outside the panel itself.
 void drawOrnaments(Renderer& r, const SDL_FRect& panel, const UiTheme& t) {
     if (t.crest) {
@@ -46,6 +37,15 @@ void drawOrnaments(Renderer& r, const SDL_FRect& panel, const UiTheme& t) {
     }
 }
 } // namespace
+
+void drawSheet(Renderer& r, const SDL_FRect& at, const UiTheme& t) {
+    const Camera screen{640.f, 360.f};
+    r.fillRect({at.x - kBorder, at.y - kBorder, at.w + 2 * kBorder, at.h + 2 * kBorder}, t.frame,
+               screen);
+    r.fillRect(at, t.paper, screen);
+    if (t.trim.a > 0)
+        r.strokeRect({at.x + 3.f, at.y + 3.f, at.w - 6.f, at.h - 6.f}, t.trim, screen);
+}
 
 void MenuList::setItems(std::vector<MenuItem> items, int selected) {
     items_ = std::move(items);
@@ -181,13 +181,13 @@ void drawMenu(Renderer& r, const MenuFrame& frame, const std::string& title, con
 
     if (frame.style == MenuStyle::Panel) {
         r.fillRect({0.f, 0.f, w, h}, look.theme ? t.wash : look.dim, screen);
-        drawSheet(r, l.panel, t, screen);
+        drawSheet(r, l.panel, t);
         drawOrnaments(r, l.panel, t);
     } else {
         r.fillRect(l.panel, t.background, screen);
         if (t.page) { // the place's backdrop, with a card for the rows to sit on
             r.drawImage(t.page, l.panel);
-            drawSheet(r, {104.f, 18.f, w - 208.f, h - 26.f}, t, screen);
+            drawSheet(r, {104.f, 18.f, w - 208.f, h - 26.f}, t);
         }
     }
 

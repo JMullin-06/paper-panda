@@ -131,6 +131,8 @@ add_library(paperpanda_core STATIC
   src/ui/SelectMenus.cpp
   src/ui/screens/InventoryScreen.cpp
   src/ui/screens/ShopScreen.cpp
+  src/ui/screens/TabbedList.cpp
+  src/ui/screens/PandaPreview.cpp
   src/ui/screens/ScreenText.cpp
   src/ui/screens/PauseScreen.cpp
   src/ui/screens/PlaceScreens.cpp

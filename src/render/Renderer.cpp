@@ -71,7 +71,25 @@ Texture Renderer::loadImage(const std::string& path) {
 }
 
 SpriteSheet Renderer::loadSpriteSheet(const std::string& path, int frameW, int frameH) {
-    return SpriteSheet{loadImage(path), frameW, frameH};
+    SpriteSheet sheet{loadImage(path), frameW, frameH, {}};
+    int w = 0, h = 0, comp = 0;
+    std::unique_ptr<unsigned char, void (*)(void*)> pixels(
+        stbi_load(path.c_str(), &w, &h, &comp, 4), &stbi_image_free);
+    int x0 = frameW, y0 = frameH, x1 = 0, y1 = 0;
+    for (int y = 0; pixels && y < std::min(h, frameH); ++y) {
+        for (int x = 0; x < std::min(w, frameW); ++x) {
+            if (pixels.get()[(y * w + x) * 4 + 3] == 0)
+                continue;
+            x0 = std::min(x0, x);
+            y0 = std::min(y0, y);
+            x1 = std::max(x1, x + 1);
+            y1 = std::max(y1, y + 1);
+        }
+    }
+    const auto f = [](int v) { return static_cast<float>(v); };
+    sheet.content = x1 > x0 ? SDL_FRect{f(x0), f(y0), f(x1 - x0), f(y1 - y0)}
+                            : SDL_FRect{0.f, 0.f, f(frameW), f(frameH)}; // an empty frame
+    return sheet;
 }
 
 SpriteSheet Renderer::createPlaceholderSheet(int frames, int frameW, int frameH, SDL_Color body) {
@@ -113,7 +131,10 @@ SpriteSheet Renderer::createPlaceholderSheet(int frames, int frameW, int frameH,
     if (!tex)
         fail("SDL_CreateTextureFromSurface failed");
     SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
-    return SpriteSheet{Texture(tex), frameW, frameH};
+    return SpriteSheet{Texture(tex),
+                       frameW,
+                       frameH,
+                       {0.f, 0.f, static_cast<float>(frameW), static_cast<float>(frameH)}};
 }
 
 void Renderer::drawSprite(const SpriteSheet& sheet, int frame, float wx, float wy, bool flipX,
