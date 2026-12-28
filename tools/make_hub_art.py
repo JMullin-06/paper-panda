@@ -694,18 +694,76 @@ PROPS = {
 }
 
 
+# --- What stays bright after dark -----------------------------------------------------------
+# <name>_glow.png holds only those pixels: the game draws them over the darkened town.
+def shades(c, lo, hi):
+    return {shade(c, d): None for d in range(lo, hi + 1)}
+
+
+def recolour(colours, to):
+    return {c: to for c in colours}
+
+
+WINDOW = (252, 222, 132)
+RUNES = ((174, 134, 255), (208, 182, 255), (148, 122, 214), (150, 210, 255), (244, 236, 255))
+GLASS = {shade((150, 158, 170), d) for d in (0, 24, -28, 34)}
+# Source colour -> colour when lit.
+GLOWS = {
+    "colosseum": {**recolour(shades((92, 66, 62), -30, 30), (214, 130, 70)),  # arches
+                  DOOR: (150, 84, 50)},                                      # the gate
+    "shop": {WINDOW: WINDOW},
+    "house_red": {WINDOW: WINDOW},
+    "house_teal": {WINDOW: WINDOW},
+    "boat": {WINDOW: WINDOW},
+    "ancient": {c: c for c in RUNES},
+    "lantern": recolour(GLASS, (255, 224, 150)),
+}
+
+
+def glow_pixels(art, colours):
+    return [[colours[p[:3]] + (255,) if p[3] and p[:3] in colours else (0, 0, 0, 0)
+             for p in row] for row in art.px]
+
+
+def draw_order(objects):
+    """The town's pictures back to front, as HubSession draws them: (name, x, y, art)."""
+    return [(name, fx + fw // 2 - art.w // 2, fy + fh - art.h, art)
+            for name, fx, fy, fw, fh, art in sorted(objects, key=lambda o: o[2] + o[4])]
+
+
 def write_hub_art():
+    """Writes every picture and returns them by name."""
     os.makedirs(ART_DIR, exist_ok=True)
+    arts = {}
     for name, art in (("colosseum", art_colosseum()), ("shop", art_shop()),
                       ("ancient", art_ancient()), ("boat", art_boat()),
                       ("monument", art_monument()), *prop_art().items()):
         art.trim_top()
         write_png(f"{ART_DIR}/{name}.png", art.w, art.h, art.px)
+        arts[name] = art
+    return arts
+
+
+def write_glows(arts, objects):
+    placed = draw_order([(o["name"], o["x"], o["y"], o["width"], o["height"], arts[o["name"]])
+                         for o in objects if o["name"] in arts])
+    for name, colours in GLOWS.items():
+        art = arts[name]
+        px = glow_pixels(art, colours)
+        spots = [i for i, p in enumerate(placed) if p[0] == name]
+        if len(spots) == 1:  # a one-off building: cut out whatever stands in front of it
+            _, x, y, _ = placed[spots[0]]
+            for _, ox, oy, other in placed[spots[0] + 1:]:
+                for row in range(max(y, oy), min(y + art.h, oy + other.h)):
+                    for col in range(max(x, ox), min(x + art.w, ox + other.w)):
+                        if other.px[row - oy][col - ox][3]:
+                            px[row - y][col - x] = (0, 0, 0, 0)
+        write_png(f"{ART_DIR}/{name}_glow.png", art.w, art.h, px)
 
 
 def write_hub():
     write_hub_tiles()
-    write_hub_art()
+    arts = write_hub_art()
     os.makedirs(HUB_DIR, exist_ok=True)
     ground = [[ROCK] * HUB_W for _ in range(HUB_H)]
 
@@ -822,6 +880,8 @@ def write_hub():
                 "width": HUB_W, "height": HUB_H, "opacity": 1, "visible": True,
                 "properties": [{"name": "solid", "type": "bool", "value": solid}],
                 "data": [g if keep(g) else 0 for row in ground for g in row]}
+
+    write_glows(arts, objects)
 
     blocking = {WATER, WATER_N, WATER_E, WATER_S, ROCK, *range(PEAK_A, PEAK_B + 4)}
     data = {"compressionlevel": -1, "infinite": False, "width": HUB_W, "height": HUB_H,

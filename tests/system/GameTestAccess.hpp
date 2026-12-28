@@ -234,6 +234,14 @@ struct GameTestAccess {
                              [this] { render(); }, path);
     }
     bool debugOverlay() const { return game->debugOverlay_; }
+    hub::TimeOfDay& clock() {
+        return game->clock_;
+    }
+    // The current frame as it stands, without moving the camera or any scenery.
+    void frame(const std::filesystem::path& path) {
+        test::saveScreenshot(game->window_.get(), Game::kLogicalW, Game::kLogicalH,
+                             [this] { game->render(1.f); }, path);
+    }
     // The whole HUB map in one image, however much of it the game's camera shows.
     void screenshotHubMap(const std::filesystem::path& path) {
         const int w = static_cast<int>(game->hub_->widthPx());
@@ -241,7 +249,7 @@ struct GameTestAccess {
         test::saveScreenshot(game->window_.get(), w, h, [&] {
             const Camera whole{static_cast<float>(w), static_cast<float>(h)};
             game->renderer_->beginFrame({0, 0, 0, 255});
-            game->hub_->render(*game->renderer_, whole, game->hubSheet_);
+            game->hub_->render(*game->renderer_, whole, game->hubSheet_, game->clock_.lighting());
         }, path);
     }
 

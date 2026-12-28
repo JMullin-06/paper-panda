@@ -97,6 +97,7 @@ class Game {
     void finishFrame(Renderer& r); // counters, the fade, then present
     bool clickedHubButton(const SDL_FRect& button) const;
     std::string hubPrompt(hub::Place place) const;
+    std::string timeOfDayText() const; // for the developer overlay
     void drawOverlay(Renderer& r, float alpha);
 
     // Navigation shared by menus and overlays.
@@ -168,6 +169,7 @@ class Game {
     float hitStop_ = 0.f; // remaining impact freeze (seconds)
     ThemeDatabase themes_;
     std::unique_ptr<hub::HubSession> hub_;  // kept, so you return to where you stood
+    hub::TimeOfDay clock_;                  // only the HUB is lit by it; not saved
     std::unique_ptr<LevelSession> session_; // null while in the menus
     std::unique_ptr<Backdrop> backdrop_;    // null in menus and when no theme applies
 

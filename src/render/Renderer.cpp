@@ -2,8 +2,10 @@
 // The stb_image implementation is compiled in third_party/stb/stb_image.cpp.
 // Do NOT define STB_IMAGE_IMPLEMENTATION here (duplicate symbols).
 #include <stb_image.h>
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <vector>
 
 namespace pp {
 
@@ -156,6 +158,72 @@ void Renderer::fillGradient(const SDL_FRect& r, SDL_Color c0, SDL_Color c1, bool
     };
     const int idx[6] = {0, 1, 2, 0, 2, 3};
     SDL_RenderGeometry(renderer_.get(), nullptr, v, 4, idx, 6);
+}
+
+Texture Renderer::createRadialLight() {
+    constexpr int kSize = 64;
+    std::unique_ptr<SDL_Surface, SdlDeleter> surf(
+        SDL_CreateSurface(kSize, kSize, SDL_PIXELFORMAT_RGBA32));
+    if (!surf)
+        fail("SDL_CreateSurface failed");
+    for (int y = 0; y < kSize; ++y) {
+        auto* row = static_cast<Uint8*>(surf->pixels) + y * surf->pitch;
+        for (int x = 0; x < kSize; ++x) {
+            const float dx = (x + 0.5f) / (kSize / 2) - 1.f, dy = (y + 0.5f) / (kSize / 2) - 1.f;
+            const float fall = std::max(0.f, 1.f - std::sqrt(dx * dx + dy * dy));
+            row[x * 4] = row[x * 4 + 1] = row[x * 4 + 2] = 255;
+            // Bright over the middle, then a soft edge.
+            row[x * 4 + 3] = static_cast<Uint8>(255.f * std::min(1.f, fall * 1.6f));
+        }
+    }
+    SDL_Texture* tex = SDL_CreateTextureFromSurface(renderer_.get(), surf.get());
+    if (!tex)
+        fail("SDL_CreateTextureFromSurface failed");
+    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_ADD);
+    SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_LINEAR);
+    return Texture(tex);
+}
+
+Texture Renderer::createLightMap(int w, int h) {
+    SDL_Texture* tex = SDL_CreateTexture(renderer_.get(), SDL_PIXELFORMAT_RGBA32,
+                                         SDL_TEXTUREACCESS_TARGET, w, h);
+    if (!tex)
+        fail("SDL_CreateTexture failed");
+    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_MOD);
+    SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
+    return Texture(tex);
+}
+
+void Renderer::fillLightMap(const Texture& map, SDL_Color ambient,
+                            const std::function<void()>& lights) {
+    SDL_Texture* previous = SDL_GetRenderTarget(renderer_.get()); // screenshots use one
+    if (!SDL_SetRenderTarget(renderer_.get(), map.get()))
+        fail("SDL_SetRenderTarget failed");
+    SDL_SetRenderDrawColor(renderer_.get(), ambient.r, ambient.g, ambient.b, 255);
+    SDL_RenderClear(renderer_.get());
+    lights();
+    SDL_SetRenderTarget(renderer_.get(), previous);
+}
+
+void Renderer::drawRegion(const Texture& tex, const SDL_FRect& src, const SDL_FRect& dst,
+                          Uint8 alpha) {
+    SDL_SetTextureAlphaMod(tex.get(), alpha);
+    SDL_RenderTexture(renderer_.get(), tex.get(), &src, &dst);
+}
+
+void Renderer::fillPolygon(std::span<const SDL_FPoint> points, SDL_Color c, const Camera& cam) {
+    if (points.size() < 3)
+        return;
+    const SDL_FColor color{c.r / 255.f, c.g / 255.f, c.b / 255.f, c.a / 255.f};
+    std::vector<SDL_Vertex> vertices;
+    std::vector<int> indices;
+    for (const SDL_FPoint& p : points)
+        vertices.push_back({cam.toScreen(p.x, p.y), color, {0.f, 0.f}});
+    for (int i = 2; i < static_cast<int>(points.size()); ++i)
+        indices.insert(indices.end(), {0, i - 1, i});
+    SDL_RenderGeometry(renderer_.get(), nullptr, vertices.data(),
+                       static_cast<int>(vertices.size()), indices.data(),
+                       static_cast<int>(indices.size()));
 }
 
 void Renderer::setSpriteTint(const SpriteSheet& sheet, SDL_Color c) {

@@ -63,6 +63,12 @@ TEST(Screenshots, EveryMainScreenIsCaptured) {
         }
     }
     g.standAt(spawn);
+    for (const auto& [time, name] : {std::pair{300.0, "sunset"}, {450.0, "night"}}) {
+        g.clock().setTime(time);
+        shot((std::string("hub_") + name).c_str());
+        g.screenshotHubMap(out / (std::string("hub_map_") + name + ".png"));
+    }
+    g.clock().setTime(0.0);
     for (const auto& [place, name] : {std::pair{"colosseum", "colosseum"},
                                       {"shop", "item_shop"},
                                       {"ancient", "ancient_shrine"},

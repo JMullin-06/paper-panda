@@ -3,9 +3,11 @@
 // ones that do something are used from anywhere close to them.
 #include "core/Camera.hpp"
 #include "hub/Interaction.hpp"
+#include "hub/TimeOfDay.hpp"
 #include "hub/TopDownWalker.hpp"
 #include "input/InputManager.hpp"
 #include "physics/PhysicsWorld.hpp"
+#include "render/Particles.hpp"
 #include "render/Renderer.hpp"
 #include "world/Level.hpp"
 
@@ -27,7 +29,8 @@ class HubSession {
 
     // Walks with the move keys or the attack keys (WASD and the arrows by default).
     void update(const InputManager& input, float dt);
-    void render(Renderer& r, const Camera& cam, const SpriteSheet& walker) const;
+    void render(Renderer& r, const Camera& cam, const SpriteSheet& walker,
+                const Lighting& light = {}) const;
 
     TopDownWalker& walker() {
         return walker_;
@@ -63,12 +66,19 @@ class HubSession {
         SDL_FRect footprint;
         const SpriteSheet* art; // one frame, assets/sprites/hub/<name>.png
 
+        const Texture* glow; // what stays bright in the dark (<name>_glow.png), or null
+        std::string faces;   // which side its front is on
+
         // Centred on the footprint, standing on its bottom edge.
         SDL_FRect artRect() const;
     };
 
     const Landmark* find(std::string_view name) const;
     Uint8 alphaOf(const Landmark& l) const;
+    float bobOf(const Landmark& l) const;
+    void drawShadows(Renderer& r, const Camera& cam, const Lighting& light) const;
+    void drawLight(Renderer& r, const Camera& cam, const Lighting& light) const;
+    void drawGlows(Renderer& r, const Camera& cam, const Lighting& light) const;
 
     PhysicsWorld physics_; // Level builds colliders in it; the HUB itself does not simulate
     Level level_;
@@ -77,6 +87,12 @@ class HubSession {
     std::map<std::string, SpriteSheet> art_; // shared by everything of the same name
     std::vector<Landmark> landmarks_;        // and props; all solid, sorted back to front
     std::vector<PlaceArea> places_;
+    std::map<std::string, Texture> glows_;
+    ParticleSystem motes_; // the Shrine's magic
+    float moteTimer_ = 0.f;
+    int motesMade_ = 0;
+    Texture lamp_;             // one soft light, tinted and scaled for every source
+    mutable Texture lightMap_; // made for the size of view last drawn
 };
 
 } // namespace pp::hub

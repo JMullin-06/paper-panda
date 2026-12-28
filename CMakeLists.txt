@@ -140,6 +140,7 @@ add_library(paperpanda_core STATIC
   src/hub/TopDownWalker.cpp
   src/hub/HubSession.cpp
   src/hub/Interaction.cpp
+  src/hub/TimeOfDay.cpp
   src/gameplay/BossDef.cpp
   src/gameplay/Boss.cpp
   src/gameplay/Projectile.cpp

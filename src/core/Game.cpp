@@ -813,6 +813,7 @@ void Game::handleEvents() {
     if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
       if (e.key.scancode == SDL_SCANCODE_F1) debugOverlay_ = !debugOverlay_;
       if (e.key.scancode == SDL_SCANCODE_F4) debugBoxes_ = !debugBoxes_;
+      if (e.key.scancode == SDL_SCANCODE_F8) clock_.nextPhase();
       if (e.key.scancode == SDL_SCANCODE_F7) {
         progress_.debugUnlockAll = !progress_.debugUnlockAll;
         if (isMenu(state_)) enterMenu(state_, menu_.selected());  // refresh lock states
@@ -840,6 +841,9 @@ void Game::update(float dt) {
     updateMenu();
     return;
   }
+
+  // The day passes while you play, on the HUB or in a level; menus and pause stop it.
+  if (state_ == State::Hub || state_ == State::Playing) clock_.advance(dt);
 
   if (state_ == State::Hub) {
     const auto place = hub_->placeInReach();
@@ -1009,6 +1013,14 @@ bool Game::clickedHubButton(const SDL_FRect& button) const {
 
 std::string Game::hubPrompt(hub::Place place) const {
   return keyName(Action::Interact) + ": " + hub::actionText(place);
+}
+
+std::string Game::timeOfDayText() const {
+  const int seconds = static_cast<int>(clock_.time());
+  char text[64];
+  std::snprintf(text, sizeof text, "HUB time %d:%02d/10:00 %s  F8: next", seconds / 60,
+                seconds % 60, hub::phaseName(clock_.phase()));
+  return text;
 }
 
 void Game::updateCamera(float alpha, float frameDt) {
@@ -1190,7 +1202,8 @@ void Game::render(float alpha) {
   r.beginFrame({235, 225, 200, 255});  // paper-ish background
 
   if (!isMenu(state_) && !session_) {  // on the HUB, perhaps with a small menu over it
-    hub_->render(r, camera_, hubSheet_);
+    hub_->render(r, camera_, hubSheet_, clock_.lighting());
+    if (debugOverlay_) r.drawLabel(6.f, 6.f, timeOfDayText());
     if (state_ == State::Hub) {
       r.drawLabel(kHubMenuButton.x + 3.f, kHubMenuButton.y + 2.f, kHubMenuText);
       if (const auto place = hub_->placeInReach()) {
@@ -1252,6 +1265,7 @@ void Game::render(float alpha) {
                   player.boomerangInFlight() ? "(flying)" : "", player.attackStep());
     r.drawLabel(6.f, kTop + 12.f, line);
     r.drawLabel(6.f, kTop + 24.f, "F1 overlay F2 dbl F3 sword F4 boxes F5 heal F6 boom");
+    r.drawLabel(6.f, kTop + 48.f, timeOfDayText());
     std::snprintf(line, sizeof line, "%s  L%02d  coins here: %d/%d",
                   worlds_.worlds()[worldIndex_].name.c_str(), levelNumber_, session_->coinsFound(),
                   session_->coinsTotal());

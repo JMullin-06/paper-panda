@@ -3,7 +3,9 @@
 #include "core/SdlDeleters.hpp"
 #include "render/Texture.hpp"
 
+#include <functional>
 #include <memory>
+#include <span>
 #include <string>
 
 namespace pp {
@@ -41,6 +43,18 @@ class Renderer {
     void setSpriteTint(const SpriteSheet& sheet, SDL_Color tint);
     void fillRect(const SDL_FRect& worldRect, SDL_Color color, const Camera& cam);
     void strokeRect(const SDL_FRect& worldRect, SDL_Color color, const Camera& cam);
+
+    // --- lighting ---
+    // A soft round white light; draw it with drawImage, tinted, to add light.
+    Texture createRadialLight();
+    // A w x h light map: fill it with fillLightMap, then drawImage it to multiply the scene.
+    Texture createLightMap(int w, int h);
+    // Clears the map to `ambient` and runs `lights` with it as the target.
+    void fillLightMap(const Texture& map, SDL_Color ambient, const std::function<void()>& lights);
+    // Part of an image, in screen space.
+    void drawRegion(const Texture& tex, const SDL_FRect& src, const SDL_FRect& dst, Uint8 alpha);
+    // A filled convex polygon, in world coordinates.
+    void fillPolygon(std::span<const SDL_FPoint> points, SDL_Color color, const Camera& cam);
 
     // SDL's built-in 8x8 debug font, in logical (screen) coordinates.
     void drawDebugText(float x, float y, const std::string& text,
