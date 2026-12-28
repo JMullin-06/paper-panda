@@ -103,6 +103,7 @@ class Game {
     // Navigation shared by menus and overlays.
     NavResult navigate(bool jumpConfirms);
     MenuFrame menuFrame() const;
+    ThemeId themeId() const; // the look of the menu on screen
     void openOverlay(State overlay);
     bool overlayReady() const; // false while its opening animation still ignores input
     void updateOverlay();
@@ -152,6 +153,7 @@ class Game {
     // renderer, then the window.
     std::unique_ptr<SDL_Window, SdlDeleter> window_;
     std::unique_ptr<Renderer> renderer_;
+    std::unique_ptr<UiThemes> uiThemes_; // menu looks; textures, so after the renderer
     SpriteSheet pandaSheet_;
     SpriteSheet hubSheet_; // the panda seen from the front, back and side
     WorldDatabase worlds_;

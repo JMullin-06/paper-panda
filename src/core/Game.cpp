@@ -34,6 +34,7 @@ constexpr const char* kBossesPath = "assets/data/bosses.json";
 constexpr const char* kSoundsPath = "assets/data/sounds.json";
 constexpr const char* kThemesPath = "assets/data/themes.json";
 constexpr const char* kItemsPath = "assets/data/items.json";
+constexpr const char* kMenuArtPath = "assets/ui";
 
 constexpr float kIntroRiseTime = 0.6f;    // icon floats up over the panda
 constexpr float kIntroPanelDelay = 0.6f;  // the tutorial panel appears after the icon rises
@@ -76,6 +77,7 @@ Game::Game(std::filesystem::path savePath) {
   // Below the drawing resolution text breaks up, and whole-number scaling shows nothing at all.
   SDL_SetWindowMinimumSize(window_.get(), kLogicalW, kLogicalH);
   renderer_ = std::make_unique<Renderer>(window_.get(), kLogicalW, kLogicalH);
+  uiThemes_ = std::make_unique<UiThemes>(*renderer_, kMenuArtPath);
   audio_.init(kSoundsPath);  // optional: failure just means no sound
 
   playerData_.animations = AnimationSet::load(kAnimationsPath);
@@ -139,6 +141,7 @@ Game::~Game() {
   hub_.reset();
   hubSheet_ = SpriteSheet{};
   pandaSheet_ = SpriteSheet{};  // then our textures, while the renderer is alive
+  uiThemes_.reset();
   renderer_.reset();
   window_.reset();
   SDL_Quit();
@@ -625,6 +628,20 @@ MenuFrame Game::menuFrame() const {
     frame.footer = false;
   }
   return frame;
+}
+
+ThemeId Game::themeId() const {
+  switch (state_) {
+    // The pause menu and what opens from it look the same on the HUB and in a level.
+    case State::Paused:
+    case State::ConfirmNew:
+    case State::Settings:
+    case State::Controls: return ThemeId::Hub;
+    case State::Shop: return ThemeId::Shop;
+    case State::Colosseum: return ThemeId::Colosseum;
+    case State::Ancient: return ThemeId::Shrine;
+    default: return ThemeId::Plain;
+  }
 }
 
 void Game::openOverlay(State overlay) {
@@ -1175,6 +1192,7 @@ void Game::renderMenu(Renderer& r) {
   MenuLook look;
   look.pressed = nav_.pressed();
   look.detail = detailLines();
+  look.theme = &uiThemes_->get(themeId());
   drawMenu(r, menuFrame(), title, menu_, footer, look);
 }
 
@@ -1194,6 +1212,7 @@ void Game::renderPanel(Renderer& r) {
   }
   MenuLook look;
   look.pressed = nav_.pressed();
+  look.theme = &uiThemes_->get(themeId());
   drawMenu(r, menuFrame(), title, menu_, footer, look);
 }
 

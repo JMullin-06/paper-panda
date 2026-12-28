@@ -80,6 +80,14 @@ TEST(Screenshots, EveryMainScreenIsCaptured) {
     }
     g.openMenu();
     shot("pause");
+    g.click("New Game");
+    shot("new_game");
+    g.key(SDL_SCANCODE_ESCAPE);
+    g.click("Settings");
+    g.click("Controls");
+    shot("controls");
+    g.key(SDL_SCANCODE_ESCAPE);
+    g.key(SDL_SCANCODE_ESCAPE);
     for (const auto& [row, name] :
          {std::pair{"Inventory", "inventory"}, {"Settings", "settings"}}) {
         g.click(row);
@@ -94,6 +102,8 @@ TEST(Screenshots, EveryMainScreenIsCaptured) {
     g.key(SDL_SCANCODE_RETURN);
     ASSERT_TRUE(g.inLevel());
     shot("level");
+    g.key(SDL_SCANCODE_ESCAPE);
+    shot("level_pause");
 }
 
 TEST(Screenshots, ThePngHoldsExactlyWhatWasDrawn) {

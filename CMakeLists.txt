@@ -127,6 +127,7 @@ add_library(paperpanda_core STATIC
   src/progress/ProgressState.cpp
   src/gameplay/Coin.cpp
   src/ui/Menu.cpp
+  src/ui/UiTheme.cpp
   src/ui/SelectMenus.cpp
   src/ui/screens/InventoryScreen.cpp
   src/ui/screens/ShopScreen.cpp

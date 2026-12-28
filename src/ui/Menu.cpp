@@ -14,6 +14,37 @@ constexpr float kLine = 12.f;
 bool inside(const SDL_FRect& r, float x, float y) {
     return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 }
+
+constexpr float kBorder = 2.f;
+constexpr float kPillarCap = 40.f; // see tools/make_menu_art.py
+
+// A bordered sheet, with the theme's inner line if it has one.
+void drawSheet(Renderer& r, const SDL_FRect& at, const UiTheme& t, const Camera& screen) {
+    r.fillRect({at.x - kBorder, at.y - kBorder, at.w + 2 * kBorder, at.h + 2 * kBorder}, t.frame,
+               screen);
+    r.fillRect(at, t.paper, screen);
+    if (t.trim.a > 0)
+        r.strokeRect({at.x + 3.f, at.y + 3.f, at.w - 6.f, at.h - 6.f}, t.trim, screen);
+}
+
+// The crest on top of a panel and a pillar at each side, outside the panel itself.
+void drawOrnaments(Renderer& r, const SDL_FRect& panel, const UiTheme& t) {
+    if (t.crest) {
+        const float w = t.crest.width(), h = t.crest.height();
+        r.drawImage(t.crest, {panel.x + (panel.w - w) * 0.5f, panel.y - kBorder - h, w, h});
+    }
+    if (!t.side)
+        return;
+    const float w = t.side.width(), h = panel.h + 2 * kBorder;
+    const float cap = std::min(kPillarCap, h * 0.5f), middle = h - 2 * cap;
+    for (const float x : {panel.x - kBorder - w, panel.x + panel.w + kBorder}) {
+        const float y = panel.y - kBorder;
+        r.drawRegion(t.side, {0.f, 0.f, w, cap}, {x, y, w, cap}, 255);
+        if (middle > 0.f)
+            r.drawRegion(t.side, {0.f, kPillarCap, w, middle}, {x, y + cap, w, middle}, 255);
+        r.drawRegion(t.side, {0.f, t.side.height() - cap, w, cap}, {x, y + h - cap, w, cap}, 255);
+    }
+}
 } // namespace
 
 void MenuList::setItems(std::vector<MenuItem> items, int selected) {
@@ -145,32 +176,34 @@ void drawMenu(Renderer& r, const MenuFrame& frame, const std::string& title, con
     const float h = static_cast<float>(frame.height);
     const Camera screen{w, h};
     const MenuLayout l = layoutMenu(menu, frame);
-    const SDL_Color ink{60, 45, 35, 255};
-    const SDL_Color paper{245, 235, 210, 255};
+    static const UiTheme kPlain{};
+    const UiTheme& t = look.theme ? *look.theme : kPlain;
 
     if (frame.style == MenuStyle::Panel) {
-        r.fillRect({0.f, 0.f, w, h}, look.dim, screen);
-        r.fillRect({l.panel.x - 2.f, l.panel.y - 2.f, l.panel.w + 4.f, l.panel.h + 4.f}, ink, screen);
-        r.fillRect(l.panel, paper, screen);
+        r.fillRect({0.f, 0.f, w, h}, look.theme ? t.wash : look.dim, screen);
+        drawSheet(r, l.panel, t, screen);
+        drawOrnaments(r, l.panel, t);
     } else {
-        r.fillRect(l.panel, {235, 225, 200, 255}, screen);
+        r.fillRect(l.panel, t.background, screen);
+        if (t.page) { // the place's backdrop, with a card for the rows to sit on
+            r.drawImage(t.page, l.panel);
+            drawSheet(r, {104.f, 18.f, w - 208.f, h - 26.f}, t, screen);
+        }
     }
 
-    const auto centered = [&](float y, const std::string& text) {
-        r.drawDebugText((w - static_cast<float>(text.size() * 8)) * 0.5f, y, text);
+    const auto centered = [&](float y, const std::string& text, SDL_Color color) {
+        r.drawDebugText((w - static_cast<float>(text.size() * 8)) * 0.5f, y, text, color);
     };
-    centered(l.titleY, title);
-    r.fillRect({l.x0, l.ruleY, l.columnW, 2.f}, ink, screen);
+    centered(l.titleY, title, t.title);
+    r.fillRect({l.x0, l.ruleY, l.columnW, 2.f}, t.frame, screen);
     for (std::size_t i = 0; i < frame.header.size(); ++i)
-        centered(l.headerY + static_cast<float>(i) * kLine, frame.header[i]);
+        centered(l.headerY + static_cast<float>(i) * kLine, frame.header[i], t.text);
 
-    const SDL_Color normal{40, 30, 20, 255};
-    const SDL_Color dim{150, 140, 130, 255};
     const auto& items = menu.items();
     if (l.first > 0)
-        r.drawDebugText(l.x0 + l.columnW + 12.f, l.itemsY, "^", normal);
+        r.drawDebugText(l.x0 + l.columnW + 12.f, l.itemsY, "^", t.text);
     if (l.first + l.capacity < l.count) {
-        r.drawDebugText(l.x0 + l.columnW + 12.f, l.arrowRect(1).y + 4.f, "v", normal);
+        r.drawDebugText(l.x0 + l.columnW + 12.f, l.arrowRect(1).y + 4.f, "v", t.text);
     }
     for (int i = l.first; i < std::min(l.count, l.first + l.capacity); ++i) {
         const MenuItem& it = items[static_cast<std::size_t>(i)];
@@ -181,12 +214,10 @@ void drawMenu(Renderer& r, const MenuFrame& frame, const std::string& title, con
         row.y += 1.f;
         row.h -= 2.f;
         if (sel) { // selected: gold; held down: darker; locked: grey
-            const SDL_Color fill = !it.enabled ? SDL_Color{215, 207, 190, 255}
-                                   : down     ? SDL_Color{225, 175, 90, 255}
-                                              : SDL_Color{250, 225, 150, 255};
+            const SDL_Color fill = !it.enabled ? t.locked : down ? t.pressed : t.selected;
             r.fillRect(row, fill, screen);
         }
-        const SDL_Color c = it.enabled ? normal : dim;
+        const SDL_Color c = it.enabled ? t.text : t.dimText;
         const char* marker = !sel ? "  " : it.enabled ? "> " : "x ";
         r.drawDebugText(l.x0, y, marker + it.label, c);
         if (!it.status.empty())
@@ -196,14 +227,14 @@ void drawMenu(Renderer& r, const MenuFrame& frame, const std::string& title, con
     if (!look.detail.empty() && frame.style == MenuStyle::Page) { // describes the highlighted row
         const float boxH = static_cast<float>(look.detail.size()) * kLine + 14.f;
         const float by = l.itemsY + static_cast<float>(std::min(l.count, l.capacity)) * kRow + 4.f;
-        r.fillRect({l.x0 - 8.f, by - 2.f, l.columnW + 16.f, boxH + 4.f}, ink, screen);
-        r.fillRect({l.x0 - 6.f, by, l.columnW + 12.f, boxH}, paper, screen);
+        r.fillRect({l.x0 - 8.f, by - 2.f, l.columnW + 16.f, boxH + 4.f}, t.frame, screen);
+        r.fillRect({l.x0 - 6.f, by, l.columnW + 12.f, boxH}, t.paper, screen);
         for (std::size_t i = 0; i < look.detail.size(); ++i)
-            r.drawDebugText(l.x0, by + 7.f + static_cast<float>(i) * kLine, look.detail[i]);
+            r.drawDebugText(l.x0, by + 7.f + static_cast<float>(i) * kLine, look.detail[i], t.text);
     }
 
     if (frame.footer)
-        centered(l.footerY, footer);
+        centered(l.footerY, footer, t.text);
 }
 
 } // namespace pp

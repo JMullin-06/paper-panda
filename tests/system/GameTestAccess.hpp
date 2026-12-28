@@ -234,6 +234,12 @@ struct GameTestAccess {
                              [this] { render(); }, path);
     }
     bool debugOverlay() const { return game->debugOverlay_; }
+    ThemeId theme() const {
+        return game->themeId();
+    }
+    const UiTheme& themeArt(ThemeId id) const {
+        return game->uiThemes_->get(id);
+    }
     hub::TimeOfDay& clock() {
         return game->clock_;
     }
