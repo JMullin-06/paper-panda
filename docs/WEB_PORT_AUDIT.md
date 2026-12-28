@@ -1,87 +1,201 @@
-# Web port: feasibility record (Phase 1)
+# Paper Panda web port: audit and roadmap
 
-Date: 2026-12-28. Base: `web-development` at `88b4489`.
+Prepared by Claude · December 28, 2026 · `web-development` at `88b4489`
 
-## Result
+## Summary
 
-The game builds to WebAssembly and runs in headless Chromium with two source
-changes made in a throwaway copy: a Box2D version bump and a frame-callback
-loop. It also needs new build flags. None of those changes are in this commit.
+The port is very feasible without rewriting the game. It has one SDL window, a fixed-step loop, about 2.3 MB of assets, no font files and no game-created threads. Four things must change before a browser build can work:
 
-## Versions tested
+1. **Box2D 3.1.0 should fail to configure under Emscripten.** Its CMake file contains `if (BOX2D_DISABLE_SIMD OFF)`, which CMake rejects. I reproduced the error for that line on its own with CMake 3.28. Box2D 3.1.1 fixes it.
+2. **`Game::run()` is a blocking `while` loop.** The browser needs one frame per `requestAnimationFrame` callback.
+3. **Emscripten disables C++ exception catching by default.** Save recovery, audio fallback and level loading depend on `try`/`catch`.
+4. **Saves would vanish on reload.** The default filesystem is in memory, so it needs IDBFS and explicit syncing.
 
-| Component | Version | Note |
+**What was verified:** a native GCC Debug build with tests passed 480 of 480 tests (302 unit, 119 integration, 59 system). Emscripten was **not** installed or run, so all browser behavior below comes from reading the code and dependency sources. No repository files were changed.
+
+## Current architecture
+
+| Area | How it works now | Web impact |
 | --- | --- | --- |
-| Emscripten | 4.0.9 | from conda-forge |
-| Binaryen | 123 | official release binary (see below) |
-| SDL | 3.2.8 | unchanged |
-| Box2D | 3.1.1 | project pins 3.1.0 |
-| nlohmann/json | 3.11.3 | unchanged |
-| Browser | Chromium 158, headless, software WebGL | |
+| Build | CMake 3.24+, C++20. `paperpanda_core` static library plus a small `main.cpp` | Good split: add a web target without duplicating game code |
+| Dependencies | SDL 3.2.8, Box2D 3.1.0, nlohmann/json 3.11.3, vendored stb\_image; GoogleTest for tests | Box2D is the blocker; the others need compile verification |
+| Loop | 60 Hz fixed update, interpolated rendering, frame time capped at 0.25 s | Timing logic can be kept as is |
+| Screens | `Game` owns a state machine: HUB, menus, levels, overlays | No change needed |
+| Rendering | `SDL_Renderer`, 640×360 logical size, letterbox or integer scaling | Maps to WebGL through SDL |
+| Text | SDL debug font | No fonts to load |
+| Input | `InputManager` uses scancodes; mouse drives menus only; `AttackInput` resolves arrow diagonals | Browser key conflicts to handle |
+| Audio | Own mixer in an SDL audio stream callback, WAV files | Runs on the main thread in the browser |
+| Assets | Relative `assets/...` paths, also inside JSON data | Preload at the same paths; no path rewrites |
+| Saves | JSON in `SDL_GetPrefPath`, with `.tmp`, `.bak` and corrupt-file recovery | Keep the format; change where it persists |
+| Tests and CI | Three GoogleTest suites; GCC, Clang, ASan/UBSan, coverage, production build | Keep native; add a web build and smoke test |
 
-**Pin Emscripten 4.0.9 for Phase 2.** Emscripten 7.x was not tested, and neither
-was installing 4.0.9 through `emsdk` (its download host was unreachable here).
-The conda-forge package pulled in Binaryen 117, which fails at link time with
-`Unknown option '--no-stack-ir'`. Replacing it with Binaryen 123 fixed that.
-This is a packaging problem and is not expected with `emsdk`.
+Mouse combat is already gone, so the browser only has to preserve arrow-key attacks.
 
-## Blockers
+### Native-only assumptions
 
-| Blocker | Evidence | Fix |
+- **Working directory:** assets load relative to it. In the browser, preloading at `/assets` with the working directory `/` satisfies this.
+- **Exit:** the pause menu has **Quit**, which would freeze a web page. The final save also relies on the loop ending, which never happens when a tab closes.
+- **Window:** the game sets window size, minimum size and fullscreen itself. In a browser, the page owns layout and fullscreen needs a user gesture.
+- **Developer keys:** Debug builds use F1–F9, which collide with browser keys such as F5.
+- **Threads:** only SDL’s audio callback and a mutex. No pthreads are needed, so hosting needs no special COOP/COEP headers.
+
+## Design decisions
+
+- **Loop:** split `run()` into a shared `tick()`. Native keeps its `while` loop; web passes `tick()` to `emscripten_set_main_loop_arg`. This avoids Asyncify and its size and speed cost.
+- **Platform code:** put it in `src/platform/`, with one native and one web source file chosen by CMake, to keep `#ifdef`s out of gameplay.
+- **Box2D:** move both builds to 3.1.1 so physics is identical, then rerun all tests. If any behavior changes, keep 3.1.0 natively and patch only its CMake line for web.
+- **Assets:** preload everything into one `.data` file. At this size, lazy loading is not worth it.
+- **Toolchain:** try emsdk 7.0.4 first and pin whatever Phase 1 proves. SDL 3.2.8 is much older than that release, so compatibility is unconfirmed.
+- **Future backend:** keep `SaveFile`’s JSON as the exchange format and put persistence behind one small interface. No accounts or cloud code now.
+
+## Roadmap
+
+A minimal playable build arrives at the end of Phase 3. Every phase also ends with: native tests passing, a `.patch` in `patches/web-development/`, apply commands, and a summary with real results.
+
+### Phase 1: Feasibility spike and audit record
+
+- **Objective:** prove the toolchain and dependencies compile before touching the game’s build.
+- **Files:** new `docs/WEB_PORT_AUDIT.md`. Experiments stay outside the repo.
+- **Work:** install emsdk; compile SDL, Box2D and json in a throwaway project; confirm the Box2D failure and fix; try SDL audio and rendering samples; pin versions.
+- **Dependencies:** emsdk, CMake, Ninja, Python 3. Some environments block the emsdk download host, in which case another package source is needed.
+- **Testing:** native baseline; spike compiles and runs.
+- **Done when:** exact emsdk, SDL and Box2D versions are recorded with evidence.
+- **Risks:** SDL 3.2.8 may not build or play audio with a new Emscripten (for example, its use of `dynCall`). The fallback is a newer SDL 3 release or an older emsdk.
+
+### Phase 2: Build system integration
+
+- **Objective:** separate native and web configurations in one CMake project.
+- **Files:** `CMakeLists.txt`; new `cmake/Web.cmake`, `CMakePresets.json`; `.gitignore`.
+- **Work:** apply the Box2D decision; add `if(EMSCRIPTEN)` settings: `-fwasm-exceptions` on all C++ and at link, asset preload, memory growth, a larger stack, `.html` output. Keep native commands unchanged.
+- **Dependencies:** versions from Phase 1.
+- **Testing:** all native CI configurations; `emcmake cmake` configures and builds.
+- **Done when:** native needs no Emscripten and web produces `.html`, `.js`, `.wasm` and `.data`.
+- **Risks:** a system SDL3 being picked up by `find_package`; GCC or Clang warnings that differ under `emcc`.
+
+### Phase 3: Minimal playable build
+
+- **Objective:** reach the HUB and play a level over local HTTP.
+- **Files:** `src/core/Game.hpp`, `Game.cpp`, `src/main.cpp`; new `src/platform/Platform.hpp`, `PlatformNative.cpp`, `PlatformWeb.cpp`.
+- **Work:** extract `tick()`; give `Game` a lifetime that outlasts `main`; hide or replace **Quit** on web; log fatal startup errors to the page console.
+- **Dependencies:** a local server such as `python3 -m http.server`.
+- **Testing:** native tests; manual walk from HUB to map to level to completion.
+- **Done when:** a level can be completed in Chrome with no console errors.
+- **Risks:** destruction order and stack size. Saves do not persist yet.
+
+### Phase 4: Rendering, input and timing
+
+- **Objective:** match native behavior on screen and keyboard.
+- **Files:** `Game.cpp`, `Renderer.cpp`, `InputManager.cpp`, `SettingsScreens.cpp`, `PauseScreen.cpp`, platform files.
+- **Work:** high-DPI canvas and resizing with correct aspect ratio; stop the game resizing the window on web; hide the Window size setting; stop arrows and Space scrolling the page; pause on hidden tab or blur and clear held keys; add an alternative pause key; restrict risky bindings such as Ctrl.
+- **Dependencies:** none new.
+- **Testing:** new unit tests for web-specific menu rows and pause logic; manual checks of diagonals, mouse and trackpad, 1× and 2× displays, 60 and 120+ Hz.
+- **Done when:** menus work by keyboard and mouse, nothing stretches, and tab switching causes no jumps or stuck keys.
+- **Risks:** **Escape also exits browser fullscreen**, and the game may not receive that press. Ctrl+W closes the tab, and W is the default Move up.
+
+### Phase 5: Assets and audio
+
+- **Objective:** every asset loads and sound behaves well.
+- **Files:** `cmake/Web.cmake`, `AudioManager.cpp` if needed, platform files.
+- **Work:** verify every world and level from the preloaded files; test under a subpath URL; open or resume audio after a user gesture; keep running silently on failure; tune buffer size.
+- **Dependencies:** none new.
+- **Testing:** existing data tests natively; browser check of all levels, music changes, ducking and volume settings; console free of missing-file warnings.
+- **Done when:** all assets load and audio starts after the first click or key.
+- **Risks:** SDL mixes on the main thread through a deprecated browser audio API, so long frames may crackle.
+
+### Phase 6: Saves and persistence
+
+- **Objective:** progress and settings survive reloads and browser restarts.
+- **Files:** `SaveFile.cpp/.hpp`, `Game.cpp`, platform files; new `web/pre.js`.
+- **Work:** mount IDBFS at `/libsdl` and load it **before** `main`; sync after each save; flush unsaved changes when the tab is hidden; if storage cannot be read, warn and never overwrite it; keep the save format and native paths.
+- **Dependencies:** link with `-lidbfs.js`.
+- **Testing:** unit tests for the persistence hook and failure cases; browser tests for reload, corrupt save, backup recovery and private browsing.
+- **Done when:** coins, unlocks, checkpoints, inventory, bindings and settings persist, and old native saves still load.
+- **Risks:** syncing is asynchronous and may not finish if a tab is killed; two open tabs can overwrite each other; browsers can clear site storage.
+
+### Phase 7: Web page, fullscreen and loading
+
+- **Objective:** a polished page with the game as the focus.
+- **Files:** new `web/shell.html`, `shell.css`, `shell.js`.
+- **Work:** 16:9 canvas; loading progress; readable error for load failure or missing WebAssembly/WebGL; click-to-play (also unlocks audio); fullscreen button; short controls guide; reconcile the in-game Fullscreen setting and F11 with browser rules; use Keyboard Lock where supported.
+- **Dependencies:** none; plain HTML, CSS and JavaScript.
+- **Testing:** slow network, blocked `.wasm`, resize, entering and leaving fullscreen.
+- **Done when:** loading, errors and fullscreen behave in each target browser.
+- **Risks:** Keyboard Lock is not available in Firefox or Safari, so the alternative pause key matters.
+
+### Phase 8: Performance, compatibility and regression
+
+- **Objective:** confirm parity and guard it in CI.
+- **Files:** new `tests/web/` smoke test; `.github/workflows/ci.yml`; `docs/TESTING.md`.
+- **Work:** Playwright smoke test (load, start, input, reload, save kept); web build job; profile load time, frame time and memory.
+- **Dependencies:** Node.js and Playwright, for tests only.
+- **Testing:** all native jobs plus a manual matrix in Chrome, Firefox, Safari and Edge.
+- **Done when:** the matrix passes, or each gap is documented and accepted.
+- **Risks:** Playwright’s WebKit is not real Safari; Safari needs a manual check on Apple hardware.
+
+### Phase 9: Deployment and documentation
+
+- **Objective:** a static `dist/` folder anyone can host.
+- **Files:** new `docs/WEB.md`, deploy workflow or host config; `README.md`.
+- **Work:** package as `index.html` plus assets with relative URLs; cache-safe file names; document emsdk setup, local serving and deployment to GitHub Pages, Cloudflare Pages, Netlify and Vercel; check `.wasm` is served as `application/wasm`.
+- **Dependencies:** a hosting account of your choice.
+- **Testing:** clean-clone build from the docs; test deploy under a subpath.
+- **Done when:** a public URL loads and plays, and saves persist there.
+- **Risks:** stale caches mixing old `.js` with new `.wasm`; saves are tied to the site’s origin, so changing domains loses them.
+
+## Requirement coverage
+
+| Requirement | Phases |
+| --- | --- |
+| Native build preserved | All |
+| WebAssembly build | 1–3 |
+| Rendering, input, game loop | 3, 4 |
+| Assets and audio | 5 |
+| Persistence, future backend boundary | 6 |
+| Browser interface and fullscreen | 7 |
+| Browser tests and compatibility | 8 |
+| Deployment and documentation | 9 |
+
+Mobile touch controls are out of scope. The `src/platform/` boundary and action-based input leave room to add them.
+
+## Results: Phases 1 and 2 (December 28, 2026)
+
+The sections above are the original audit. This section records what was then measured.
+
+### Pinned versions
+
+| Tool | Version | Note |
 | --- | --- | --- |
-| Box2D 3.1.0 does not configure | Unmodified project fails at `box2d/src/CMakeLists.txt:166`: `if given arguments: "BOX2D_DISABLE_SIMD" "OFF"` | Box2D 3.1.1 |
-| `Game::run()` never yields | Page starts, then stops responding; screenshot fails | `emscripten_set_main_loop_arg` |
-| Exceptions are not caught by default | Small `throw`/`catch` program exits 1 by default and catches with `-fwasm-exceptions` | `-fwasm-exceptions` at compile and link |
-| Saves are not persistent | Save path is `/libsdl/PaperPanda/PaperPanda/save.json`; no IDBFS is mounted (from code and SDL source, reload not tested) | IDBFS, Phase 6 |
+| Emscripten | 4.0.9 | 7.0.4 could not be tried: its download host was blocked. 4.0.9 came from conda-forge |
+| Binaryen | 123 | Matches what Emscripten 4.0.9 expects; emsdk bundles it |
+| SDL | 3.2.8 | Unchanged |
+| Box2D | 3.1.1 | Was 3.1.0, on both native and web |
+| nlohmann/json | 3.11.3 | Unchanged |
 
-## What the spike showed
+### Evidence
 
-Spike settings, on top of Box2D 3.1.1:
+- Box2D 3.1.0 failed under `emcmake` at `if (BOX2D_DISABLE_SIMD OFF)`, as predicted.
+- A temporary probe ran all five levels for 7,200 ticks each under scripted input and logged
+  player and enemy positions every tick. The native logs on 3.1.0 and 3.1.1 were byte-identical.
+- 3.1.1 no longer builds with `-Werror` by default, so the GCC workaround was removed.
+- A scratch copy with a temporary frame callback loaded level 1 in headless Chromium, with
+  assets from `paperpanda.data`, a caught C++ exception and SDL audio opened. Sound was not
+  listened to, and no other browser was tried.
 
-- Compile: `-DCMAKE_CXX_FLAGS=-fwasm-exceptions`
-- Link: `-fwasm-exceptions -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=1MB
-  -sINITIAL_MEMORY=64MB --preload-file=<repo>/assets@/assets`
-- Loop: the body of the `while` in `Game::run()` moved into a callback passed to
-  `emscripten_set_main_loop_arg`; `Game` made `static` in `main()`.
+### Building for the web
 
-Observed working:
+With [emsdk](https://emscripten.org/docs/getting_started/downloads.html), CMake 3.24+ and Ninja:
 
-- HUB rendering, walking, pause menu
-- Boat, adventure map, level select, Level 1, coin pickup
-- Audio context `running`, with non-zero samples from the mixer
-- No compiler warnings when the 49 game and entry-point steps were rebuilt
-
-Output size (Release, uncompressed): `.wasm` 1.87 MB, `.data` 2.20 MB,
-`.js` 0.20 MB.
-
-## Box2D 3.1.1 on native
-
-With only the tag changed, GCC Debug and GCC Release each passed 480 of 480
-tests. Clang, ASan/UBSan, coverage and Windows or macOS builds were not run.
-Passing tests do not prove that game feel is identical, so play a few levels
-after Phase 2.
-
-## Seen in the spike, to handle later
-
-- The pause menu still shows **Quit** (Phase 3).
-- A thin horizontal line crosses the screen in some HUB frames. Cause unknown;
-  not compared with a native build (Phase 4).
-- The default Emscripten page lets the canvas overflow the window (Phase 7).
-- The browser warns that `ScriptProcessorNode`, used by SDL audio, is
-  deprecated (Phase 5).
-
-## Not tested
-
-Firefox, Safari, Edge, real GPU rendering, audible sound quality, mouse input,
-fullscreen, resizing, focus loss, high-DPI, high refresh rates, save reload,
-level completion, and worlds other than the first.
-
-## Reproducing the baseline failure
-
-With `emsdk` 4.0.9 active, from the repository root:
-
-```sh
-emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
+```bash
+./emsdk install 4.0.9 && ./emsdk activate 4.0.9 && source ./emsdk_env.sh   # in the emsdk folder
+emcmake cmake --preset web-release                                         # in the game folder
+cmake --build --preset web-release
 ```
 
-Configuration should stop with the Box2D error above.
+Output is `build-web-release/paperpanda.{html,js,wasm,data}`. `web-debug` works the same way.
+
+**The page is not playable yet.** `Game::run()` is still a blocking loop, so opening it freezes
+the tab. Phase 3 fixes that.
+
+Native presets are optional (`cmake --preset native-release`, `cmake --build --preset
+native-release`, `ctest --preset native-release`); the existing `cmake -S . -B build` commands
+still work.

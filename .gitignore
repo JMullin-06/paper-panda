@@ -24,3 +24,6 @@ CMakeFiles/
 CMakeCache.txt
 cmake_install.cmake
 compile_commands.json
+
+# Personal CMake presets
+CMakeUserPresets.json

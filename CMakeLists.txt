@@ -8,6 +8,22 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(FetchContent)
 
+# --- Platform ---
+# Web builds are the same project configured through Emscripten (emcmake).
+# PP_REQUIRE_EMSCRIPTEN is set by the web presets, so forgetting emcmake fails
+# loudly instead of quietly producing a native build in the web build folder.
+if(PP_REQUIRE_EMSCRIPTEN AND NOT EMSCRIPTEN)
+  message(FATAL_ERROR
+    "This is a web preset. Run it through Emscripten:\n"
+    "  emcmake cmake --preset <web-debug|web-release>\n"
+    "If this folder was already configured without emcmake, delete it first.")
+endif()
+
+if(EMSCRIPTEN)
+  # Included before any target so compile flags reach the dependencies too.
+  include(cmake/Web.cmake)
+endif()
+
 # --- Sanitizers ---
 set(PP_SANITIZERS "" CACHE STRING "Semicolon-separated sanitizers: address;undefined;thread")
 
@@ -33,7 +49,10 @@ endif()
 option(PP_COVERAGE "Instrument paperpanda_core for gcov/gcovr coverage" OFF)
 
 # --- SDL3 ---
-find_package(SDL3 QUIET)
+# Web builds always use the pinned release, never an SDL3 found on the system.
+if(NOT EMSCRIPTEN)
+  find_package(SDL3 QUIET)
+endif()
 if(NOT SDL3_FOUND)
   FetchContent_Declare(SDL3
     GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
@@ -50,17 +69,10 @@ set(BOX2D_DOCS       OFF CACHE BOOL "" FORCE)
 
 FetchContent_Declare(box2d
   GIT_REPOSITORY https://github.com/erincatto/box2d.git
-  GIT_TAG v3.1.0
+  GIT_TAG v3.1.1  # 3.1.0 does not configure under Emscripten
 )
 
 FetchContent_MakeAvailable(box2d)
-
-# Box2D v3.1.0 hard-codes -Werror, and GCC 13 at -O3 reports a false-positive
-# -Wmaybe-uninitialized in distance.c, which breaks every Release build.
-# Keep the warning, but don't let it fail the build of this third-party target.
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-  target_compile_options(box2d PRIVATE -Wno-error=maybe-uninitialized)
-endif()
 
 # --- nlohmann/json (header-only) ---
 set(JSON_BuildTests OFF CACHE INTERNAL "")
@@ -204,6 +216,9 @@ endif()
 # --- Game executable ---
 add_executable(paperpanda src/main.cpp)
 target_link_libraries(paperpanda PRIVATE paperpanda_core)
+if(EMSCRIPTEN)
+  pp_configure_web_executable(paperpanda)
+endif()
 
 # --- Compiler warnings ---
 if(MSVC)
@@ -227,6 +242,10 @@ endif()
 option(BUILD_TESTING "Build the Paper Panda test suite" OFF)
 
 include(CTest)
+
+if(BUILD_TESTING AND EMSCRIPTEN)
+  message(FATAL_ERROR "The test suites are native only. Configure web builds with -DBUILD_TESTING=OFF.")
+endif()
 
 if(BUILD_TESTING)
   add_subdirectory(tests)
