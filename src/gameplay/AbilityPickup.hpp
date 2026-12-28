@@ -11,7 +11,7 @@ namespace pp {
 // Placeholder icon (glow + sword silhouette, tinted per ability). Also used by
 // the discovery sequence.
 void drawAbilityIcon(Renderer& r, const Camera& cam, std::string_view abilityId, SDL_FPoint center,
-                     float time);
+                     float time, float scale = 1.f);
 
 // A collectible placed in a map (Tiled class "AbilityPickup", string property
 // "ability"). Collecting it permanently unlocks that ability.

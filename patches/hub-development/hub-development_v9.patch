@@ -1,0 +1,1105 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 64527e5..8aac7bc 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -128,7 +128,8 @@ add_library(paperpanda_core STATIC
+   src/gameplay/Coin.cpp
+   src/ui/Menu.cpp
+   src/ui/SelectMenus.cpp
+-  src/ui/screens/InventoryScreens.cpp
++  src/ui/screens/InventoryScreen.cpp
++  src/ui/screens/ShopScreen.cpp
+   src/ui/screens/ScreenText.cpp
+   src/ui/screens/PauseScreen.cpp
+   src/ui/screens/PlaceScreens.cpp
+diff --git a/docs/HUB_ROADMAP.md b/docs/HUB_ROADMAP.md
+index b9b4e88..55a2604 100644
+--- a/docs/HUB_ROADMAP.md
++++ b/docs/HUB_ROADMAP.md
+@@ -15,8 +15,8 @@ message. Save changes ship with the feature that needs them.
+ | 6 | Destinations and interactions | 5 | Done |
+ | 7 | Adventure map | 6 | Done |
+ | 8 | Level selection and level flow | 7 | Done |
+-| 9 | Inventory and equipment | 3, 5 | Next |
+-| 10 | Polish and full integration | all | To do |
++| 9 | Inventory and equipment | 3, 5 | Done |
++| 10 | Polish and full integration | all | Next |
+ 
+ ## Phase 4: HUB world (done)
+ 
+@@ -63,10 +63,16 @@ message. Save changes ship with the feature that needs them.
+ - The map piece reward is unchanged: the boss drops it and the exit opens once it is taken.
+ - Tests: `LevelSelectScreenTest` and a boat-to-HUB run of Island 1 in the system suite.
+ 
+-## Phase 9: Inventory and equipment
++## Phase 9: Inventory and equipment (done)
+ 
+-Melee, ranged, magic and skin tabs driven by the catalogs; magic starts empty. Equipped choices
+-survive a restart and apply in levels. New: `ui/screens/InventoryScreen`.
++- `ui/screens/InventoryScreen` has Melee, Ranged, Magic, Skins and Keepsakes tabs. Left/Right or a
++  click changes tab. Keepsakes holds the jump boots, hearts and relics.
++- Weapons come from `weapons.json`, skins from `items.json`. Only owned ones can be equipped, and
++  the choice is saved at once and applied to a running level. Magic has no weapons yet.
++- Skins replace the old Cosmetics screen; the shop code now lives in `ShopScreen`.
++- Each weapon slot still behaves the same whatever is equipped: a second weapon in a slot needs
++  its own gameplay code.
++- Tests: `InventoryScreenTest` and the system suite.
+ 
+ ## Phase 10: Polish and full integration
+ 
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index 14056ad..30aa982 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -1,6 +1,6 @@
+ #include "core/Game.hpp"
+ #include "ui/Hud.hpp"
+-#include "ui/screens/InventoryScreens.hpp"
++#include "ui/screens/ShopScreen.hpp"
+ #include "ui/screens/LevelSelectScreen.hpp"
+ #include "ui/screens/MapScreen.hpp"
+ #include "ui/screens/PlaceScreens.hpp"
+@@ -212,7 +212,7 @@ void Game::activatePause(screens::PauseAction action) {
+     case PauseAction::Resume: resume(); break;
+     case PauseAction::Restart: restartFromCheckpoint(); break;
+     case PauseAction::NewGame: enterMenu(State::ConfirmNew, screens::kNewGameCancel); break;
+-    case PauseAction::Inventory: enterMenu(State::Inventory); break;
++    case PauseAction::Inventory: openInventoryTab(screens::InvTab::Melee); break;
+     case PauseAction::Settings: enterMenu(State::Settings); break;
+     case PauseAction::ReturnToHub: enterHub(); break;
+     case PauseAction::Quit: running_ = false; break;  // run() saves on the way out
+@@ -274,11 +274,30 @@ void Game::applyCosmetic() {
+   renderer_->setSpriteTint(hubSheet_, tint);
+ }
+ 
+-void Game::equipCosmetic(int row) {
+-  if (!screens::equipCosmeticRow(row, progress_, items_)) return;  // the Back row
++screens::InventoryData Game::inventoryData() const {
++  return {progress_, items_, playerData_.weapons, playerData_.movement.maxHealth};
++}
++
++void Game::openInventoryTab(screens::InvTab tab) {
++  invTab_ = tab;
++  messageTime_ = 0.f;
++  enterMenu(State::Inventory, 0);
++}
++
++void Game::equipFromInventory(int row) {
++  const auto entries = screens::inventoryEntries(invTab_, inventoryData());
++  const screens::InvEntry& entry = entries[static_cast<std::size_t>(row)];
++  if (!screens::equipEntry(invTab_, entry, progress_, playerData_.weapons)) {
++    if (!entry.owned) {
++      menuMessage_ = "You don't have that yet";
++      messageTime_ = 2.f;
++    }
++    return;
++  }
+   applyCosmetic();
+-  saveDirty_ = true;
+-  enterMenu(State::Cosmetics, row);
++  if (session_) session_->applyLoadout(currentLoadout());  // takes effect at once, even mid-level
++  saveGame();
++  enterMenu(State::Inventory, row);
+ }
+ 
+ void Game::buyItem(int row) {
+@@ -303,11 +322,7 @@ std::string Game::keyName(Action a) const { return screens::keyName(input_, a);
+ std::vector<std::string> Game::detailLines() const {
+   const int row = menu_.selected();
+   switch (state_) {
+-    case State::Inventory:
+-      return screens::fitDetailBox(
+-          screens::inventoryDetail(row, progress_, items_, input_, playerData_.movement.maxHealth));
+     case State::Shop: return screens::fitDetailBox(screens::shopDetail(row, progress_, items_));
+-    case State::Cosmetics: return screens::fitDetailBox({"Pick a fur. Buy more at the Item Shop."});
+     default: return {};
+   }
+ }
+@@ -387,14 +402,11 @@ void Game::enterMenu(State menuState, int selected) {
+       items = screens::pauseItems(session_ != nullptr);
+       break;
+     case State::Inventory:
+-      items = screens::inventoryItems(progress_, items_);
++      items = screens::inventoryMenu(invTab_, inventoryData());
+       break;
+     case State::Shop:
+       items = screens::shopItems(progress_, items_);
+       break;
+-    case State::Cosmetics:
+-      items = screens::cosmeticItems(progress_, items_);
+-      break;
+     case State::Settings:
+       items = screens::settingsItems(settings_);
+       break;
+@@ -478,17 +490,21 @@ void Game::updateMenu() {
+       }
+       break;
+ 
+-    case State::Inventory:
++    case State::Inventory: {
++      const int entries = static_cast<int>(screens::inventoryEntries(invTab_, inventoryData()).size());
++      const int row = menu_.selected();
+       if (back) {
+         leaveInventory();
++      } else if (nav.direction != 0) {  // left / right change tab
++        const int tab = (static_cast<int>(invTab_) + nav.direction + screens::kInvTabs) % screens::kInvTabs;
++        openInventoryTab(static_cast<screens::InvTab>(tab));
+       } else if (confirm) {
+-        switch (menu_.selected()) {
+-          case screens::kInvCosmetics: enterMenu(State::Cosmetics); break;
+-          case screens::kInvBack: leaveInventory(); break;
+-          default: break;  // abilities, hearts and relics are just viewed
+-        }
++        if (row < entries) equipFromInventory(row);
++        else if (row == entries) leaveInventory();
++        else openInventoryTab(static_cast<screens::InvTab>(row - entries - 1));
+       }
+       break;
++    }
+ 
+     case State::Shop:
+       if (back || (confirm && menu_.selected() == static_cast<int>(menu_.items().size()) - 1)) {
+@@ -503,16 +519,6 @@ void Game::updateMenu() {
+       if (back || confirm) resume();
+       break;
+ 
+-    case State::Cosmetics:
+-      if (back) {
+-        enterMenu(State::Inventory, screens::kInvCosmetics);
+-      } else if (confirm) {
+-        const int row = menu_.selected();
+-        if (row == static_cast<int>(menu_.items().size()) - 1) enterMenu(State::Inventory, screens::kInvCosmetics);
+-        else equipCosmetic(row);
+-      }
+-      break;
+-
+     case State::Settings:
+       if (back) leaveSettings();
+       else if (const int dir = nav.clicked ? nav.valueSide : nav.direction; dir != 0 || confirm) {
+@@ -559,7 +565,19 @@ NavResult Game::navigate(bool jumpConfirms) {
+                  input_.keyPressed(SDL_SCANCODE_RETURN) || input_.keyPressed(SDL_SCANCODE_KP_ENTER);
+ 
+   NavResult result;
+-  if (state_ == State::Map) {
++  if (state_ == State::Inventory) {
++    const int entries = static_cast<int>(screens::inventoryEntries(invTab_, inventoryData()).size());
++    const int before = menu_.selected();
++    NavKeys confirmOnly;
++    confirmOnly.confirm = keys.confirm;
++    result = nav_.updateSpatial(menu_, screens::inventoryHitRects(entries, before), confirmOnly,
++                                input_.pointer());
++    if (keys.up != keys.down) {
++      menu_.select(screens::stepInventoryRow(menu_.selected(), keys.down ? 1 : -1, entries));
++    }
++    result.direction = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
++    result.moved = menu_.selected() != before;
++  } else if (state_ == State::Map) {
+     result = nav_.updateSpatial(menu_, screens::mapHitRects(worlds_), keys, input_.pointer());
+   } else if (state_ == State::LevelSelect) {
+     const auto areas = screens::levelHitRects(worlds_.worlds()[worldIndex_].levelCount);
+@@ -1053,22 +1071,36 @@ void Game::renderMenu(Renderer& r) {
+       footer = capturing_ ? "Press a key...   Esc or click: cancel" : "Enter or click: rebind   Esc: back";
+       break;
+     case State::Inventory:
+-      title = "INVENTORY";
+-      footer = "Enter or click: open   Esc: back";
++      footer = "Left/Right: tab   Enter or click: equip   Esc: back";
+       break;
+     case State::Shop:
+       title = "ITEM SHOP";
+       footer = "Enter or click: buy   Esc: back";
+       break;
+-    case State::Cosmetics:
+-      title = "COSMETICS";
+-      footer = "Enter or click: equip   Esc: back";
+-      break;
+     default:
+       break;
+   }
+   if (progress_.debugUnlockAll) footer += "  [UNLOCK-ALL]";
+   if (messageTime_ > 0.f) footer = menuMessage_;
++  if (state_ == State::Inventory) {
++    const screens::InventoryData data = inventoryData();
++    screens::InventoryLook inv{nav_.pressed(),
++                               screens::fitDetailBox(screens::inventoryDetail(invTab_, menu_.selected(), data, input_)),
++                               footer};
++    screens::drawInventory(r, invTab_, data, menu_, inv);
++    // The panda, wearing the highlighted fur if you're browsing skins.
++    const auto entries = screens::inventoryEntries(invTab_, data);
++    const int row = menu_.selected();
++    if (invTab_ == screens::InvTab::Skins && row < static_cast<int>(entries.size())) {
++      const CosmeticDef* c = items_.cosmetic(entries[static_cast<std::size_t>(row)].id);
++      r.setSpriteTint(pandaSheet_, c ? c->tint : SDL_Color{255, 255, 255, 255});
++    }
++    const Camera screen{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
++    const SDL_FRect& at = screens::kInventoryPreview;
++    r.drawSprite(pandaSheet_, 0, at.x + at.w * 0.5f, at.y + at.h * 0.5f, false, screen, 2.f, 2.f);
++    applyCosmetic();  // back to what is actually equipped
++    return;
++  }
+   if (state_ == State::Map) {
+     screens::drawMap(r, worlds_, progress_, menu_, {nav_.pressed(), footer});
+     return;
+@@ -1092,13 +1124,6 @@ void Game::renderMenu(Renderer& r) {
+   look.pressed = nav_.pressed();
+   look.detail = detailLines();
+   drawMenu(r, menuFrame(), title, menu_, footer, look);
+-  if (state_ == State::Cosmetics) {  // preview the highlighted fur next to the list
+-    const Camera screen{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
+-    const CosmeticDef* c = screens::cosmeticAtRow(menu_.selected(), progress_, items_);
+-    r.setSpriteTint(pandaSheet_, c ? c->tint : SDL_Color{255, 255, 255, 255});
+-    r.drawSprite(pandaSheet_, 0, 500.f, 110.f, false, screen, 2.f, 2.f);
+-    applyCosmetic();  // back to what is actually equipped
+-  }
+ }
+ 
+ void Game::renderCounters(Renderer& r) {
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index 11f5497..286a70d 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -17,6 +17,7 @@
+ #include "settings/Settings.hpp"
+ #include "ui/Menu.hpp"
+ #include "ui/Navigator.hpp"
++#include "ui/screens/InventoryScreen.hpp"
+ #include "ui/screens/PauseScreen.hpp"
+ #include "world/LevelSession.hpp"
+ #include "world/WorldDatabase.hpp"
+@@ -54,7 +55,6 @@ class Game {
+         Controls,
+         Inventory,
+         Shop,
+-        Cosmetics,
+         // Walking the HUB island
+         Hub,
+         // In a level
+@@ -80,7 +80,7 @@ class Game {
+         return s == State::Paused || s == State::ConfirmNew || s == State::Colosseum || s == State::Ancient;
+     }
+     static bool isMenu(State s) {
+-        return static_cast<int>(s) <= static_cast<int>(State::Cosmetics);
++        return static_cast<int>(s) <= static_cast<int>(State::Shop);
+     }
+ 
+     void handleEvents();
+@@ -121,7 +121,9 @@ class Game {
+     void leaveControls();
+     void leaveInventory();
+     void buyItem(int row);
+-    void equipCosmetic(int row);
++    void openInventoryTab(screens::InvTab tab);
++    void equipFromInventory(int row);
++    screens::InventoryData inventoryData() const;
+     void applyCosmetic();
+     Loadout currentLoadout() const;
+     std::string keyName(Action a) const;
+@@ -167,6 +169,7 @@ class Game {
+     InputManager input_;
+     Camera camera_{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
+     MenuList menu_;
++    screens::InvTab invTab_ = screens::InvTab::Melee;
+     Navigator nav_;
+     std::string menuMessage_;
+     State state_ = State::Hub;
+diff --git a/src/gameplay/WeaponInventory.cpp b/src/gameplay/WeaponInventory.cpp
+index e8dd609..03af223 100644
+--- a/src/gameplay/WeaponInventory.cpp
++++ b/src/gameplay/WeaponInventory.cpp
+@@ -52,6 +52,14 @@ const WeaponDef* WeaponCatalog::resolve(WeaponSlot slot, std::string_view id) co
+     return nullptr;
+ }
+ 
++std::vector<const WeaponDef*> WeaponCatalog::inSlot(WeaponSlot slot) const {
++    std::vector<const WeaponDef*> out;
++    for (const WeaponDef& w : weapons_)
++        if (w.slot == slot)
++            out.push_back(&w);
++    return out;
++}
++
+ bool WeaponInventory::available(const WeaponCatalog& catalog, WeaponSlot slot, const Abilities& abilities) const {
+     const WeaponDef* w = weapon(catalog, slot);
+     return w && abilities.has(w->ability);
+diff --git a/src/gameplay/WeaponInventory.hpp b/src/gameplay/WeaponInventory.hpp
+index 148022c..5e65ff8 100644
+--- a/src/gameplay/WeaponInventory.hpp
++++ b/src/gameplay/WeaponInventory.hpp
+@@ -38,6 +38,9 @@ class WeaponCatalog {
+     // The weapon `id` if it belongs in `slot`, otherwise the slot's first weapon (or null).
+     const WeaponDef* resolve(WeaponSlot slot, std::string_view id) const;
+ 
++    // Every weapon that goes in `slot`, in file order.
++    std::vector<const WeaponDef*> inSlot(WeaponSlot slot) const;
++
+   private:
+     std::vector<WeaponDef> weapons_;
+ };
+diff --git a/src/progress/ProgressState.hpp b/src/progress/ProgressState.hpp
+index dd7f206..7ca64d1 100644
+--- a/src/progress/ProgressState.hpp
++++ b/src/progress/ProgressState.hpp
+@@ -29,6 +29,13 @@ public:
+     equippedWeapons_[static_cast<std::size_t>(slot)] = std::move(id);
+   }
+ 
++  // Equips a weapon in its own slot, only if its ability has been found.
++  bool equipWeapon(const WeaponDef& weapon) {
++    if (!abilities_.has(weapon.ability)) return false;
++    equipWeapon(weapon.slot, weapon.id);
++    return true;
++  }
++
+   // --- Completion ---
+   void markLevelComplete(const std::string& worldId, int levelNumber);  // also clears the checkpoint
+   bool levelComplete(const std::string& worldId, int levelNumber) const;
+diff --git a/src/ui/screens/InventoryScreen.cpp b/src/ui/screens/InventoryScreen.cpp
+new file mode 100644
+index 0000000..5b2e4e1
+--- /dev/null
++++ b/src/ui/screens/InventoryScreen.cpp
+@@ -0,0 +1,188 @@
++#include "ui/screens/InventoryScreen.hpp"
++
++#include "core/Camera.hpp"
++#include "ui/screens/ScreenText.hpp"
++
++#include <algorithm>
++
++namespace pp::screens {
++
++namespace {
++constexpr float kW = 640.f, kH = 360.f;
++constexpr int kVisibleRows = 7;
++constexpr const char* kTabNames[kInvTabs] = {"Melee", "Ranged", "Magic", "Skins", "Keepsakes"};
++constexpr SDL_FRect kBack{12.f, 10.f, 64.f, 20.f};
++
++constexpr SDL_Color kInk{60, 45, 35, 255};
++constexpr SDL_Color kPaper{245, 235, 210, 255};
++constexpr SDL_Color kDim{140, 130, 120, 255};
++constexpr SDL_Color kGold{250, 205, 80, 255};
++constexpr SDL_Color kGoldDown{215, 155, 60, 255};
++
++SDL_FRect tabRect(int i) {
++    return {54.f + static_cast<float>(i) * 108.f, 42.f, 100.f, 20.f};
++}
++
++void box(Renderer& r, const Camera& cam, const SDL_FRect& a, SDL_Color fill) {
++    r.fillRect(a, kInk, cam);
++    r.fillRect({a.x + 2.f, a.y + 2.f, a.w - 4.f, a.h - 4.f}, fill, cam);
++}
++
++void text(Renderer& r, float centerX, float y, const std::string& s, SDL_Color color = kInk) {
++    r.drawDebugText(centerX - static_cast<float>(s.size() * 8) * 0.5f, y, s, color);
++}
++
++const char* abilityFor(InvTab tab) {
++    return tab == InvTab::Melee ? "sword" : tab == InvTab::Ranged ? "boomerang" : "";
++}
++} // namespace
++
++std::vector<InvEntry> inventoryEntries(InvTab tab, const InventoryData& d) {
++    std::vector<InvEntry> out;
++    const ProgressState& p = d.progress;
++    switch (tab) {
++    case InvTab::Melee:
++    case InvTab::Ranged:
++    case InvTab::Magic: {
++        const auto slot = static_cast<WeaponSlot>(tab);
++        const WeaponDef* equipped =
++            d.weapons.resolve(slot, p.equippedWeapons()[static_cast<std::size_t>(slot)]);
++        for (const WeaponDef* w : d.weapons.inSlot(slot)) {
++            const bool owned = p.abilities().has(w->ability);
++            out.push_back({w->id, w->name, !owned ? "LOCKED" : w == equipped ? "EQUIPPED" : "", owned});
++        }
++        break;
++    }
++    case InvTab::Skins: {
++        const std::string& worn = p.equippedCosmetic();
++        out.push_back({"", "Default fur", worn.empty() ? "EQUIPPED" : "", true});
++        for (const CosmeticDef& c : d.items.cosmetics()) {
++            const bool owned = p.ownsCosmetic(c.id);
++            out.push_back({c.id, c.name, !owned ? "LOCKED" : worn == c.id ? "EQUIPPED" : "", owned});
++        }
++        break;
++    }
++    case InvTab::Keepsakes: {
++        const bool boots = p.abilities().has("doubleJump");
++        out.push_back({"doubleJump", "Jump boots", boots ? "OWNED" : "LOCKED", boots});
++        out.push_back({"hearts", "Heart containers", "+" + std::to_string(p.heartCount()), true});
++        for (const RelicDef& relic : d.items.relics()) {
++            const bool owned = p.ownsRelic(relic.id);
++            out.push_back({relic.id, owned ? relic.name : "Unknown relic", owned ? "FOUND" : "", owned});
++        }
++        break;
++    }
++    }
++    return out;
++}
++
++std::vector<MenuItem> inventoryMenu(InvTab tab, const InventoryData& data) {
++    std::vector<MenuItem> items;
++    for (const InvEntry& e : inventoryEntries(tab, data)) items.push_back({e.name, e.status, true});
++    items.push_back({"Back", "", true});
++    for (const char* name : kTabNames) items.push_back({name, "", true});
++    return items;
++}
++
++std::vector<SDL_FRect> inventoryHitRects(int entryCount, int selected) {
++    const int anchor = selected < entryCount ? selected : 0;
++    const int first = std::max(0, anchor - kVisibleRows + 1);
++    std::vector<SDL_FRect> rects;
++    for (int i = 0; i < entryCount; ++i) {
++        const bool shown = i >= first && i < first + kVisibleRows;
++        rects.push_back(shown ? SDL_FRect{40.f, 72.f + static_cast<float>(i - first) * 24.f, 376.f, 22.f}
++                              : SDL_FRect{0.f, 0.f, 0.f, 0.f});
++    }
++    rects.push_back(kBack);
++    for (int i = 0; i < kInvTabs; ++i) rects.push_back(tabRect(i));
++    return rects;
++}
++
++int stepInventoryRow(int selected, int delta, int entryCount) {
++    const int rows = entryCount + 1; // the entries and Back
++    if (selected >= rows) return delta > 0 ? 0 : entryCount; // from a tab
++    return ((selected + delta) % rows + rows) % rows;
++}
++
++bool equipEntry(InvTab tab, const InvEntry& entry, ProgressState& progress,
++                const WeaponCatalog& weapons) {
++    if (!entry.owned || tab == InvTab::Keepsakes) return false;
++    if (tab == InvTab::Skins) {
++        progress.equipCosmetic(entry.id);
++        return true;
++    }
++    const WeaponDef* w = weapons.find(entry.id);
++    return w && progress.equipWeapon(*w);
++}
++
++std::vector<std::string> inventoryDetail(InvTab tab, int row, const InventoryData& d,
++                                         const InputManager& input) {
++    const auto entries = inventoryEntries(tab, d);
++    if (entries.empty()) return {"No magic found yet."};
++    if (row < 0 || row >= static_cast<int>(entries.size())) return {};
++    const InvEntry& e = entries[static_cast<std::size_t>(row)];
++    switch (tab) {
++    case InvTab::Skins:
++        return {e.owned ? std::string("Enter or click to wear it.") : "Sold at the Item Shop."};
++    case InvTab::Keepsakes:
++        if (e.id == "hearts")
++            return {"Each one permanently adds 1 max health.",
++                    "Max health: " + std::to_string(d.baseMaxHealth + d.progress.heartCount())};
++        if (!e.owned) return {"Not found yet. Explore the levels."};
++        if (e.id == "doubleJump") return abilityDetail(input, e.id);
++        for (const RelicDef& relic : d.items.relics())
++            if (relic.id == e.id) return {relic.description};
++        return {};
++    default:
++        if (!e.owned) return {"Not found yet. Explore the levels to find it."};
++        return abilityDetail(input, abilityFor(tab));
++    }
++}
++
++void drawInventory(Renderer& r, InvTab tab, const InventoryData& data, const MenuList& menu,
++                   const InventoryLook& look) {
++    const Camera screen{kW, kH};
++    const auto entries = inventoryEntries(tab, data);
++    const int count = static_cast<int>(entries.size());
++    const auto rects = inventoryHitRects(count, menu.selected());
++    const auto fill = [&](int row, SDL_Color idle) {
++        if (menu.selected() != row) return idle;
++        return look.pressed == row ? kGoldDown : kGold;
++    };
++
++    r.fillRect({0.f, 0.f, kW, kH}, {235, 225, 200, 255}, screen);
++    text(r, kW * 0.5f, 16.f, "INVENTORY");
++    box(r, screen, kBack, fill(count, kPaper));
++    text(r, kBack.x + kBack.w * 0.5f, kBack.y + 6.f, "Back");
++
++    for (int i = 0; i < kInvTabs; ++i) {
++        const SDL_FRect a = tabRect(i);
++        const bool open = i == static_cast<int>(tab);
++        box(r, screen, a, fill(count + 1 + i, open ? kPaper : SDL_Color{205, 195, 172, 255}));
++        if (open) r.fillRect({a.x + 8.f, a.y + a.h + 1.f, a.w - 16.f, 3.f}, kInk, screen);
++        text(r, a.x + a.w * 0.5f, a.y + 6.f, kTabNames[i]);
++    }
++
++    for (int i = 0; i < count; ++i) {
++        const SDL_FRect& a = rects[static_cast<std::size_t>(i)];
++        if (a.w <= 0.f) continue; // scrolled away
++        const InvEntry& e = entries[static_cast<std::size_t>(i)];
++        const SDL_Color ink = e.owned ? kInk : kDim;
++        box(r, screen, a, fill(i, kPaper));
++        r.drawDebugText(a.x + 10.f, a.y + 7.f, e.name, ink);
++        r.drawDebugText(a.x + a.w - 10.f - static_cast<float>(e.status.size() * 8), a.y + 7.f,
++                        e.status, ink);
++    }
++
++    box(r, screen, kInventoryPreview, kPaper);
++
++    if (!look.detail.empty()) {
++        const float h = static_cast<float>(look.detail.size()) * 12.f + 12.f;
++        box(r, screen, {40.f, 244.f, 376.f, h}, kPaper);
++        for (std::size_t i = 0; i < look.detail.size(); ++i)
++            r.drawDebugText(50.f, 251.f + static_cast<float>(i) * 12.f, look.detail[i], kInk);
++    }
++    text(r, kW * 0.5f, 342.f, look.footer);
++}
++
++} // namespace pp::screens
+diff --git a/src/ui/screens/InventoryScreen.hpp b/src/ui/screens/InventoryScreen.hpp
+new file mode 100644
+index 0000000..40a9fac
+--- /dev/null
++++ b/src/ui/screens/InventoryScreen.hpp
+@@ -0,0 +1,57 @@
++#pragma once
++// The inventory: tabs for each weapon slot, skins and keepsakes. The MenuList rows are the
++// tab's entries, then Back, then one per tab.
++#include "gameplay/WeaponInventory.hpp"
++#include "input/InputManager.hpp"
++#include "progress/Items.hpp"
++#include "progress/ProgressState.hpp"
++#include "render/Renderer.hpp"
++#include "ui/Menu.hpp"
++
++#include <optional>
++#include <string>
++#include <vector>
++
++namespace pp::screens {
++
++enum class InvTab { Melee, Ranged, Magic, Skins, Keepsakes };
++inline constexpr int kInvTabs = 5;
++
++struct InvEntry {
++    std::string id; // weapon or skin id ("" = default fur)
++    std::string name;
++    std::string status;
++    bool owned = false;
++};
++
++// Everything the screen reads.
++struct InventoryData {
++    const ProgressState& progress;
++    const ItemDatabase& items;
++    const WeaponCatalog& weapons;
++    int baseMaxHealth = 5;
++};
++
++std::vector<InvEntry> inventoryEntries(InvTab tab, const InventoryData& data);
++std::vector<MenuItem> inventoryMenu(InvTab tab, const InventoryData& data);
++// One area per menu row. Long lists scroll to keep `selected` in view; hidden rows are empty.
++std::vector<SDL_FRect> inventoryHitRects(int entryCount, int selected);
++// Up and down move through the entries and Back, wrapping.
++int stepInventoryRow(int selected, int delta, int entryCount);
++// Equips the entry. False if it isn't owned or the tab has nothing to equip.
++bool equipEntry(InvTab tab, const InvEntry& entry, ProgressState& progress, const WeaponCatalog& weapons);
++std::vector<std::string> inventoryDetail(InvTab tab, int row, const InventoryData& data,
++                                         const InputManager& input);
++
++struct InventoryLook {
++    std::optional<int> pressed; // held down by the mouse button
++    std::vector<std::string> detail;
++    std::string footer;
++};
++
++// The skin preview is drawn on top by the caller, inside kInventoryPreview.
++inline constexpr SDL_FRect kInventoryPreview{440.f, 72.f, 160.f, 130.f};
++void drawInventory(Renderer& r, InvTab tab, const InventoryData& data, const MenuList& menu,
++                   const InventoryLook& look);
++
++} // namespace pp::screens
+diff --git a/src/ui/screens/InventoryScreens.cpp b/src/ui/screens/InventoryScreens.cpp
+deleted file mode 100644
+index 450ae57..0000000
+--- a/src/ui/screens/InventoryScreens.cpp
++++ /dev/null
+@@ -1,147 +0,0 @@
+-#include "ui/screens/InventoryScreens.hpp"
+-
+-#include "ui/screens/ScreenText.hpp"
+-
+-namespace pp::screens {
+-
+-const CosmeticDef* cosmeticAtRow(int row, const ProgressState& progress, const ItemDatabase& items) {
+-    int index = 0; // row 0 is "Default fur"
+-    for (const CosmeticDef& c : items.cosmetics()) {
+-        if (!progress.ownsCosmetic(c.id))
+-            continue;
+-        if (++index == row)
+-            return &c;
+-    }
+-    return nullptr;
+-}
+-
+-std::vector<MenuItem> inventoryItems(const ProgressState& progress, const ItemDatabase& items) {
+-    const Abilities& ab = progress.abilities();
+-    const auto owned = [](bool b) { return std::string(b ? "OWNED" : "LOCKED"); };
+-    return {{"Sword", owned(ab.sword), true},
+-            {"Jump boots", owned(ab.doubleJump), true},
+-            {"Boomerang", owned(ab.boomerang), true},
+-            {"Heart containers", "+" + std::to_string(progress.heartCount()), true},
+-            {"Relics", std::to_string(progress.relics().size()) + "/" + std::to_string(items.relics().size()), true},
+-            {"Cosmetics", "", true},
+-            {"Back", "", true}};
+-}
+-
+-std::vector<MenuItem> shopItems(const ProgressState& progress, const ItemDatabase& items) {
+-    std::vector<MenuItem> rows;
+-    for (const UpgradeDef& u : items.upgrades()) {
+-        const int level = progress.upgradeLevel(u.id);
+-        const int max = static_cast<int>(u.prices.size());
+-        rows.push_back({u.name + "  " + std::to_string(level) + "/" + std::to_string(max),
+-                        level >= max ? std::string("MAX")
+-                                     : std::to_string(u.prices[static_cast<std::size_t>(level)]) + "c",
+-                        true});
+-    }
+-    for (const CosmeticDef& c : items.cosmetics()) {
+-        rows.push_back(
+-            {c.name, progress.ownsCosmetic(c.id) ? std::string("OWNED") : std::to_string(c.price) + "c", true});
+-    }
+-    rows.push_back({"Back", "", true});
+-    return rows;
+-}
+-
+-std::vector<MenuItem> cosmeticItems(const ProgressState& progress, const ItemDatabase& items) {
+-    std::vector<MenuItem> rows;
+-    rows.push_back({"Default fur", progress.equippedCosmetic().empty() ? "EQUIPPED" : "", true});
+-    for (const CosmeticDef& c : items.cosmetics()) {
+-        if (!progress.ownsCosmetic(c.id))
+-            continue;
+-        rows.push_back({c.name, progress.equippedCosmetic() == c.id ? "EQUIPPED" : "", true});
+-    }
+-    rows.push_back({"Back", "", true});
+-    return rows;
+-}
+-
+-std::vector<std::string> inventoryDetail(int row, const ProgressState& progress, const ItemDatabase& items,
+-                                         const InputManager& input, int baseMaxHealth) {
+-    static const char* const kAbilityIds[] = {"sword", "doubleJump", "boomerang"};
+-    if (row >= kInvSword && row <= kInvBoomerang) {
+-        if (progress.abilities().has(kAbilityIds[row]))
+-            return abilityDetail(input, kAbilityIds[row]);
+-        return {"Not found yet. Explore the levels to find it."};
+-    }
+-    switch (row) {
+-    case kInvHearts:
+-        return {"Heart containers found: " + std::to_string(progress.heartCount()) + ".",
+-                "Each one permanently adds 1 max health.",
+-                "Max health: " + std::to_string(baseMaxHealth + progress.heartCount())};
+-    case kInvRelics: {
+-        if (progress.relics().empty())
+-            return {"No relics yet. They hide in secret places."};
+-        std::vector<std::string> out;
+-        for (const RelicDef& r : items.relics())
+-            if (progress.ownsRelic(r.id))
+-                out.push_back(r.name + ": " + r.description);
+-        return out;
+-    }
+-    case kInvCosmetics:
+-        return {"Change the color of your fur."};
+-    default:
+-        return {};
+-    }
+-}
+-
+-std::vector<std::string> shopDetail(int row, const ProgressState& progress, const ItemDatabase& items) {
+-    std::vector<std::string> out;
+-    const int upgrades = static_cast<int>(items.upgrades().size());
+-    const int cosmetics = static_cast<int>(items.cosmetics().size());
+-    if (row >= 0 && row < upgrades) {
+-        const UpgradeDef& u = items.upgrades()[static_cast<std::size_t>(row)];
+-        const int level = progress.upgradeLevel(u.id);
+-        out.push_back(u.description);
+-        if (level < static_cast<int>(u.prices.size()))
+-            out.push_back("Next level costs " + std::to_string(u.prices[static_cast<std::size_t>(level)]) +
+-                          " coins.");
+-        else
+-            out.push_back("Fully upgraded.");
+-    } else if (row >= 0 && row - upgrades < cosmetics) {
+-        const CosmeticDef& c = items.cosmetics()[static_cast<std::size_t>(row - upgrades)];
+-        out.push_back(progress.ownsCosmetic(c.id) ? c.name + " is yours."
+-                                                  : c.name + " costs " + std::to_string(c.price) + " coins.");
+-    }
+-    out.push_back("You have " + std::to_string(progress.coins()) + " coins.");
+-    return out;
+-}
+-
+-Purchase buy(int row, ProgressState& progress, const ItemDatabase& items) {
+-    const int upgrades = static_cast<int>(items.upgrades().size());
+-    if (row >= 0 && row < upgrades) {
+-        const UpgradeDef& u = items.upgrades()[static_cast<std::size_t>(row)];
+-        const int level = progress.upgradeLevel(u.id);
+-        if (level >= static_cast<int>(u.prices.size()))
+-            return {false, "Already fully upgraded"};
+-        if (!progress.spendCoins(u.prices[static_cast<std::size_t>(level)]))
+-            return {false, "Not enough coins"};
+-        progress.setUpgradeLevel(u.id, level + 1);
+-        return {true, u.name + " upgraded!"};
+-    }
+-    if (row >= upgrades && row - upgrades < static_cast<int>(items.cosmetics().size())) {
+-        const CosmeticDef& c = items.cosmetics()[static_cast<std::size_t>(row - upgrades)];
+-        if (progress.ownsCosmetic(c.id))
+-            return {false, "You already own that"};
+-        if (!progress.spendCoins(c.price))
+-            return {false, "Not enough coins"};
+-        progress.addCosmetic(c.id);
+-        return {true, c.name + " unlocked - equip it in Cosmetics"};
+-    }
+-    return {}; // the Back row
+-}
+-
+-bool equipCosmeticRow(int row, ProgressState& progress, const ItemDatabase& items) {
+-    if (row == 0) {
+-        progress.equipCosmetic("");
+-        return true;
+-    }
+-    const CosmeticDef* c = cosmeticAtRow(row, progress, items);
+-    if (!c)
+-        return false; // the Back row
+-    progress.equipCosmetic(c->id);
+-    return true;
+-}
+-
+-} // namespace pp::screens
+diff --git a/src/ui/screens/InventoryScreens.hpp b/src/ui/screens/InventoryScreens.hpp
+deleted file mode 100644
+index 986c006..0000000
+--- a/src/ui/screens/InventoryScreens.hpp
++++ /dev/null
+@@ -1,43 +0,0 @@
+-#pragma once
+-#include "input/InputManager.hpp"
+-#include "progress/Items.hpp"
+-#include "progress/ProgressState.hpp"
+-#include "ui/Menu.hpp"
+-
+-#include <string>
+-#include <vector>
+-
+-// The inventory, Item Shop and cosmetics screens: what they list and what their rows do.
+-// No window, sound or saving here; Game does those.
+-namespace pp::screens {
+-
+-enum InventoryRow {
+-    kInvSword,
+-    kInvBoots,
+-    kInvBoomerang,
+-    kInvHearts,
+-    kInvRelics,
+-    kInvCosmetics,
+-    kInvBack
+-};
+-
+-std::vector<MenuItem> inventoryItems(const ProgressState& progress, const ItemDatabase& items);
+-std::vector<MenuItem> shopItems(const ProgressState& progress, const ItemDatabase& items);
+-std::vector<MenuItem> cosmeticItems(const ProgressState& progress, const ItemDatabase& items);
+-
+-std::vector<std::string> inventoryDetail(int row, const ProgressState& progress, const ItemDatabase& items,
+-                                         const InputManager& input, int baseMaxHealth);
+-std::vector<std::string> shopDetail(int row, const ProgressState& progress, const ItemDatabase& items);
+-
+-struct Purchase {
+-    bool bought = false;
+-    std::string message; // empty when the row sells nothing
+-};
+-// Buys whatever shop row `row` sells, if it can be afforded.
+-Purchase buy(int row, ProgressState& progress, const ItemDatabase& items);
+-// The fur shown on cosmetics row `row` (null for "Default fur" and "Back").
+-const CosmeticDef* cosmeticAtRow(int row, const ProgressState& progress, const ItemDatabase& items);
+-// Equips the fur on cosmetics row `row`. False if the row is not a fur.
+-bool equipCosmeticRow(int row, ProgressState& progress, const ItemDatabase& items);
+-
+-} // namespace pp::screens
+diff --git a/src/ui/screens/ShopScreen.cpp b/src/ui/screens/ShopScreen.cpp
+new file mode 100644
+index 0000000..0e5ce26
+--- /dev/null
++++ b/src/ui/screens/ShopScreen.cpp
+@@ -0,0 +1,71 @@
++#include "ui/screens/ShopScreen.hpp"
++
++#include "ui/screens/ScreenText.hpp"
++
++namespace pp::screens {
++
++std::vector<MenuItem> shopItems(const ProgressState& progress, const ItemDatabase& items) {
++    std::vector<MenuItem> rows;
++    for (const UpgradeDef& u : items.upgrades()) {
++        const int level = progress.upgradeLevel(u.id);
++        const int max = static_cast<int>(u.prices.size());
++        rows.push_back({u.name + "  " + std::to_string(level) + "/" + std::to_string(max),
++                        level >= max ? std::string("MAX")
++                                     : std::to_string(u.prices[static_cast<std::size_t>(level)]) + "c",
++                        true});
++    }
++    for (const CosmeticDef& c : items.cosmetics()) {
++        rows.push_back(
++            {c.name, progress.ownsCosmetic(c.id) ? std::string("OWNED") : std::to_string(c.price) + "c", true});
++    }
++    rows.push_back({"Back", "", true});
++    return rows;
++}
++
++std::vector<std::string> shopDetail(int row, const ProgressState& progress, const ItemDatabase& items) {
++    std::vector<std::string> out;
++    const int upgrades = static_cast<int>(items.upgrades().size());
++    const int cosmetics = static_cast<int>(items.cosmetics().size());
++    if (row >= 0 && row < upgrades) {
++        const UpgradeDef& u = items.upgrades()[static_cast<std::size_t>(row)];
++        const int level = progress.upgradeLevel(u.id);
++        out.push_back(u.description);
++        if (level < static_cast<int>(u.prices.size()))
++            out.push_back("Next level costs " + std::to_string(u.prices[static_cast<std::size_t>(level)]) +
++                          " coins.");
++        else
++            out.push_back("Fully upgraded.");
++    } else if (row >= 0 && row - upgrades < cosmetics) {
++        const CosmeticDef& c = items.cosmetics()[static_cast<std::size_t>(row - upgrades)];
++        out.push_back(progress.ownsCosmetic(c.id) ? c.name + " is yours."
++                                                  : c.name + " costs " + std::to_string(c.price) + " coins.");
++    }
++    out.push_back("You have " + std::to_string(progress.coins()) + " coins.");
++    return out;
++}
++
++Purchase buy(int row, ProgressState& progress, const ItemDatabase& items) {
++    const int upgrades = static_cast<int>(items.upgrades().size());
++    if (row >= 0 && row < upgrades) {
++        const UpgradeDef& u = items.upgrades()[static_cast<std::size_t>(row)];
++        const int level = progress.upgradeLevel(u.id);
++        if (level >= static_cast<int>(u.prices.size()))
++            return {false, "Already fully upgraded"};
++        if (!progress.spendCoins(u.prices[static_cast<std::size_t>(level)]))
++            return {false, "Not enough coins"};
++        progress.setUpgradeLevel(u.id, level + 1);
++        return {true, u.name + " upgraded!"};
++    }
++    if (row >= upgrades && row - upgrades < static_cast<int>(items.cosmetics().size())) {
++        const CosmeticDef& c = items.cosmetics()[static_cast<std::size_t>(row - upgrades)];
++        if (progress.ownsCosmetic(c.id))
++            return {false, "You already own that"};
++        if (!progress.spendCoins(c.price))
++            return {false, "Not enough coins"};
++        progress.addCosmetic(c.id);
++        return {true, c.name + " unlocked - wear it from Inventory"};
++    }
++    return {}; // the Back row
++}
++
++} // namespace pp::screens
+diff --git a/src/ui/screens/ShopScreen.hpp b/src/ui/screens/ShopScreen.hpp
+new file mode 100644
+index 0000000..b057091
+--- /dev/null
++++ b/src/ui/screens/ShopScreen.hpp
+@@ -0,0 +1,24 @@
++#pragma once
++#include "progress/Items.hpp"
++#include "progress/ProgressState.hpp"
++#include "ui/Menu.hpp"
++
++#include <string>
++#include <vector>
++
++// The Item Shop: what it lists and what its rows do.
++// No window, sound or saving here; Game does those.
++namespace pp::screens {
++
++std::vector<MenuItem> shopItems(const ProgressState& progress, const ItemDatabase& items);
++
++std::vector<std::string> shopDetail(int row, const ProgressState& progress, const ItemDatabase& items);
++
++struct Purchase {
++    bool bought = false;
++    std::string message; // empty when the row sells nothing
++};
++// Buys whatever shop row `row` sells, if it can be afforded.
++Purchase buy(int row, ProgressState& progress, const ItemDatabase& items);
++
++} // namespace pp::screens
+diff --git a/tests/system/MenuNavigationTest.cpp b/tests/system/MenuNavigationTest.cpp
+index 26dcae9..866933b 100644
+--- a/tests/system/MenuNavigationTest.cpp
++++ b/tests/system/MenuNavigationTest.cpp
+@@ -51,6 +51,12 @@ struct GameTestAccess {
+             const SDL_FRect a = screens::mapHitRects(game->worlds_)[static_cast<std::size_t>(row(wanted))];
+             return {a.x + a.w * 0.5f, a.y + a.h * 0.5f};
+         }
++        if (state() == State::Inventory) {
++            const int entries = static_cast<int>(game->menu_.items().size()) - 1 - screens::kInvTabs;
++            const SDL_FRect a =
++                screens::inventoryHitRects(entries, selected())[static_cast<std::size_t>(row(wanted))];
++            return {a.x + a.w * 0.5f, a.y + a.h * 0.5f};
++        }
+         if (state() == State::LevelSelect) {
+             const int count = static_cast<int>(game->menu_.items().size()) - 1;
+             const SDL_FRect a = screens::levelHitRects(count)[static_cast<std::size_t>(row(wanted))];
+@@ -163,6 +169,7 @@ struct GameTestAccess {
+         tick(3);
+     }
+     int levelNumber() const { return game->levelNumber_; }
++    std::string levelFur() const { return game->progress_.equippedCosmetic(); }
+     void startFirstLevel() {
+         ASSERT_TRUE(game->startLevel(0, 1));
+         tick(5);
+@@ -534,3 +541,47 @@ TEST_F(HubFlow, IslandOnePlaysFromTheBoatToTheMapPieceAndBack) {
+     g.click("The Forgotten Bamboo Forest");
+     EXPECT_EQ(g.rows()[4].status, "DONE");
+ }
++
++TEST_F(HubFlow, TheInventoryTabsWorkWithKeysAndMouse) {
++    g.openMenu();
++    g.click("Inventory");
++    ASSERT_EQ(g.state(), State::Inventory);
++    EXPECT_EQ(g.label(), "Sword");
++    g.key(SDL_SCANCODE_RIGHT);
++    EXPECT_EQ(g.label(), "Boomerang");
++    g.key(SDL_SCANCODE_RIGHT);
++    EXPECT_EQ(g.label(), "Back") << "magic starts empty";
++    g.click("Skins");
++    EXPECT_EQ(g.label(), "Default fur");
++    g.key(SDL_SCANCODE_ESCAPE);
++    EXPECT_EQ(g.state(), State::Paused);
++}
++
++TEST_F(HubFlow, AnEquippedSkinSurvivesARestartAndALockedOneCannotBeWorn) {
++    g.progress().addCosmetic("jade");
++    g.openMenu();
++    g.click("Inventory");
++    g.click("Skins");
++    g.click("Golden Fur");
++    EXPECT_EQ(g.levelFur(), "") << "not bought";
++    g.click("Jade Fur");
++    EXPECT_EQ(g.levelFur(), "jade");
++    g.game.reset();
++    GameTestAccess again{dir / "save.json"};
++    EXPECT_EQ(again.levelFur(), "jade");
++}
++
++TEST_F(HubFlow, EquippingFromAPausedLevelAppliesAndReturnsToTheLevel) {
++    g.progress().addCosmetic("jade");
++    g.startFirstLevel();
++    g.key(SDL_SCANCODE_ESCAPE);
++    g.click("Inventory");
++    g.click("Skins");
++    g.click("Jade Fur");
++    EXPECT_EQ(g.levelFur(), "jade");
++    g.click("Back");
++    ASSERT_EQ(g.state(), State::Paused);
++    g.click("Resume");
++    EXPECT_EQ(g.state(), State::Playing);
++    EXPECT_TRUE(g.inLevel());
++}
+diff --git a/tests/unit/ui/InventoryScreenTest.cpp b/tests/unit/ui/InventoryScreenTest.cpp
+new file mode 100644
+index 0000000..15d2f32
+--- /dev/null
++++ b/tests/unit/ui/InventoryScreenTest.cpp
+@@ -0,0 +1,78 @@
++#include "ui/screens/InventoryScreen.hpp"
++
++#include "TestSupport.hpp"
++#include "save/SaveFile.hpp"
++
++#include <gtest/gtest.h>
++
++#include <fstream>
++
++using namespace pp;
++using screens::InvTab;
++
++namespace {
++// Two swords, so there is a choice to make (the shipped catalog has one weapon per slot).
++struct Inventory : ::testing::Test {
++    test::TempDir dir;
++    ItemDatabase items = ItemDatabase::load(test::assetPath("data/items.json"));
++    WeaponCatalog weapons = load();
++    ProgressState progress;
++
++    WeaponCatalog load() {
++        std::ofstream(dir / "weapons.json") << R"({"catalog": [
++            {"id": "sword", "name": "Sword", "slot": "melee", "ability": "sword"},
++            {"id": "other", "name": "Other blade", "slot": "melee", "ability": "sword"},
++            {"id": "boomerang", "name": "Boomerang", "slot": "ranged", "ability": "boomerang"}]})";
++        return WeaponCatalog::load(dir / "weapons.json");
++    }
++    screens::InventoryData data() {
++        return {progress, items, weapons, 5};
++    }
++    bool equip(InvTab tab, std::size_t row) {
++        return screens::equipEntry(tab, screens::inventoryEntries(tab, data())[row], progress, weapons);
++    }
++};
++} // namespace
++
++TEST_F(Inventory, OnlyOwnedWeaponsCanBeEquipped) {
++    EXPECT_EQ(screens::inventoryEntries(InvTab::Melee, data())[1].status, "LOCKED");
++    EXPECT_FALSE(equip(InvTab::Melee, 1));
++    EXPECT_EQ(progress.equippedWeapons()[0], "sword");
++    progress.abilities().unlock("sword");
++    EXPECT_TRUE(equip(InvTab::Melee, 1));
++    EXPECT_EQ(screens::inventoryEntries(InvTab::Melee, data())[1].status, "EQUIPPED");
++}
++
++TEST_F(Inventory, MagicStartsEmpty) {
++    EXPECT_TRUE(screens::inventoryEntries(InvTab::Magic, data()).empty());
++}
++
++TEST_F(Inventory, OnlyOwnedSkinsCanBeWorn) {
++    EXPECT_FALSE(equip(InvTab::Skins, 1));
++    progress.addCosmetic(items.cosmetics().front().id);
++    EXPECT_TRUE(equip(InvTab::Skins, 1));
++    EXPECT_EQ(progress.equippedCosmetic(), items.cosmetics().front().id);
++    EXPECT_TRUE(equip(InvTab::Skins, 0));
++    EXPECT_EQ(progress.equippedCosmetic(), "");
++}
++
++TEST_F(Inventory, TheChosenWeaponIsSaved) {
++    progress.abilities().unlock("sword");
++    ASSERT_TRUE(equip(InvTab::Melee, 1));
++    SaveData save;
++    save.progress = progress;
++    SaveFile(dir / "save.json").save(save);
++    EXPECT_EQ(SaveFile(dir / "save.json").load().data.progress.equippedWeapons()[0], "other");
++}
++
++TEST_F(Inventory, UpAndDownWrapThroughTheEntriesAndBack) {
++    EXPECT_EQ(screens::stepInventoryRow(0, -1, 3), 3);
++    EXPECT_EQ(screens::stepInventoryRow(3, 1, 3), 0);
++    EXPECT_EQ(screens::stepInventoryRow(6, 1, 3), 0) << "from a tab";
++}
++
++TEST_F(Inventory, LongListsScrollToTheSelection) {
++    const auto rects = screens::inventoryHitRects(10, 9);
++    EXPECT_EQ(rects[0].w, 0.f);
++    EXPECT_GT(rects[9].w, 0.f);
++}
+diff --git a/tests/unit/ui/ScreensTest.cpp b/tests/unit/ui/ScreensTest.cpp
+index 1de8e36..49e07dd 100644
+--- a/tests/unit/ui/ScreensTest.cpp
++++ b/tests/unit/ui/ScreensTest.cpp
+@@ -1,4 +1,4 @@
+-#include "ui/screens/InventoryScreens.hpp"
++#include "ui/screens/ShopScreen.hpp"
+ #include "ui/screens/SettingsScreens.hpp"
+ 
+ #include "TestSupport.hpp"
+@@ -28,15 +28,6 @@ TEST_F(ShopScreen, TheBackRowSellsNothing) {
+     EXPECT_TRUE(screens::buy(back, progress, items).message.empty());
+ }
+ 
+-TEST_F(ShopScreen, OnlyOwnedFursCanBeEquipped) {
+-    progress.addCosmetic("jade");
+-    EXPECT_TRUE(screens::equipCosmeticRow(1, progress, items));
+-    EXPECT_EQ(progress.equippedCosmetic(), "jade");
+-    EXPECT_FALSE(screens::equipCosmeticRow(2, progress, items)) << "that row is Back";
+-    EXPECT_TRUE(screens::equipCosmeticRow(0, progress, items));
+-    EXPECT_EQ(progress.equippedCosmetic(), "");
+-}
+-
+ TEST(SettingsScreen, AdjustingReportsWhatMustBeApplied) {
+     Settings s;
+     s.masterVolume = 0.5f;
+     

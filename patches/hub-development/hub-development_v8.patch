@@ -1,0 +1,602 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5317b9c..64527e5 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -133,6 +133,7 @@ add_library(paperpanda_core STATIC
+   src/ui/screens/PauseScreen.cpp
+   src/ui/screens/PlaceScreens.cpp
+   src/ui/screens/MapScreen.cpp
++  src/ui/screens/LevelSelectScreen.cpp
+   src/ui/screens/SettingsScreens.cpp
+   src/ui/Navigator.cpp
+   src/hub/TopDownWalker.cpp
+diff --git a/assets/data/themes.json b/assets/data/themes.json
+index 58a13a0..800cd89 100644
+--- a/assets/data/themes.json
++++ b/assets/data/themes.json
+@@ -2,6 +2,7 @@
+   "levelOverrides": { "bamboo_forest/05": "bamboo_dusk" },
+   "themes": {
+     "bamboo_forest": {
++      "accent": [95, 145, 70],
+       "sky": { "top": [188, 214, 196], "bottom": [238, 232, 206] },
+       "back": [
+         { "image": "assets/backgrounds/bamboo/mountains.png",   "parallax": 0.08, "tint": [255, 255, 255, 225] },
+@@ -20,6 +21,7 @@
+       "paper": { "image": "assets/backgrounds/paper_grain.png", "alpha": 0.5 }
+     },
+     "bamboo_dusk": {
++      "accent": [185, 80, 80],
+       "sky": { "top": [92, 70, 120], "bottom": [236, 150, 110] },
+       "back": [
+         { "image": "assets/backgrounds/bamboo/mountains.png",   "parallax": 0.08, "tint": [120, 90, 140, 255] },
+diff --git a/docs/HUB_ROADMAP.md b/docs/HUB_ROADMAP.md
+index 1924fdd..b9b4e88 100644
+--- a/docs/HUB_ROADMAP.md
++++ b/docs/HUB_ROADMAP.md
+@@ -14,8 +14,8 @@ message. Save changes ship with the feature that needs them.
+ | 5 | Pause menu, New Game and Settings | 4 | Done |
+ | 6 | Destinations and interactions | 5 | Done |
+ | 7 | Adventure map | 6 | Done |
+-| 8 | Level selection and level flow | 7 | Next |
+-| 9 | Inventory and equipment | 3, 5 | To do |
++| 8 | Level selection and level flow | 7 | Done |
++| 9 | Inventory and equipment | 3, 5 | Next |
+ | 10 | Polish and full integration | all | To do |
+ 
+ ## Phase 4: HUB world (done)
+@@ -26,7 +26,6 @@ message. Save changes ship with the feature that needs them.
+   are solid. The camera follows and stops at the map edge.
+ - Monument in the middle; Colosseum north, Item Shop east, Ancient south, boat west. Nothing
+   can be used yet: each has a `Destination` point for Phase 6.
+-- Finishing a level still goes to level select (Phase 8).
+ - Tests: `TopDownWalkerTest`, `HubSessionTest`, `HubFlow` in the system suite.
+ 
+ ## Phase 5: Pause menu, New Game and Settings (done)
+@@ -55,10 +54,14 @@ message. Save changes ship with the feature that needs them.
+ - The art is drawn in code and is a placeholder for Phase 10.
+ - Tests: `MapScreenTest` and the system suite.
+ 
+-## Phase 8: Level selection and level flow
++## Phase 8: Level selection and level flow (done)
+ 
+-Themed five-level screen, boss styling, next level or return to the HUB, map piece reward.
+-New: `ui/screens/LevelSelectScreen`.
++- Each island's level select (`ui/screens/LevelSelectScreen`) shows its theme's scenery and a
++  card per level. The boss card is larger, takes the boss theme's `accent` and shows the map piece.
++- Level complete offers Next level or Return to HUB; after the boss, only Return to HUB. Esc there
++  also returns to the HUB. The death screen still offers Level select.
++- The map piece reward is unchanged: the boss drops it and the exit opens once it is taken.
++- Tests: `LevelSelectScreenTest` and a boat-to-HUB run of Island 1 in the system suite.
+ 
+ ## Phase 9: Inventory and equipment
+ 
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index b184f53..14056ad 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -1,6 +1,7 @@
+ #include "core/Game.hpp"
+ #include "ui/Hud.hpp"
+ #include "ui/screens/InventoryScreens.hpp"
++#include "ui/screens/LevelSelectScreen.hpp"
+ #include "ui/screens/MapScreen.hpp"
+ #include "ui/screens/PlaceScreens.hpp"
+ #include "ui/screens/ScreenText.hpp"
+@@ -413,12 +414,19 @@ void Game::enterMenu(State menuState, int selected) {
+       break;
+ 
+     case State::LevelSelect:
+-      items = levelSelectItems(worlds_.worlds()[worldIndex_], progress_);
+-      items.push_back({"Back", "", true});
++      items = screens::levelItems(worlds_.worlds()[worldIndex_], progress_);
+       break;
+     default:
+       break;
+   }
++  // The level select sits in front of its island's scenery.
++  if (menuState == State::Map) backdrop_.reset();
++  if (menuState == State::LevelSelect) {
++    backdrop_.reset();
++    if (const ThemeDef* theme = themes_.find(themes_.themeFor(worlds_.worlds()[worldIndex_].id, 1))) {
++      backdrop_ = std::make_unique<Backdrop>(*renderer_, *theme, kLogicalW, kLogicalH);
++    }
++  }
+   menu_.setItems(std::move(items), selected);
+   menu_.setFirst(scroll);
+   menu_.showSelected(layoutMenu(menu_, menuFrame()).capacity);
+@@ -550,10 +558,15 @@ NavResult Game::navigate(bool jumpConfirms) {
+   keys.confirm = input_.pressed(Action::Interact) || (jumpConfirms && input_.pressed(Action::Jump)) ||
+                  input_.keyPressed(SDL_SCANCODE_RETURN) || input_.keyPressed(SDL_SCANCODE_KP_ENTER);
+ 
+-  const NavResult result =
+-      state_ == State::Map
+-          ? nav_.updateSpatial(menu_, screens::mapHitRects(worlds_), keys, input_.pointer())
+-          : nav_.update(menu_, menuFrame(), keys, input_.pointer());
++  NavResult result;
++  if (state_ == State::Map) {
++    result = nav_.updateSpatial(menu_, screens::mapHitRects(worlds_), keys, input_.pointer());
++  } else if (state_ == State::LevelSelect) {
++    const auto areas = screens::levelHitRects(worlds_.worlds()[worldIndex_].levelCount);
++    result = nav_.updateSpatial(menu_, areas, keys, input_.pointer());
++  } else {
++    result = nav_.update(menu_, menuFrame(), keys, input_.pointer());
++  }
+   if (result.moved) audio_.play(Sfx::MenuMove);
+   if (result.blocked) audio_.play(Sfx::MenuBack);
+   if (result.activated && state_ != State::Settings) audio_.play(Sfx::MenuSelect);
+@@ -585,7 +598,7 @@ void Game::openOverlay(State overlay) {
+     items = {{"Respawn", "", true}, {"Level select", "", true}};
+   } else if (overlay == State::LevelComplete) {
+     if (hasNextLevel()) items.push_back({"Next level", "", true});
+-    items.push_back({"Level select", "", true});
++    items.push_back({"Return to HUB", "", true});
+   } else {
+     items = {{"Continue", "", true}};
+   }
+@@ -609,7 +622,7 @@ void Game::updateOverlay() {
+       else leaveLevel();
+       break;
+     case State::LevelComplete:
+-      if (!hasNextLevel() || menu_.selected() != 0 || !startLevel(worldIndex_, levelNumber_ + 1)) leaveLevel();
++      if (!hasNextLevel() || menu_.selected() != 0 || !startLevel(worldIndex_, levelNumber_ + 1)) enterHub();
+       break;
+     default:
+       state_ = State::Playing;
+@@ -809,10 +822,14 @@ void Game::update(float dt) {
+       enterMenu(State::Paused);
+       return;
+     }
+-    if (state_ == State::Dead || state_ == State::LevelComplete) {
++    if (state_ == State::Dead) {
+       leaveLevel();
+       return;
+     }
++    if (state_ == State::LevelComplete) {
++      enterHub();
++      return;
++    }
+   }
+ 
+   switch (state_) {
+@@ -942,6 +959,7 @@ void Game::updateCamera(float alpha, float frameDt) {
+     camera_.updateShake(frameDt);
+     return;
+   }
++  if (state_ == State::LevelSelect && backdrop_) backdrop_->update(frameDt);
+   if (!session_) return;
+   if (backdrop_ && !isPanel(state_)) backdrop_->update(frameDt);
+   const SDL_FPoint c = session_->player().renderCenter(alpha);
+@@ -1024,8 +1042,7 @@ void Game::renderMenu(Renderer& r) {
+       footer = "Arrows or mouse: choose   Enter or click: sail   Esc: back";
+       break;
+     case State::LevelSelect:
+-      title = worlds_.worlds()[worldIndex_].name;
+-      footer = "Esc: back";
++      footer = "Arrows or mouse: choose   Enter or click: play   Esc: back";
+       break;
+     case State::Settings:
+       title = "SETTINGS";
+@@ -1056,6 +1073,21 @@ void Game::renderMenu(Renderer& r) {
+     screens::drawMap(r, worlds_, progress_, menu_, {nav_.pressed(), footer});
+     return;
+   }
++  if (state_ == State::LevelSelect) {
++    const WorldDef& world = worlds_.worlds()[worldIndex_];
++    screens::LevelSelectLook cards{nav_.pressed(), footer};
++    if (const ThemeDef* t = themes_.find(themes_.themeFor(world.id, 1))) cards.accent = t->accent;
++    if (const ThemeDef* t = themes_.find(themes_.themeFor(world.id, world.levelCount))) {
++      cards.bossAccent = t->accent;
++    }
++    if (backdrop_) {
++      const Camera screen{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
++      backdrop_->renderBack(r, screen, static_cast<float>(kLogicalH));
++      backdrop_->renderFront(r, screen, static_cast<float>(kLogicalH));
++    }
++    screens::drawLevelSelect(r, world, progress_, menu_, cards);
++    return;
++  }
+   MenuLook look;
+   look.pressed = nav_.pressed();
+   look.detail = detailLines();
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index fdaad84..11f5497 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -135,7 +135,7 @@ class Game {
+     // Levels
+     void loadLevel(std::size_t worldIndex, int levelNumber);  // throws on a bad map
+     bool startLevel(std::size_t worldIndex, int levelNumber); // false + message on failure
+-    void leaveLevel();                                        // back to level select
++    void leaveLevel();                                        // back to level select (after dying)
+     // (the pause menu's "Return to HUB" uses enterHub)
+     bool hasNextLevel() const;
+ 
+diff --git a/src/render/Theme.cpp b/src/render/Theme.cpp
+index ac82871..0d33b4b 100644
+--- a/src/render/Theme.cpp
++++ b/src/render/Theme.cpp
+@@ -108,6 +108,7 @@ ThemeDatabase ThemeDatabase::load(const std::filesystem::path& file) {
+         }
+       }
+       if (t.contains("tileTint")) d.tileTint = readColor(t["tileTint"], tw);
++      if (t.contains("accent")) d.accent = readColor(t["accent"], tw);
+       d.vignette = std::clamp(t.value("vignette", 0.f), 0.f, 1.f);
+       if (t.contains("paper")) {
+         d.paperImage = t["paper"].value("image", std::string{});
+diff --git a/src/render/Theme.hpp b/src/render/Theme.hpp
+index 812b9e9..82fa8c2 100644
+--- a/src/render/Theme.hpp
++++ b/src/render/Theme.hpp
+@@ -41,6 +41,7 @@ struct ThemeDef {
+   float vignette = 0.f;                    // 0..1 edge darkening
+   std::string paperImage;                  // optional grain overlay
+   float paperAlpha = 0.5f;
++  SDL_Color accent{120, 160, 80, 255};     // level select cards
+ };
+ 
+ class ThemeDatabase {
+diff --git a/src/ui/screens/LevelSelectScreen.cpp b/src/ui/screens/LevelSelectScreen.cpp
+new file mode 100644
+index 0000000..22c53eb
+--- /dev/null
++++ b/src/ui/screens/LevelSelectScreen.cpp
+@@ -0,0 +1,120 @@
++#include "ui/screens/LevelSelectScreen.hpp"
++
++#include "core/Camera.hpp"
++#include "ui/SelectMenus.hpp"
++
++#include <algorithm>
++
++namespace pp::screens {
++
++namespace {
++constexpr float kW = 640.f, kH = 360.f;
++constexpr float kCardW = 84.f, kBossW = 128.f, kGap = 16.f;
++constexpr SDL_FRect kBack{12.f, 10.f, 64.f, 20.f};
++
++constexpr SDL_Color kInk{60, 45, 35, 255};
++constexpr SDL_Color kPaper{245, 235, 210, 255};
++constexpr SDL_Color kGrey{175, 170, 160, 255};
++constexpr SDL_Color kGold{250, 205, 80, 255};
++constexpr SDL_Color kGoldDown{215, 155, 60, 255};
++
++void text(Renderer& r, float centerX, float y, const std::string& s, SDL_Color color = kInk) {
++    r.drawDebugText(centerX - static_cast<float>(s.size() * 8) * 0.5f, y, s, color);
++}
++
++void box(Renderer& r, const Camera& cam, const SDL_FRect& a, SDL_Color fill, float border = 2.f,
++         SDL_Color edge = kInk) {
++    r.fillRect(a, edge, cam);
++    r.fillRect({a.x + border, a.y + border, a.w - border * 2.f, a.h - border * 2.f}, fill, cam);
++}
++
++std::string twoDigits(int n) {
++    return (n < 10 ? "0" : "") + std::to_string(n);
++}
++} // namespace
++
++std::vector<SDL_FRect> levelHitRects(int levelCount) {
++    std::vector<SDL_FRect> rects;
++    const float total = static_cast<float>(levelCount - 1) * (kCardW + kGap) + kBossW;
++    float x = (kW - total) * 0.5f;
++    for (int n = 1; n < levelCount; ++n, x += kCardW + kGap) rects.push_back({x, 132.f, kCardW, 96.f});
++    rects.push_back({x, 112.f, kBossW, 136.f});
++    rects.push_back(kBack);
++    return rects;
++}
++
++std::vector<MenuItem> levelItems(const WorldDef& world, const ProgressState& progress) {
++    std::vector<MenuItem> items = levelSelectItems(world, progress);
++    items.push_back({"Back", "", true});
++    return items;
++}
++
++std::string levelDetail(const WorldDef& world, const ProgressState& progress, int levelNumber) {
++    const std::string status =
++        levelSelectItems(world, progress)[static_cast<std::size_t>(levelNumber - 1)].status;
++    if (status == "DONE") return "Complete. Play it again any time.";
++    if (status == "COMING SOON") return "Coming soon.";
++    if (status == "LOCKED") return "Finish Level " + twoDigits(levelNumber - 1) + " to unlock.";
++    return levelNumber == world.levelCount ? "The boss is waiting." : "Ready to play.";
++}
++
++void drawLevelSelect(Renderer& r, const WorldDef& world, const ProgressState& progress,
++                     const MenuList& menu, const LevelSelectLook& look) {
++    const Camera screen{kW, kH};
++    const auto rects = levelHitRects(world.levelCount);
++    const auto& items = menu.items();
++
++    box(r, screen, {140.f, 8.f, 360.f, 24.f}, kPaper);
++    text(r, kW * 0.5f, 16.f, world.name);
++
++    // The trail between the levels: inked as far as you have cleared.
++    for (int i = 0; i + 1 < world.levelCount; ++i) {
++        const float from = rects[static_cast<std::size_t>(i)].x + kCardW;
++        const bool walked = progress.levelComplete(world.id, i + 1);
++        for (int dot = 0; dot < 3; ++dot)
++            r.fillRect({from + 2.f + static_cast<float>(dot) * 5.f, 178.f, 3.f, 4.f},
++                       walked ? kInk : kGrey, screen);
++    }
++
++    for (int i = 0; i < world.levelCount; ++i) {
++        const bool boss = i + 1 == world.levelCount;
++        const bool selected = menu.selected() == i;
++        const bool enabled = items[static_cast<std::size_t>(i)].enabled;
++        const bool down = selected && enabled && look.pressed == i;
++        SDL_FRect a = rects[static_cast<std::size_t>(i)];
++        if (down) a.y += 1.f;
++        const float mid = a.x + a.w * 0.5f;
++        if (selected)
++            r.fillRect({a.x - 4.f, a.y - 4.f, a.w + 8.f, a.h + 8.f}, down ? kGoldDown : kGold, screen);
++        const SDL_Color accent = !enabled ? kGrey : boss ? look.bossAccent : look.accent;
++        box(r, screen, a, enabled ? kPaper : SDL_Color{215, 207, 190, 255}, boss ? 4.f : 2.f,
++            boss ? look.bossAccent : kInk);
++        r.fillRect({a.x + 6.f, a.y + 6.f, a.w - 12.f, 22.f}, accent, screen);
++        text(r, mid, a.y + 13.f, boss ? "BOSS" : std::to_string(i + 1), {255, 250, 235, 255});
++        text(r, mid, a.y + 40.f, "Level " + twoDigits(i + 1));
++        const std::string& status = items[static_cast<std::size_t>(i)].status;
++        text(r, mid, a.y + a.h - 20.f, status == "COMING SOON" ? "SOON" : status);
++        if (boss && !world.mapPiece.empty()) { // the reward
++            const bool owned = progress.ownsMapPiece(world.mapPiece);
++            box(r, screen, {mid - 12.f, a.y + 58.f, 24.f, 20.f},
++                owned ? kGold : SDL_Color{215, 207, 190, 255});
++            if (!owned) text(r, mid, a.y + 64.f, "?");
++            text(r, mid, a.y + 86.f, owned ? "PIECE FOUND" : "MAP PIECE");
++        }
++    }
++
++    const bool onBack = menu.selected() == world.levelCount;
++    const bool backDown = onBack && look.pressed == menu.selected();
++    box(r, screen, kBack, backDown ? kGoldDown : onBack ? kGold : kPaper);
++    text(r, kBack.x + kBack.w * 0.5f, kBack.y + 6.f + (backDown ? 1.f : 0.f), "Back");
++
++    box(r, screen, {140.f, 276.f, 360.f, 24.f}, kPaper);
++    text(r, kW * 0.5f, 284.f,
++         onBack ? "Return to the adventure map"
++                : levelDetail(world, progress, menu.selected() + 1));
++    const float width = std::min(kW - 16.f, static_cast<float>(look.footer.size() * 8) + 24.f);
++    box(r, screen, {(kW - width) * 0.5f, 328.f, width, 22.f}, kPaper);
++    text(r, kW * 0.5f, 335.f, look.footer);
++}
++
++} // namespace pp::screens
+diff --git a/src/ui/screens/LevelSelectScreen.hpp b/src/ui/screens/LevelSelectScreen.hpp
+new file mode 100644
+index 0000000..4a7ec75
+--- /dev/null
++++ b/src/ui/screens/LevelSelectScreen.hpp
+@@ -0,0 +1,32 @@
++#pragma once
++// An island's level select: a card per level, the last one styled as the boss. The rows stay a
++// MenuList (level number minus one, then Back).
++#include "progress/ProgressState.hpp"
++#include "render/Renderer.hpp"
++#include "ui/Menu.hpp"
++#include "world/WorldDatabase.hpp"
++
++#include <optional>
++#include <string>
++#include <vector>
++
++namespace pp::screens {
++
++// One click area per level, then one for Back: the same order as levelItems().
++std::vector<SDL_FRect> levelHitRects(int levelCount);
++std::vector<MenuItem> levelItems(const WorldDef& world, const ProgressState& progress);
++// What the line under the cards says about a level (1-based).
++std::string levelDetail(const WorldDef& world, const ProgressState& progress, int levelNumber);
++
++struct LevelSelectLook {
++    std::optional<int> pressed; // held down by the mouse button
++    std::string footer;
++    SDL_Color accent{120, 160, 80, 255};     // from the island's theme
++    SDL_Color bossAccent{190, 90, 70, 255};  // from the boss level's theme
++};
++
++// Draws over whatever backdrop is already on screen.
++void drawLevelSelect(Renderer& r, const WorldDef& world, const ProgressState& progress,
++                     const MenuList& menu, const LevelSelectLook& look);
++
++} // namespace pp::screens
+diff --git a/src/world/LevelSession.hpp b/src/world/LevelSession.hpp
+index 48a0dfc..fad6cdb 100644
+--- a/src/world/LevelSession.hpp
++++ b/src/world/LevelSession.hpp
+@@ -135,6 +135,7 @@ public:
+   Level& level() { return level_; }
+   const Level& level() const { return level_; }
+   Player& player() { return player_; }
++  std::vector<Enemy>& enemies() { return enemies_; }
+   const Boomerang& boomerang() const { return boomerang_; }
+   const Player& player() const { return player_; }
+ 
+diff --git a/tests/system/MenuNavigationTest.cpp b/tests/system/MenuNavigationTest.cpp
+index 8a521a4..26dcae9 100644
+--- a/tests/system/MenuNavigationTest.cpp
++++ b/tests/system/MenuNavigationTest.cpp
+@@ -2,6 +2,7 @@
+ #include "core/Game.hpp"
+ 
+ #include "TestSupport.hpp"
++#include "ui/screens/LevelSelectScreen.hpp"
+ #include "ui/screens/MapScreen.hpp"
+ 
+ #include <gtest/gtest.h>
+@@ -50,6 +51,11 @@ struct GameTestAccess {
+             const SDL_FRect a = screens::mapHitRects(game->worlds_)[static_cast<std::size_t>(row(wanted))];
+             return {a.x + a.w * 0.5f, a.y + a.h * 0.5f};
+         }
++        if (state() == State::LevelSelect) {
++            const int count = static_cast<int>(game->menu_.items().size()) - 1;
++            const SDL_FRect a = screens::levelHitRects(count)[static_cast<std::size_t>(row(wanted))];
++            return {a.x + a.w * 0.5f, a.y + a.h * 0.5f};
++        }
+         const SDL_FRect r = layoutMenu(game->menu_, game->menuFrame()).rowRect(row(wanted));
+         return {r.x + 30.f, r.y + r.h * 0.5f};
+     }
+@@ -136,6 +142,27 @@ struct GameTestAccess {
+     }
+ 
+     // --- shortcuts into level screens ---
++    // Some exits stay shut until the level's enemies are gone.
++    void defeatEnemies() {
++        std::uint32_t attack = 1000;
++        for (Enemy& e : game->session_->enemies()) e.takeHit({10000, {0.f, 0.f}, ++attack});
++        tick(3);
++    }
++    // Puts the panda on the open exit, or on the waiting map piece.
++    void reachExit() {
++        const auto exit = game->session_->level().exitRect();
++        ASSERT_TRUE(exit);
++        game->session_->player().teleportToFeet({exit->x + exit->w * 0.5f, exit->y + exit->h});
++        tick(3);
++    }
++    void takeMapPiece() {
++        tick(120); // it has to drop and settle first
++        const auto at = game->session_->mapPiecePosition();
++        ASSERT_TRUE(at);
++        game->session_->player().teleportToFeet(*at);
++        tick(3);
++    }
++    int levelNumber() const { return game->levelNumber_; }
+     void startFirstLevel() {
+         ASSERT_TRUE(game->startLevel(0, 1));
+         tick(5);
+@@ -417,8 +444,9 @@ TEST_F(MenuNavigation, LevelCompleteButtonsWorkWithTheMouse) {
+     EXPECT_EQ(g.state(), State::Playing);
+     g.finish();
+     g.skipAnimation();
+-    g.click("Level select");
+-    EXPECT_EQ(g.state(), State::LevelSelect);
++    g.click("Return to HUB");
++    EXPECT_EQ(g.state(), State::Hub);
++    EXPECT_FALSE(g.inLevel());
+ }
+ 
+ TEST_F(HubFlow, TheInteractKeyDoesNothingInTheOpen) {
+@@ -474,3 +502,35 @@ TEST_F(HubFlow, ArrowsSailTheMapAndLockedIslandsCanBeReadButNotEntered) {
+     EXPECT_EQ(g.state(), State::Map);
+     EXPECT_EQ(g.label(), "The Forgotten Bamboo Forest");
+ }
++
++// Boat -> map -> level select -> all five levels -> map piece -> HUB. The fights and the
++// platforming are skipped by teleporting; the boss counts as already beaten.
++TEST_F(HubFlow, IslandOnePlaysFromTheBoatToTheMapPieceAndBack) {
++    g.visit("boat");
++    g.click("The Forgotten Bamboo Forest");
++    ASSERT_EQ(g.state(), State::LevelSelect);
++    g.progress().markBossDefeated("bamboo_forest", 5);
++    g.click("Level 01");
++    for (int level = 1; level <= 5; ++level) {
++        ASSERT_EQ(g.state(), State::Playing) << level;
++        ASSERT_EQ(g.levelNumber(), level);
++        if (level == 5) {
++            g.takeMapPiece();
++            ASSERT_EQ(g.state(), State::MapPieceReward);
++            g.skipAnimation();
++            g.key(SDL_SCANCODE_RETURN);
++            ASSERT_EQ(g.state(), State::Playing);
++        }
++        g.defeatEnemies();
++        g.reachExit();
++        ASSERT_EQ(g.state(), State::LevelComplete) << level;
++        g.skipAnimation();
++        if (level < 5) g.click("Next level");
++    }
++    EXPECT_TRUE(g.progress().ownsMapPiece("map_bamboo_forest"));
++    g.click("Return to HUB");
++    EXPECT_EQ(g.state(), State::Hub);
++    g.visit("boat");
++    g.click("The Forgotten Bamboo Forest");
++    EXPECT_EQ(g.rows()[4].status, "DONE");
++}
+diff --git a/tests/unit/ui/LevelSelectScreenTest.cpp b/tests/unit/ui/LevelSelectScreenTest.cpp
+new file mode 100644
+index 0000000..288249a
+--- /dev/null
++++ b/tests/unit/ui/LevelSelectScreenTest.cpp
+@@ -0,0 +1,82 @@
++#include "ui/screens/LevelSelectScreen.hpp"
++
++#include "TestSupport.hpp"
++#include "ui/Navigator.hpp"
++
++#include <gtest/gtest.h>
++
++#include <filesystem>
++
++using namespace pp;
++
++namespace {
++// Level files are looked up from the game's folder, so stand there while a test runs.
++struct LevelSelect : ::testing::Test {
++    std::filesystem::path before = std::filesystem::current_path();
++    void SetUp() override {
++        std::filesystem::current_path(test::assetPath("").parent_path().parent_path());
++    }
++    void TearDown() override {
++        std::filesystem::current_path(before);
++    }
++    WorldDatabase db = WorldDatabase::load(test::assetPath("data/worlds.json"));
++    ProgressState progress;
++    const WorldDef& world() const {
++        return db.worlds()[0];
++    }
++};
++} // namespace
++
++TEST_F(LevelSelect, LevelsUnlockOneAtATime) {
++    for (int done = 0; done < 5; ++done) {
++        const auto items = screens::levelItems(world(), progress);
++        ASSERT_EQ(items.size(), 6u);
++        for (int i = 0; i < 5; ++i)
++            EXPECT_EQ(items[static_cast<std::size_t>(i)].enabled, i <= done) << done << " " << i;
++        progress.markLevelComplete(world().id, done + 1);
++    }
++}
++
++TEST_F(LevelSelect, TheDetailLineExplainsEachState) {
++    EXPECT_EQ(screens::levelDetail(world(), progress, 1), "Ready to play.");
++    EXPECT_EQ(screens::levelDetail(world(), progress, 2), "Finish Level 01 to unlock.");
++    for (int n = 1; n <= 4; ++n) progress.markLevelComplete(world().id, n);
++    EXPECT_EQ(screens::levelDetail(world(), progress, 5), "The boss is waiting.");
++    EXPECT_EQ(screens::levelDetail(world(), progress, 1), "Complete. Play it again any time.");
++}
++
++TEST_F(LevelSelect, TheBossCardIsBiggerAndNothingOverlaps) {
++    const auto rects = screens::levelHitRects(5);
++    ASSERT_EQ(rects.size(), 6u);
++    EXPECT_GT(rects[4].w * rects[4].h, rects[0].w * rects[0].h);
++    for (std::size_t i = 0; i < rects.size(); ++i) {
++        const SDL_FRect& a = rects[i];
++        EXPECT_TRUE(a.x >= 0 && a.y >= 0 && a.x + a.w <= 640 && a.y + a.h <= 360) << i;
++        for (std::size_t j = i + 1; j < rects.size(); ++j)
++            EXPECT_FALSE(SDL_HasRectIntersectionFloat(&a, &rects[j])) << i << " and " << j;
++    }
++}
++
++TEST_F(LevelSelect, ArrowsWalkTheCardsAndReachBack) {
++    MenuList menu;
++    menu.setItems(screens::levelItems(world(), progress));
++    const auto areas = screens::levelHitRects(5);
++    Navigator nav;
++    const auto press = [&](bool NavKeys::*key) {
++        NavKeys keys;
++        keys.*key = true;
++        nav.updateSpatial(menu, areas, keys, Pointer{});
++    };
++    for (int i = 1; i < 5; ++i) {
++        press(&NavKeys::right);
++        EXPECT_EQ(menu.selected(), i);
++    }
++    for (int i = 3; i >= 0; --i) {
++        press(&NavKeys::left);
++        EXPECT_EQ(menu.selected(), i);
++    }
++    press(&NavKeys::up);
++    EXPECT_EQ(menu.selected(), 5) << "Back";
++    press(&NavKeys::down);
++    EXPECT_EQ(menu.selected(), 0);
++}

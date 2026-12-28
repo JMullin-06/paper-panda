@@ -156,7 +156,7 @@ private:
 
   void updateWeaponSwitch(const InputManager& input);
   void updateSword(const InputManager& input, float dt, float& vx);
-  // `arrows` empty: a mouse attack, aimed by facing and the move keys as before.
+  // `arrows` empty: an attack-ahead key press, aimed by facing and the move keys.
   void startAttack(int step, const InputManager& input, Aim arrows, float& vx);
   void aimAttack(Aim aim);
   // Arrow attacks may still be re-aimed until the hitbox goes live.
@@ -197,14 +197,14 @@ private:
   // Sword state. attackStep_ == -1 means not swinging.
   int attackStep_ = -1;
   float attackTime_ = 0.f;
-  bool attackQueued_ = false;  // a click arrived mid-swing; chain when the step ends
-  int nextComboStep_ = 0;      // step a click within comboTimer_ will start
+  bool attackQueued_ = false;  // a press arrived mid-swing; chain when the step ends
+  int nextComboStep_ = 0;      // step a press within comboTimer_ will start
   float comboTimer_ = 0.f;
   float swordCooldown_ = 0.f;
   Aim attackAim_{1, 0};
   bool aimingWithArrows_ = false;
   AttackInput attackInput_;
-  Aim queuedAim_;           // arrows for the queued combo step (empty: it was a mouse click)
+  Aim queuedAim_;           // arrows for the queued combo step (empty: an attack-ahead press)
   float queuedAge_ = 0.f;
   int attackFacing_ = 1;
   std::uint32_t attackId_ = 0;

@@ -20,15 +20,15 @@ FetchContent_Declare(googletest
 FetchContent_MakeAvailable(googletest)
 
 # Shared helpers (temp dirs, asset paths, JSON writers). Test-only; never linked into the game.
-add_library(pp_test_support STATIC helpers/TestSupport.cpp helpers/Headless.cpp)
+add_library(pp_test_support STATIC helpers/TestSupport.cpp helpers/Headless.cpp
+  helpers/Screenshot.cpp)
 target_include_directories(pp_test_support PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/helpers ${CMAKE_CURRENT_SOURCE_DIR}/mocks)
+# Screenshot tests read their PNGs back with the game's stb_image.
+target_include_directories(pp_test_support SYSTEM PUBLIC ${STB_DIR})
 target_compile_definitions(pp_test_support PUBLIC
   PP_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets"
   PP_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
 target_link_libraries(pp_test_support PUBLIC paperpanda_core GTest::gtest GTest::gmock)
-
-# Every test process runs headless: no window, no audio device, software rendering.
-set(PP_TEST_ENV "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_RENDER_DRIVER=software")
 
 # pp_add_test_suite(<name> <label> [LIBS ...])  - globs tests/<name>/**/*.cpp
 function(pp_add_test_suite name label)
@@ -38,14 +38,15 @@ function(pp_add_test_suite name label)
     return()
   endif()
   set(target pp_${name}_tests)
-  add_executable(${target} ${srcs})
+  # HeadlessEnv.cpp picks SDL's dummy drivers before main(); see the file for why it is here.
+  add_executable(${target} ${srcs} helpers/HeadlessEnv.cpp)
   target_link_libraries(${target} PRIVATE pp_test_support GTest::gtest_main ${ARG_LIBS})
   if(NOT MSVC)
     target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
   endif()
   gtest_discover_tests(${target}
     TEST_PREFIX "${label}."
-    PROPERTIES LABELS "${label}" ENVIRONMENT "${PP_TEST_ENV}"
+    PROPERTIES LABELS "${label}"
     DISCOVERY_TIMEOUT 60)
 endfunction()
 

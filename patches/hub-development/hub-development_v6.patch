@@ -1,0 +1,739 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 1ca9b7a..da3b28d 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -131,10 +131,12 @@ add_library(paperpanda_core STATIC
+   src/ui/screens/InventoryScreens.cpp
+   src/ui/screens/ScreenText.cpp
+   src/ui/screens/PauseScreen.cpp
++  src/ui/screens/PlaceScreens.cpp
+   src/ui/screens/SettingsScreens.cpp
+   src/ui/Navigator.cpp
+   src/hub/TopDownWalker.cpp
+   src/hub/HubSession.cpp
++  src/hub/Interaction.cpp
+   src/gameplay/BossDef.cpp
+   src/gameplay/Boss.cpp
+   src/gameplay/Projectile.cpp
+diff --git a/assets/hub/hub.tmj b/assets/hub/hub.tmj
+index cee214d..98ee7dc 100644
+--- a/assets/hub/hub.tmj
++++ b/assets/hub/hub.tmj
+@@ -2596,7 +2596,7 @@
+      "name": "boat",
+      "class": "Destination",
+      "point": true,
+-     "x": 83,
++     "x": 134,
+      "y": 499,
+      "width": 0,
+      "height": 0,
+diff --git a/docs/HUB_ROADMAP.md b/docs/HUB_ROADMAP.md
+index cb5c315..b9c1865 100644
+--- a/docs/HUB_ROADMAP.md
++++ b/docs/HUB_ROADMAP.md
+@@ -12,8 +12,8 @@ message. Save changes ship with the feature that needs them.
+ | 3 | Screen structure and progression data | 2 | Done |
+ | 4 | HUB world | 3 | Done |
+ | 5 | Pause menu, New Game and Settings | 4 | Done |
+-| 6 | Destinations and interactions | 5 | Next |
+-| 7 | Adventure map | 6 | To do |
++| 6 | Destinations and interactions | 5 | Done |
++| 7 | Adventure map | 6 | Next |
+ | 8 | Level selection and level flow | 7 | To do |
+ | 9 | Inventory and equipment | 3, 5 | To do |
+ | 10 | Polish and full integration | all | To do |
+@@ -31,18 +31,19 @@ message. Save changes ship with the feature that needs them.
+ 
+ ## Phase 5: Pause menu, New Game and Settings (done)
+ 
+-- Esc on the island opens the pause menu: Continue, New Game, Inventory, Settings, Set sail, Quit.
++- Esc on the island opens the pause menu: Continue, New Game, Inventory, Settings, Quit.
+   It replaces the old main menu.
+ - New Game asks first. It archives the old save, resets adventure progress and returns the panda
+   to the spawn; settings and controls stay.
+ - Pausing a level offers Return to HUB.
+-- **Temporary:** "Set sail" opens the world list. Phase 6 moves that to the boat and removes the row.
+ 
+-## Phase 6: Destinations and interactions
++## Phase 6: Destinations and interactions (done)
+ 
+-Colosseum (locked until Island 2 is complete), Item Shop with the existing items, Ancient showing
+-relics, and the boat, all on the interact key. New: `hub/Interaction`. The boat opens a
+-temporary world list.
++- Walk up to a landmark and press the interact key (or Enter). A prompt shows what it does.
++- Colosseum: sealed until Island 2 is complete, then "Swarm Mode is coming soon".
++- Item Shop: the coin shop, now only here; the inventory no longer sells anything.
++- Ancient: relic balance and collection. Mystery boxes come later.
++- Boat: opens the world list until the adventure map replaces it (Phase 7).
+ 
+ ## Phase 7: Adventure map
+ 
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index c386573..cf89819 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -1,6 +1,7 @@
+ #include "core/Game.hpp"
+ #include "ui/Hud.hpp"
+ #include "ui/screens/InventoryScreens.hpp"
++#include "ui/screens/PlaceScreens.hpp"
+ #include "ui/screens/ScreenText.hpp"
+ #include "ui/screens/SettingsScreens.hpp"
+ #include "ui/SelectMenus.hpp"
+@@ -211,12 +212,21 @@ void Game::activatePause(screens::PauseAction action) {
+     case PauseAction::NewGame: enterMenu(State::ConfirmNew, screens::kNewGameCancel); break;
+     case PauseAction::Inventory: enterMenu(State::Inventory); break;
+     case PauseAction::Settings: enterMenu(State::Settings); break;
+-    case PauseAction::SetSail: enterMenu(State::WorldSelect, static_cast<int>(worldIndex_)); break;
+     case PauseAction::ReturnToHub: enterHub(); break;
+     case PauseAction::Quit: running_ = false; break;  // run() saves on the way out
+   }
+ }
+ 
++void Game::usePlace(hub::Place place) {
++  audio_.play(Sfx::MenuSelect);
++  switch (place) {
++    case hub::Place::Colosseum: enterMenu(State::Colosseum); break;
++    case hub::Place::Shop: enterMenu(State::Shop); break;
++    case hub::Place::Ancient: enterMenu(State::Ancient); break;
++    case hub::Place::Boat: enterMenu(State::WorldSelect, static_cast<int>(worldIndex_)); break;
++  }
++}
++
+ void Game::startNewGame() {
+   if (progress_.hasProgress()) {  // safety net; an empty save must not overwrite an older copy
+     if (saveDirty_) saveGame();
+@@ -295,7 +305,7 @@ std::vector<std::string> Game::detailLines() const {
+       return screens::fitDetailBox(
+           screens::inventoryDetail(row, progress_, items_, input_, playerData_.movement.maxHealth));
+     case State::Shop: return screens::fitDetailBox(screens::shopDetail(row, progress_, items_));
+-    case State::Cosmetics: return screens::fitDetailBox({"Pick a fur. Buy more in the coin shop."});
++    case State::Cosmetics: return screens::fitDetailBox({"Pick a fur. Buy more at the Item Shop."});
+     default: return {};
+   }
+ }
+@@ -392,6 +402,10 @@ void Game::enterMenu(State menuState, int selected) {
+     case State::ConfirmNew:
+       items = screens::newGameItems();
+       break;
++    case State::Colosseum:
++    case State::Ancient:
++      items = {{"Leave", "", true}};
++      break;
+ 
+     case State::WorldSelect:
+       items = worldSelectItems(worlds_, progress_);
+@@ -461,30 +475,32 @@ void Game::updateMenu() {
+         leaveInventory();
+       } else if (confirm) {
+         switch (menu_.selected()) {
+-          case 5: enterMenu(State::Cosmetics); break;
+-          case 6: enterMenu(State::Shop); break;
+-          case 7: leaveInventory(); break;
++          case screens::kInvCosmetics: enterMenu(State::Cosmetics); break;
++          case screens::kInvBack: leaveInventory(); break;
+           default: break;  // abilities, hearts and relics are just viewed
+         }
+       }
+       break;
+ 
+     case State::Shop:
+-      if (back) {
+-        enterMenu(State::Inventory, 6);
++      if (back || (confirm && menu_.selected() == static_cast<int>(menu_.items().size()) - 1)) {
++        enterHub();
+       } else if (confirm) {
+-        const int row = menu_.selected();
+-        if (row == static_cast<int>(menu_.items().size()) - 1) enterMenu(State::Inventory, 6);
+-        else buyItem(row);
++        buyItem(menu_.selected());
+       }
+       break;
+ 
++    case State::Colosseum:
++    case State::Ancient:
++      if (back || confirm) resume();
++      break;
++
+     case State::Cosmetics:
+       if (back) {
+-        enterMenu(State::Inventory, 5);
++        enterMenu(State::Inventory, screens::kInvCosmetics);
+       } else if (confirm) {
+         const int row = menu_.selected();
+-        if (row == static_cast<int>(menu_.items().size()) - 1) enterMenu(State::Inventory, 5);
++        if (row == static_cast<int>(menu_.items().size()) - 1) enterMenu(State::Inventory, screens::kInvCosmetics);
+         else equipCosmetic(row);
+       }
+       break;
+@@ -547,6 +563,10 @@ MenuFrame Game::menuFrame() const {
+   frame.height = kLogicalH;
+   if (isPanel(state_)) frame.style = MenuStyle::Panel;
+   if (state_ == State::ConfirmNew) frame.header = screens::newGameWarning();
++  if (state_ == State::Colosseum) {
++    frame.header = screens::colosseumLines(screens::colosseumOpen(progress_, worlds_));
++  }
++  if (state_ == State::Ancient) frame.header = screens::ancientLines(progress_, items_.relics().size());
+   if (isOverlay(state_)) {
+     frame.style = MenuStyle::Panel;
+     frame.header = overlayLines();
+@@ -771,6 +791,9 @@ void Game::update(float dt) {
+     if (input_.pressed(Action::Pause) || input_.keyPressed(SDL_SCANCODE_ESCAPE)) {
+       audio_.play(Sfx::MenuBack);
+       openPause();
++    } else if (const auto place = hub_->placeInReach();
++               place && (input_.pressed(Action::Interact) || input_.keyPressed(SDL_SCANCODE_RETURN))) {
++      usePlace(*place);
+     } else {
+       hub_->update(input_, dt);
+     }
+@@ -1015,7 +1038,7 @@ void Game::renderMenu(Renderer& r) {
+       footer = "Enter or click: open   Esc: back";
+       break;
+     case State::Shop:
+-      title = "COIN SHOP";
++      title = "ITEM SHOP";
+       footer = "Enter or click: buy   Esc: back";
+       break;
+     case State::Cosmetics:
+@@ -1046,11 +1069,18 @@ void Game::renderCounters(Renderer& r) {
+ }
+ 
+ void Game::renderPanel(Renderer& r) {
+-  const bool confirming = state_ == State::ConfirmNew;
++  std::string title = "PAUSED";
++  std::string footer = session_ ? "Esc: resume" : "Esc: continue";
++  if (state_ == State::ConfirmNew) {
++    title = "NEW GAME?";
++    footer = "Esc: cancel";
++  } else if (state_ == State::Colosseum || state_ == State::Ancient) {
++    title = state_ == State::Colosseum ? "THE COLOSSEUM" : "THE ANCIENT";
++    footer = "Enter, click or Esc: leave";
++  }
+   MenuLook look;
+   look.pressed = nav_.pressed();
+-  drawMenu(r, menuFrame(), confirming ? "NEW GAME?" : "PAUSED", menu_,
+-           confirming ? "Esc: cancel" : session_ ? "Esc: resume" : "Esc: continue", look);
++  drawMenu(r, menuFrame(), title, menu_, footer, look);
+ }
+ 
+ void Game::render(float alpha) {
+@@ -1059,7 +1089,14 @@ void Game::render(float alpha) {
+ 
+   if (!isMenu(state_) && !session_) {  // on the HUB, perhaps with a small menu over it
+     hub_->render(r, camera_, hubSheet_);
+-    if (state_ == State::Hub) r.drawLabel(8.f, static_cast<float>(kLogicalH) - 14.f, "Esc: menu");
++    if (state_ == State::Hub) {
++      r.drawLabel(8.f, static_cast<float>(kLogicalH) - 14.f, "Esc: menu");
++      if (const auto place = hub_->placeInReach()) {
++        const std::string prompt = keyName(Action::Interact) + ": " + hub::actionText(*place);
++        r.drawLabel((static_cast<float>(kLogicalW) - static_cast<float>(prompt.size() * 8)) * 0.5f,
++                    static_cast<float>(kLogicalH) - 34.f, prompt);
++      }
++    }
+     if (toastTime_ > 0.f) {
+       r.drawLabel((static_cast<float>(kLogicalW) - static_cast<float>(toastMessage_.size() * 8)) * 0.5f,
+                   14.f, toastMessage_);
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index 04a955e..3f59531 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -62,6 +62,8 @@ class Game {
+         // Small menus over the HUB or a level
+         Paused,
+         ConfirmNew,
++        Colosseum,
++        Ancient,
+         // Level overlays
+         AbilityIntro,
+         MapPieceReward,
+@@ -75,7 +77,7 @@ class Game {
+     }
+     // Small menus drawn over the world.
+     static bool isPanel(State s) {
+-        return s == State::Paused || s == State::ConfirmNew;
++        return s == State::Paused || s == State::ConfirmNew || s == State::Colosseum || s == State::Ancient;
+     }
+     static bool isMenu(State s) {
+         return static_cast<int>(s) <= static_cast<int>(State::Cosmetics);
+@@ -87,7 +89,8 @@ class Game {
+     void updateCamera(float alpha, float frameDt); // once per rendered frame
+     void render(float alpha);
+     void renderMenu(Renderer& r);
+-    void renderPanel(Renderer& r); // the pause menu or a confirmation
++    void renderPanel(Renderer& r); // the pause menu, a confirmation or a HUB place
++    void usePlace(hub::Place place);
+     void renderCounters(Renderer& r);
+     void drawOverlay(Renderer& r, float alpha);
+ 
+diff --git a/src/hub/HubSession.cpp b/src/hub/HubSession.cpp
+index a9d4867..c0544ee 100644
+--- a/src/hub/HubSession.cpp
++++ b/src/hub/HubSession.cpp
+@@ -75,6 +75,12 @@ HubSession::HubSession(Renderer& renderer, const std::filesystem::path& mapFile)
+     });
+     if (blocked(TopDownWalker::footprint(walker_.feet())))
+         throw std::runtime_error(mapFile.string() + ": the HUB spawn is inside something solid");
++    for (const Place place : kPlaces) {
++        const auto at = destination(mapName(place));
++        if (!at)
++            throw std::runtime_error(mapFile.string() + ": no destination for " + mapName(place));
++        places_.push_back({place, *at});
++    }
+ }
+ 
+ bool HubSession::blocked(const SDL_FRect& rect) const {
+@@ -109,6 +115,10 @@ void HubSession::render(Renderer& r, const Camera& cam, const SpriteSheet& walke
+             drawLandmark(r, cam, l.name, l.footprint);
+ }
+ 
++std::optional<Place> HubSession::placeInReach() const {
++    return hub::placeInReach(walker_.feet(), places_);
++}
++
+ std::optional<SDL_FPoint> HubSession::destination(std::string_view name) const {
+     for (const TiledObject* o : level_.objectsOfType("Destination"))
+         if (o->name == name)
+diff --git a/src/hub/HubSession.hpp b/src/hub/HubSession.hpp
+index 0e4776e..00ea729 100644
+--- a/src/hub/HubSession.hpp
++++ b/src/hub/HubSession.hpp
+@@ -2,6 +2,7 @@
+ // The HUB island: a top-down map you walk around between adventures. Landmarks are solid; each
+ // has a "Destination" point where its interaction will sit.
+ #include "core/Camera.hpp"
++#include "hub/Interaction.hpp"
+ #include "hub/TopDownWalker.hpp"
+ #include "input/InputManager.hpp"
+ #include "physics/PhysicsWorld.hpp"
+@@ -41,6 +42,8 @@ class HubSession {
+         return {walker_.feet().x, walker_.feet().y - 16.f};
+     }
+     std::optional<SDL_FPoint> destination(std::string_view name) const;
++    // The place the panda is close enough to use.
++    std::optional<Place> placeInReach() const;
+ 
+   private:
+     struct Landmark {
+@@ -52,6 +55,7 @@ class HubSession {
+     Level level_;
+     TopDownWalker walker_;
+     std::vector<Landmark> landmarks_; // sorted back to front
++    std::vector<PlacePoint> places_;
+ };
+ 
+ } // namespace pp::hub
+diff --git a/src/hub/Interaction.cpp b/src/hub/Interaction.cpp
+new file mode 100644
+index 0000000..cd6c95a
+--- /dev/null
++++ b/src/hub/Interaction.cpp
+@@ -0,0 +1,40 @@
++#include "hub/Interaction.hpp"
++
++#include <cmath>
++
++namespace pp::hub {
++
++const char* mapName(Place place) {
++    switch (place) {
++    case Place::Colosseum: return "colosseum";
++    case Place::Shop: return "shop";
++    case Place::Ancient: return "ancient";
++    case Place::Boat: return "boat";
++    }
++    return "";
++}
++
++const char* actionText(Place place) {
++    switch (place) {
++    case Place::Colosseum: return "approach the Colosseum";
++    case Place::Shop: return "enter the Item Shop";
++    case Place::Ancient: return "consult the Ancient";
++    case Place::Boat: return "board the boat";
++    }
++    return "";
++}
++
++std::optional<Place> placeInReach(SDL_FPoint feet, std::span<const PlacePoint> points) {
++    std::optional<Place> best;
++    float bestDistance = kReach;
++    for (const PlacePoint& p : points) {
++        const float d = std::hypot(p.at.x - feet.x, p.at.y - feet.y);
++        if (d <= bestDistance) {
++            best = p.place;
++            bestDistance = d;
++        }
++    }
++    return best;
++}
++
++} // namespace pp::hub
+diff --git a/src/hub/Interaction.hpp b/src/hub/Interaction.hpp
+new file mode 100644
+index 0000000..b3ffec9
+--- /dev/null
++++ b/src/hub/Interaction.hpp
+@@ -0,0 +1,28 @@
++#pragma once
++// What can be used on the HUB, and which of those places the panda is standing at.
++#include <SDL3/SDL.h>
++
++#include <optional>
++#include <span>
++
++namespace pp::hub {
++
++enum class Place { Colosseum, Shop, Ancient, Boat };
++
++inline constexpr Place kPlaces[] = {Place::Colosseum, Place::Shop, Place::Ancient, Place::Boat};
++// How near (px) the panda's feet must be to a place's destination point to use it.
++inline constexpr float kReach = 44.f;
++
++struct PlacePoint {
++    Place place;
++    SDL_FPoint at;
++};
++
++// The name of the place's "Destination" object in the HUB map.
++const char* mapName(Place place);
++// What the on-screen prompt offers, e.g. "enter the Item Shop".
++const char* actionText(Place place);
++// The closest place within reach of `feet`, if any.
++std::optional<Place> placeInReach(SDL_FPoint feet, std::span<const PlacePoint> points);
++
++} // namespace pp::hub
+diff --git a/src/ui/screens/InventoryScreens.cpp b/src/ui/screens/InventoryScreens.cpp
+index 79a12b0..450ae57 100644
+--- a/src/ui/screens/InventoryScreens.cpp
++++ b/src/ui/screens/InventoryScreens.cpp
+@@ -24,7 +24,6 @@ std::vector<MenuItem> inventoryItems(const ProgressState& progress, const ItemDa
+             {"Heart containers", "+" + std::to_string(progress.heartCount()), true},
+             {"Relics", std::to_string(progress.relics().size()) + "/" + std::to_string(items.relics().size()), true},
+             {"Cosmetics", "", true},
+-            {"Coin shop", std::to_string(progress.coins()) + "c", true},
+             {"Back", "", true}};
+ }
+ 
+@@ -82,8 +81,6 @@ std::vector<std::string> inventoryDetail(int row, const ProgressState& progress,
+     }
+     case kInvCosmetics:
+         return {"Change the color of your fur."};
+-    case kInvShop:
+-        return {"Spend coins on upgrades and cosmetics."};
+     default:
+         return {};
+     }
+diff --git a/src/ui/screens/InventoryScreens.hpp b/src/ui/screens/InventoryScreens.hpp
+index 9963b83..986c006 100644
+--- a/src/ui/screens/InventoryScreens.hpp
++++ b/src/ui/screens/InventoryScreens.hpp
+@@ -7,7 +7,7 @@
+ #include <string>
+ #include <vector>
+ 
+-// The inventory, coin shop and cosmetics screens: what they list and what their rows do.
++// The inventory, Item Shop and cosmetics screens: what they list and what their rows do.
+ // No window, sound or saving here; Game does those.
+ namespace pp::screens {
+ 
+@@ -18,7 +18,6 @@ enum InventoryRow {
+     kInvHearts,
+     kInvRelics,
+     kInvCosmetics,
+-    kInvShop,
+     kInvBack
+ };
+ 
+diff --git a/src/ui/screens/PauseScreen.cpp b/src/ui/screens/PauseScreen.cpp
+index cf7e113..96f78cf 100644
+--- a/src/ui/screens/PauseScreen.cpp
++++ b/src/ui/screens/PauseScreen.cpp
+@@ -14,7 +14,6 @@ std::vector<PauseEntry> pauseEntries(bool inLevel) {
+             {PauseAction::NewGame, "New Game"},
+             {PauseAction::Inventory, "Inventory"},
+             {PauseAction::Settings, "Settings"},
+-            {PauseAction::SetSail, "Set sail"},
+             {PauseAction::Quit, "Quit"}};
+ }
+ 
+diff --git a/src/ui/screens/PauseScreen.hpp b/src/ui/screens/PauseScreen.hpp
+index 13d0b0a..1ed6145 100644
+--- a/src/ui/screens/PauseScreen.hpp
++++ b/src/ui/screens/PauseScreen.hpp
+@@ -13,7 +13,6 @@ enum class PauseAction {
+     NewGame,
+     Inventory,
+     Settings,
+-    SetSail, // HUB only, until the boat takes over (Phase 6)
+     ReturnToHub,
+     Quit
+ };
+diff --git a/src/ui/screens/PlaceScreens.cpp b/src/ui/screens/PlaceScreens.cpp
+new file mode 100644
+index 0000000..98f6077
+--- /dev/null
++++ b/src/ui/screens/PlaceScreens.cpp
+@@ -0,0 +1,28 @@
++#include "ui/screens/PlaceScreens.hpp"
++
++namespace pp::screens {
++
++bool colosseumOpen(const ProgressState& progress, const WorldDatabase& worlds) {
++    constexpr std::size_t kSecondIsland = 1;
++    if (progress.debugUnlockAll)
++        return true;
++    if (worlds.worlds().size() <= kSecondIsland)
++        return false;
++    const WorldDef& w = worlds.worlds()[kSecondIsland];
++    // The same rule that opens the third island: its boss's map piece, else its last level.
++    return w.mapPiece.empty() ? progress.levelComplete(w.id, w.levelCount) : progress.ownsMapPiece(w.mapPiece);
++}
++
++std::vector<std::string> colosseumLines(bool open) {
++    if (!open)
++        return {"The gates are sealed.", "Complete Island 2 to open them."};
++    return {"The gates stand open.", "Swarm Mode is coming soon."};
++}
++
++std::vector<std::string> ancientLines(const ProgressState& progress, std::size_t relicTotal) {
++    return {"Relics to offer: " + std::to_string(progress.relicBalance()),
++            "Relics found: " + std::to_string(progress.relics().size()) + "/" + std::to_string(relicTotal),
++            "", "The Ancient will one day trade relics", "for mystery boxes. Not yet."};
++}
++
++} // namespace pp::screens
+diff --git a/src/ui/screens/PlaceScreens.hpp b/src/ui/screens/PlaceScreens.hpp
+new file mode 100644
+index 0000000..3cc4cc5
+--- /dev/null
++++ b/src/ui/screens/PlaceScreens.hpp
+@@ -0,0 +1,16 @@
++#pragma once
++#include "progress/ProgressState.hpp"
++#include "world/WorldDatabase.hpp"
++
++#include <string>
++#include <vector>
++
++// What the Colosseum and the Ancient say. The shop and the boat have screens of their own.
++namespace pp::screens {
++
++// Swarm Mode opens once Island 2 is finished.
++bool colosseumOpen(const ProgressState& progress, const WorldDatabase& worlds);
++std::vector<std::string> colosseumLines(bool open);
++std::vector<std::string> ancientLines(const ProgressState& progress, std::size_t relicTotal);
++
++} // namespace pp::screens
+diff --git a/tests/integration/hub/HubSessionTest.cpp b/tests/integration/hub/HubSessionTest.cpp
+index 3f829a7..f05424b 100644
+--- a/tests/integration/hub/HubSessionTest.cpp
++++ b/tests/integration/hub/HubSessionTest.cpp
+@@ -63,6 +63,14 @@ TEST_F(HubMap, EveryDestinationCanBeWalkedTo) {
+     }
+ }
+ 
++TEST_F(HubMap, EachDestinationOffersItsOwnPlaceAndTheSpawnOffersNone) {
++    EXPECT_FALSE(hub->placeInReach());
++    for (const Place place : kPlaces) {
++        hub->walker().teleport(*hub->destination(mapName(place)));
++        EXPECT_EQ(hub->placeInReach(), place) << mapName(place);
++    }
++}
++
+ TEST_F(HubMap, TheShoreKeepsYouOnTheIsland) {
+     const SDL_FPoint s = hub->walker().feet();
+     for (const auto& [i, j] : walkable()) {
+diff --git a/tests/system/MenuNavigationTest.cpp b/tests/system/MenuNavigationTest.cpp
+index 1da09ab..808d3df 100644
+--- a/tests/system/MenuNavigationTest.cpp
++++ b/tests/system/MenuNavigationTest.cpp
+@@ -106,6 +106,16 @@ struct GameTestAccess {
+     SDL_FPoint hubFeet() const {
+         return game->hub_->walker().feet();
+     }
++    // Stands the panda at a place's destination point.
++    void standAt(const char* place) {
++        const auto at = game->hub_->destination(place);
++        ASSERT_TRUE(at) << place;
++        game->hub_->walker().teleport(*at);
++    }
++    void visit(const char* place) {
++        standAt(place);
++        key(SDL_SCANCODE_E);
++    }
+     void hold(SDL_Scancode sc, int ticks) {
+         SDL_Event e{};
+         e.type = SDL_EVENT_KEY_DOWN;
+@@ -138,6 +148,7 @@ struct GameTestAccess {
+     bool vsync() const { return game->settings_.vsync; }
+     bool capturing() const { return game->capturing_; }
+     bool running() const { return game->running_; }
++    const std::vector<MenuItem>& rows() const { return game->menu_.items(); }
+     bool inLevel() const { return game->session_ != nullptr; }
+     ProgressState& progress() { return game->progress_; }
+     Settings& settings() { return game->settings_; }
+@@ -181,11 +192,10 @@ TEST_F(HubFlow, TheGameStartsOnTheIslandAndEscTogglesThePauseMenu) {
+ 
+ TEST_F(HubFlow, EveryScreenEscapesBackToTheIsland) {
+     g.openMenu();
+-    for (const char* row : {"New Game", "Inventory", "Settings", "Set sail"}) {
++    for (const char* row : {"New Game", "Inventory", "Settings"}) {
+         g.click(row);
+         ASSERT_NE(g.state(), State::Paused) << row;
+         g.key(SDL_SCANCODE_ESCAPE);
+-        if (g.state() == State::Hub) g.openMenu(); // the world list closes to the island
+         EXPECT_EQ(g.state(), State::Paused) << row;
+     }
+     g.key(SDL_SCANCODE_ESCAPE);
+@@ -295,7 +305,8 @@ TEST_F(MenuNavigation, ArrowsAndEnterWorkBeforeAndAfterTheMouse) {
+ }
+ 
+ TEST_F(MenuNavigation, ALockedRowCannotBeActivated) {
+-    g.click("Set sail");
++    g.key(SDL_SCANCODE_ESCAPE); // close the pause menu
++    g.visit("boat");
+     g.click("The Forgotten Bamboo Forest");
+     g.click("Level 02"); // locked until level 1 is done
+     EXPECT_EQ(g.state(), State::LevelSelect);
+@@ -357,7 +368,8 @@ TEST_F(MenuNavigation, ALetterboxedWindowStillHitsTheRightRow) {
+ }
+ 
+ TEST_F(MenuNavigation, TheMouseAloneCanReachALevelAndComeBack) {
+-    g.click("Set sail");
++    g.key(SDL_SCANCODE_ESCAPE);
++    g.visit("boat");
+     ASSERT_EQ(g.state(), State::WorldSelect);
+     g.click("The Forgotten Bamboo Forest");
+     ASSERT_EQ(g.state(), State::LevelSelect);
+@@ -403,3 +415,40 @@ TEST_F(MenuNavigation, LevelCompleteButtonsWorkWithTheMouse) {
+     g.click("Level select");
+     EXPECT_EQ(g.state(), State::LevelSelect);
+ }
++
++TEST_F(HubFlow, TheInteractKeyDoesNothingInTheOpen) {
++    g.key(SDL_SCANCODE_E);
++    g.key(SDL_SCANCODE_RETURN);
++    EXPECT_EQ(g.state(), State::Hub);
++}
++
++TEST_F(HubFlow, EachPlaceOpensItsOwnScreenAndClosesBackToTheIsland) {
++    const std::pair<const char*, State> places[] = {{"colosseum", State::Colosseum},
++                                                    {"shop", State::Shop},
++                                                    {"ancient", State::Ancient},
++                                                    {"boat", State::WorldSelect}};
++    for (const auto& [name, screen] : places) {
++        g.visit(name);
++        ASSERT_EQ(g.state(), screen) << name;
++        g.key(SDL_SCANCODE_ESCAPE);
++        EXPECT_EQ(g.state(), State::Hub) << name << " by Esc";
++        g.visit(name);
++        g.click(screen == State::Colosseum || screen == State::Ancient ? "Leave" : "Back");
++        EXPECT_EQ(g.state(), State::Hub) << name << " by mouse";
++    }
++}
++
++TEST_F(HubFlow, TheShopSellsForCoinsAndSavesThePurchase) {
++    g.progress().recordCoin("bamboo_forest", 1, 1, 50);
++    g.visit("shop");
++    g.click("Jade Fur");
++    EXPECT_TRUE(g.progress().ownsCosmetic("jade"));
++    EXPECT_EQ(g.progress().coins(), 38);
++    EXPECT_EQ(SaveFile(dir / "save.json").load().data.progress.coins(), 38);
++}
++
++TEST_F(HubFlow, TheInventoryNoLongerSellsThings) {
++    g.openMenu();
++    g.click("Inventory");
++    for (const MenuItem& item : g.rows()) EXPECT_NE(item.label, "Coin shop");
++}
+diff --git a/tests/unit/hub/InteractionTest.cpp b/tests/unit/hub/InteractionTest.cpp
+new file mode 100644
+index 0000000..4cac954
+--- /dev/null
++++ b/tests/unit/hub/InteractionTest.cpp
+@@ -0,0 +1,20 @@
++// Unit: which HUB place the panda can use from where it stands.
++#include "hub/Interaction.hpp"
++
++#include <gtest/gtest.h>
++
++#include <vector>
++
++using namespace pp::hub;
++
++TEST(Interaction, APlaceIsUsableOnlyWithinReach) {
++    const std::vector<PlacePoint> points{{Place::Shop, {100.f, 100.f}}};
++    EXPECT_EQ(placeInReach({100.f, 100.f + kReach}, points), Place::Shop);
++    EXPECT_FALSE(placeInReach({100.f, 101.f + kReach}, points));
++}
++
++TEST(Interaction, TheNearestPlaceWins) {
++    const std::vector<PlacePoint> points{{Place::Shop, {0.f, 0.f}}, {Place::Boat, {40.f, 0.f}}};
++    EXPECT_EQ(placeInReach({30.f, 0.f}, points), Place::Boat);
++    EXPECT_EQ(placeInReach({10.f, 0.f}, points), Place::Shop);
++}
+diff --git a/tests/unit/ui/PauseScreenTest.cpp b/tests/unit/ui/PauseScreenTest.cpp
+index 8c02ea3..59cd8c6 100644
+--- a/tests/unit/ui/PauseScreenTest.cpp
++++ b/tests/unit/ui/PauseScreenTest.cpp
+@@ -19,9 +19,9 @@ std::vector<std::string> labels(const std::vector<MenuItem>& items) {
+ 
+ } // namespace
+ 
+-TEST(PauseScreen, TheHubMenuHasTheFourOptionsPlusTravelAndQuit) {
++TEST(PauseScreen, TheHubMenuHasTheFourOptionsPlusQuit) {
+     EXPECT_EQ(labels(screens::pauseItems(false)),
+-              (std::vector<std::string>{"Continue", "New Game", "Inventory", "Settings", "Set sail", "Quit"}));
++              (std::vector<std::string>{"Continue", "New Game", "Inventory", "Settings", "Quit"}));
+ }
+ 
+ TEST(PauseScreen, TheLevelMenuCannotStartANewGame) {
+diff --git a/tests/unit/ui/PlaceScreensTest.cpp b/tests/unit/ui/PlaceScreensTest.cpp
+new file mode 100644
+index 0000000..77992e9
+--- /dev/null
++++ b/tests/unit/ui/PlaceScreensTest.cpp
+@@ -0,0 +1,27 @@
++// Unit: what the Colosseum and the Ancient show.
++#include "ui/screens/PlaceScreens.hpp"
++
++#include "TestSupport.hpp"
++
++#include <gtest/gtest.h>
++
++using namespace pp;
++
++TEST(PlaceScreens, TheColosseumOpensAfterTheSecondIsland) {
++    const WorldDatabase worlds = WorldDatabase::load(test::assetPath("data/worlds.json"));
++    ProgressState progress;
++    progress.addMapPiece(worlds.worlds()[0].mapPiece);
++    EXPECT_FALSE(screens::colosseumOpen(progress, worlds));
++    progress.addMapPiece(worlds.worlds()[1].mapPiece);
++    EXPECT_TRUE(screens::colosseumOpen(progress, worlds));
++}
++
++TEST(PlaceScreens, TheAncientShowsTheBalanceAndTheCollection) {
++    ProgressState progress;
++    progress.addRelic("jade_charm");
++    progress.addRelic("master_seal");
++    ASSERT_TRUE(progress.spendRelics(1));
++    const auto lines = screens::ancientLines(progress, 3);
++    EXPECT_EQ(lines[0], "Relics to offer: 1");
++    EXPECT_EQ(lines[1], "Relics found: 2/3");
++}
+diff --git a/tools/make_sample_content.py b/tools/make_sample_content.py
+index 1da6870..55ceeb0 100644
+--- a/tools/make_sample_content.py
++++ b/tools/make_sample_content.py
+@@ -655,7 +655,7 @@ def write_hub():
+         add(rect_obj(0, name, "Landmark", px(x), px(y), px(w), px(h)))
+     # Where each destination is used from (interactions arrive in Phase 6).
+     for name, x, y in (("monument", 20, 15.6), ("colosseum", 20, 4.6), ("shop", 33.5, 14.6),
+-                       ("ancient", 20, 24.6), ("boat", 2.6, 15.6)):
++                       ("ancient", 20, 24.6), ("boat", 4.2, 15.6)):
+         add(point_obj(0, name, "Destination", px(x), px(y)))
+ 
+     def layer(lid, name, solid, keep):
+     

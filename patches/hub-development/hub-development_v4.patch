@@ -1,0 +1,3778 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 2918d6a..7ae6734 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -132,6 +132,8 @@ add_library(paperpanda_core STATIC
+   src/ui/screens/ScreenText.cpp
+   src/ui/screens/SettingsScreens.cpp
+   src/ui/Navigator.cpp
++  src/hub/TopDownWalker.cpp
++  src/hub/HubSession.cpp
+   src/gameplay/BossDef.cpp
+   src/gameplay/Boss.cpp
+   src/gameplay/Projectile.cpp
+diff --git a/assets/hub/hub.tmj b/assets/hub/hub.tmj
+new file mode 100644
+index 0000000..cee214d
+--- /dev/null
++++ b/assets/hub/hub.tmj
+@@ -0,0 +1,2609 @@
++{
++ "compressionlevel": -1,
++ "infinite": false,
++ "width": 40,
++ "height": 30,
++ "tilewidth": 32,
++ "tileheight": 32,
++ "orientation": "orthogonal",
++ "renderorder": "right-down",
++ "type": "map",
++ "version": "1.10",
++ "tiledversion": "1.10.2",
++ "nextlayerid": 4,
++ "nextobjectid": 12,
++ "properties": [
++  {
++   "name": "noExit",
++   "type": "bool",
++   "value": true
++  }
++ ],
++ "tilesets": [
++  {
++   "firstgid": 1,
++   "source": "../tilesets/hub.tsj"
++  }
++ ],
++ "layers": [
++  {
++   "id": 1,
++   "name": "Ground",
++   "type": "tilelayer",
++   "x": 0,
++   "y": 0,
++   "width": 40,
++   "height": 30,
++   "opacity": 1,
++   "visible": true,
++   "properties": [
++    {
++     "name": "solid",
++     "type": "bool",
++     "value": false
++    }
++   ],
++   "data": [
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    1,
++    1,
++    2,
++    1,
++    1,
++    1,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    1,
++    1,
++    1,
++    1,
++    1,
++    2,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    2,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    2,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    3,
++    3,
++    3,
++    3,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    0,
++    1,
++    1,
++    1,
++    3,
++    3,
++    3,
++    3,
++    1,
++    1,
++    1,
++    1,
++    1,
++    0,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    2,
++    1,
++    0,
++    0,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    3,
++    3,
++    3,
++    3,
++    1,
++    1,
++    2,
++    1,
++    1,
++    1,
++    1,
++    0,
++    0,
++    1,
++    1,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    1,
++    1,
++    0,
++    2,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    3,
++    3,
++    3,
++    3,
++    1,
++    1,
++    1,
++    1,
++    1,
++    2,
++    1,
++    1,
++    0,
++    1,
++    1,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    2,
++    1,
++    1,
++    1,
++    1,
++    3,
++    3,
++    3,
++    3,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    2,
++    1,
++    1,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    1,
++    1,
++    1,
++    1,
++    1,
++    4,
++    4,
++    4,
++    4,
++    4,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    1,
++    1,
++    1,
++    1,
++    1,
++    4,
++    4,
++    4,
++    4,
++    4,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    2,
++    1,
++    1,
++    3,
++    3,
++    3,
++    3,
++    3,
++    3,
++    3,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    3,
++    3,
++    3,
++    3,
++    3,
++    4,
++    4,
++    4,
++    4,
++    4,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    7,
++    7,
++    7,
++    7,
++    7,
++    7,
++    3,
++    3,
++    3,
++    3,
++    3,
++    3,
++    3,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    3,
++    3,
++    3,
++    3,
++    3,
++    4,
++    4,
++    4,
++    4,
++    4,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    7,
++    7,
++    7,
++    7,
++    7,
++    7,
++    3,
++    3,
++    3,
++    3,
++    3,
++    3,
++    3,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    3,
++    3,
++    3,
++    3,
++    3,
++    4,
++    4,
++    4,
++    4,
++    4,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    1,
++    1,
++    3,
++    3,
++    3,
++    3,
++    3,
++    3,
++    3,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    3,
++    3,
++    3,
++    3,
++    3,
++    4,
++    4,
++    4,
++    4,
++    4,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    1,
++    1,
++    1,
++    1,
++    1,
++    4,
++    4,
++    4,
++    4,
++    4,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    2,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    3,
++    3,
++    3,
++    3,
++    1,
++    2,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    1,
++    1,
++    2,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    3,
++    3,
++    3,
++    3,
++    1,
++    1,
++    1,
++    1,
++    2,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    1,
++    1,
++    0,
++    1,
++    1,
++    2,
++    1,
++    1,
++    1,
++    1,
++    1,
++    3,
++    3,
++    3,
++    3,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    0,
++    0,
++    1,
++    1,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    1,
++    1,
++    1,
++    0,
++    1,
++    1,
++    0,
++    1,
++    2,
++    1,
++    1,
++    3,
++    3,
++    3,
++    3,
++    1,
++    1,
++    1,
++    1,
++    0,
++    1,
++    1,
++    1,
++    1,
++    1,
++    2,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    2,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    1,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    4,
++    1,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0
++   ]
++  },
++  {
++   "id": 2,
++   "name": "Blocking",
++   "type": "tilelayer",
++   "x": 0,
++   "y": 0,
++   "width": 40,
++   "height": 30,
++   "opacity": 1,
++   "visible": true,
++   "properties": [
++    {
++     "name": "solid",
++     "type": "bool",
++     "value": true
++    }
++   ],
++   "data": [
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    6,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    6,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    6,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    6,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    6,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    6,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    6,
++    0,
++    0,
++    0,
++    0,
++    6,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    6,
++    0,
++    0,
++    0,
++    0,
++    6,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    6,
++    0,
++    0,
++    0,
++    0,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    0,
++    0,
++    0,
++    0,
++    6,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    6,
++    0,
++    0,
++    0,
++    0,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    6,
++    0,
++    0,
++    0,
++    0,
++    6,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    0,
++    0,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    6,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    6,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    6,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    6,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    6,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    6,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    0,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5,
++    5
++   ]
++  },
++  {
++   "id": 3,
++   "name": "Objects",
++   "type": "objectgroup",
++   "draworder": "topdown",
++   "opacity": 1,
++   "visible": true,
++   "x": 0,
++   "y": 0,
++   "objects": [
++    {
++     "id": 1,
++     "name": "spawn",
++     "class": "PlayerSpawn",
++     "point": true,
++     "x": 640,
++     "y": 560,
++     "width": 0,
++     "height": 0,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 2,
++     "name": "monument",
++     "class": "Landmark",
++     "x": 608,
++     "y": 416,
++     "width": 64,
++     "height": 64,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 3,
++     "name": "colosseum",
++     "class": "Landmark",
++     "x": 544,
++     "y": 64,
++     "width": 192,
++     "height": 64,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 4,
++     "name": "shop",
++     "class": "Landmark",
++     "x": 1024,
++     "y": 368,
++     "width": 96,
++     "height": 80,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 5,
++     "name": "ancient",
++     "class": "Landmark",
++     "x": 592,
++     "y": 800,
++     "width": 96,
++     "height": 48,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 6,
++     "name": "boat",
++     "class": "Landmark",
++     "x": 8,
++     "y": 508,
++     "width": 128,
++     "height": 51,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 7,
++     "name": "monument",
++     "class": "Destination",
++     "point": true,
++     "x": 640,
++     "y": 499,
++     "width": 0,
++     "height": 0,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 8,
++     "name": "colosseum",
++     "class": "Destination",
++     "point": true,
++     "x": 640,
++     "y": 147,
++     "width": 0,
++     "height": 0,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 9,
++     "name": "shop",
++     "class": "Destination",
++     "point": true,
++     "x": 1072,
++     "y": 467,
++     "width": 0,
++     "height": 0,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 10,
++     "name": "ancient",
++     "class": "Destination",
++     "point": true,
++     "x": 640,
++     "y": 787,
++     "width": 0,
++     "height": 0,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 11,
++     "name": "boat",
++     "class": "Destination",
++     "point": true,
++     "x": 83,
++     "y": 499,
++     "width": 0,
++     "height": 0,
++     "rotation": 0,
++     "visible": true
++    }
++   ]
++  }
++ ]
++}
+\ No newline at end of file
+diff --git a/assets/sprites/panda_hub.png b/assets/sprites/panda_hub.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..d077e4196c034bee30e98c51d79265e039f26b63
+GIT binary patch
+literal 1154
+zcmV-|1bzF7P)<h;3K|Lk000e1NJLTq00AHX001Be1^@s6vh<}i000C@Nkl<Zc-rlq
+zJ&qJH5QY07XafQQwBd*&a0o(9vM~Vx2SS8Ih!YSJB9V}SW+bnS<)5-$<@c(`EjifP
+z?*6Ktt6u-j&v8_iS1(@v4ddusX0{F6Umo8)kDmR^Y|Fym`s4M_X(`>;$TpH(B>9YN
+zL&rxJKrVr>AIT_f>xIAd$Lr5v0Hs`7TGY02!ABNAErIL!^ZRFY)V7txfaY)g@%l3w
+zz>g0fZ$qL(X&V=O)&gvCC2@G>Z~fQs*$tpa1DAZZ0_^41;_%4d`mg1)8i0ldF8B-u
+z5Muatxm3rm&u?#|wchAG2n64Y{+}LR|2J0aZ^>scfN(h{$uF(PTuqLc4~&mCfDnTg
+zf3)~ee1-;W<=?}%(0>JgWdo-7k<vWR&Zld@>yaZZve9wfSMSjW$wxQfJ?f8az}j4|
+z&;ZS+Ex^+K4C#H3_<tVxEc)k0j!_%Td{zU9&%k=?E&hK?12mu70HjZYTI+e`vl>7s
+z(l{2ce1--rJ<^x-T3BLM?saCq3j@d{T1xmVd`|{Yi$Rkgn}k;WECwJwu$+y*4d4U@
+zgfak$30UxRXM?i_glNDVw}+prx7_Qje7XjVW01ZRwI;~uQxFs%Z2+wpQg+J(X7rcj
+z-pXHMK1>E6ISXsmTUwW`vmYd%+5l>knTn)w`Nzn&Za@tKs+o`$zm&VS0U;W&^ubl>
+zWnfxwF~9c`6v3x!K<TB3=FL|oe#?NQ&95Cp%>;5rpsBxvJ8FJ(4Va1H``0gBLt_r0
+ze6#_?g;Cmf>wm}Og5=i>K-z@b`q%hr44V44j4w4mt@&p#fDnU(nY)p$r2&MGHh>Vr
+z<I~e^v<xq-r^QC|V~u;7&`SRn|GJK*0i}=0C2vj8o_`ht2y@V?L+#w*d~^fGiKj8-
+z{??2E&5vW~X+lf=rNc`9m3)Q<Y-zCa0KA-!Y`|LLHS^Po0nJA@;0)VZe<l-LeE`m}
+z<9ktv+)enN44|~$?6={~@;x`82H#45787PPfDnUwKC=PT&b;o0@4)~(^VtnR`wQ6U
+z_$&<=f6BOL1pdsIF=_C<8^FEl&tw3Sd@W*t^0f+Z=F6bY&;T<UZ2fWidozGs3~u=>
+z1$Z3~@7@m$t*_%m^0)pNK7#?|Gzc8)ywf<A^UqL#8o!Mdi+_&>c(3}y8*sva;usJH
+z6wm#knLMfi!uIhKhSog~?e{^9@XumE_ozR-0gwC-6vSt@xhH-W_o3oBXz^9&KKFss
+zo&wN10+v4TT6_IaUPky9`EUK#>7QfQ8qlKYdw(0Qw7%s$SkC)Y0jx?I*#N61W9yI8
+zzhwlLXB|EJUZKY}plv`~e+LGnb?>ET-wXz1VnVH7>s-}<mOq0#E4sx85V!vP`dex+
+zvhP)TEIkuqXaMBtAnder>rbygn*ps_mdDn*`DN+2BXN1<Z2f)dZyg&tZ|m6p0o~Z<
+U*I8MQq5uE@07*qoM6N<$g363OL;wH)
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/tilesets/hub.tsj b/assets/tilesets/hub.tsj
+new file mode 100644
+index 0000000..0571ba3
+--- /dev/null
++++ b/assets/tilesets/hub.tsj
+@@ -0,0 +1,15 @@
++{
++ "columns": 7,
++ "image": "hub_tiles.png",
++ "imageheight": 32,
++ "imagewidth": 224,
++ "margin": 0,
++ "spacing": 0,
++ "name": "hub",
++ "tilecount": 7,
++ "tilewidth": 32,
++ "tileheight": 32,
++ "type": "tileset",
++ "version": "1.10",
++ "tiledversion": "1.10.2"
++}
+\ No newline at end of file
+diff --git a/assets/tilesets/hub_tiles.png b/assets/tilesets/hub_tiles.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..3ea547a3fcfe34694686b7f5f6b575c08821a99e
+GIT binary patch
+literal 832
+zcmV-G1Hb%<P)<h;3K|Lk000e1NJLTq007_s001Be1^@s63&nI*0009ANkl<Zc%1Fq
+zp-uxq5C-5r2?{|75`iEMK@cRGASww8fkF||M<7)Q1PVn6f=57AAb17@ir`DyWJ$Z(
+z>(0*1-p=0r;ul=+rU!c;v%S3zt{=~4^IY7WEaHCl6MJ1d((|FdK7Ab*&G`04oR{Y(
+zc8<pnMbq|p``bqcTSYSf!14ekfB;bT`s93AG=ruSj{PEBkh!39kE23)yT4o{6<F*z
+z0OXJJ=Hbrl=xX>M&h-I+nE-xGXoCxYs~{%tpQKQM#p<Mt@$P6ZDV+pZL+1Egv;a22
+zqNWyrmOG#ZKtB$`{`N*|=$7BBa{!m|Q4j(k02b|l(kW$AH0u3+f3WIHIv^E}6f6L)
+z0_0qWl+S>%dH}cvp9`lx_cI^>+5kwwrLj+OfLu7*`!(Tn$#q^@u(<na0F=ZEK+g0s
+zge$d<nRP%*07D%R0Bv<Z$(>P6fXm_3G1mcO7qZrND#G07qcz2hLF*bot+??h)d2yJ
+z7y#@xK!2Qi`x#IQC-pe3_sRVvOzM;q0Mn+R{`lnvXnq|K00FR10L^v4To=4{r01o*
+z+>i<t0K?-F!xdVp;7nx!5CBa9wDK${07fo!?d@#=^|x!oOAWpc7#^1pE`J=?;i4|+
+zn_CA2!1e)J>VSO%SWO3{0?NJYAgL32tW9f5$(_mqV0gSki|l?v`^4(_uLEF9b()?n
+z1wgw1Id?c?b*cxL3rbGFp=V1|0ZO6y$GZSvc>FjwVK{Xh1as?vH30mXo|5ZGJ0JkA
+zM*CUN(g3UNfTc3W=R!S3@)<B!Y6V!j18VI9fI@t!2mufPO#!ra(<D~kg^SOxqdmn;
+zt%L6ahOeJoH(~r5#n%CA1vuZv>3m%T*o6*Q3SjXLm<tkhxq|wBxt2eqfTR!sFgz~O
+zn=sWb!~<Zz0a|(%blpO{!_~CUGQf3p%mM6Mq`+d(V%x0&Y&%W=IAdQU3hk3p#|K#L
+zI$-SqKmat^0sTKruBmCM_t66A152H{_8nl`*8u<mAOHg3fBpbo`w`0SoI_Or0000<
+KMNUMnLSTZ6VsFO)
+
+literal 0
+HcmV?d00001
+
+diff --git a/docs/HUB_ROADMAP.md b/docs/HUB_ROADMAP.md
+new file mode 100644
+index 0000000..1238c20
+--- /dev/null
++++ b/docs/HUB_ROADMAP.md
+@@ -0,0 +1,70 @@
++# HUB and adventure map roadmap
++
++Every phase delivers code, tests, a verified patch, apply instructions, results and a commit
++message. Save changes ship with the feature that needs them.
++
++## Status
++
++| Phase | Summary | Needs | Status |
++|---|---|---|---|
++| 1 | Remove mouse combat | - | Done |
++| 2 | Shared keyboard and mouse navigation | 1 | Done |
++| 3 | Screen structure and progression data | 2 | Done |
++| 4 | HUB world | 3 | Done |
++| 5 | Pause menu, New Game and Settings | 4 | Next |
++| 6 | Destinations and interactions | 5 | To do |
++| 7 | Adventure map | 6 | To do |
++| 8 | Level selection and level flow | 7 | To do |
++| 9 | Inventory and equipment | 3, 5 | To do |
++| 10 | Polish and full integration | all | To do |
++
++## Phase 4: HUB world (done)
++
++- The game starts on the island (`assets/hub/hub.tmj`, written by `write_hub()` in
++  `tools/make_sample_content.py`).
++- Walk in four directions and diagonally with WASD or the arrows. Water, bamboo and landmarks
++  are solid. The camera follows and stops at the map edge.
++- Monument in the middle; Colosseum north, Item Shop east, Ancient south, boat west. Nothing
++  can be used yet: each has a `Destination` point for Phase 6.
++- Temporary until Phase 5: Esc opens the old main menu, and Esc there returns to the island.
++  Finishing or quitting a level still goes to level select.
++- Tests: `TopDownWalkerTest`, `HubSessionTest`, `HubFlow` in the system suite.
++
++## Phase 5: Pause menu, New Game and Settings
++
++Continue, New Game with confirmation, Inventory (the existing screen for now), Settings, plus
++Quit as a fifth option. Pausing in a level can return to the HUB. New: `ui/screens/PauseScreen`.
++Done when no screen can trap you.
++
++## Phase 6: Destinations and interactions
++
++Colosseum (locked until Island 2 is complete), Item Shop with the existing items, Ancient showing
++relics, and the boat, all on the interact key. New: `hub/Interaction`. The boat opens a
++temporary world list.
++
++## Phase 7: Adventure map
++
++Illustrated map with eight islands, map pieces, arrow navigation, hover and locked states.
++New: `ui/screens/MapScreen`.
++
++## Phase 8: Level selection and level flow
++
++Themed five-level screen, boss styling, next level or return to the HUB, map piece reward.
++New: `ui/screens/LevelSelectScreen`.
++
++## Phase 9: Inventory and equipment
++
++Melee, ranged, magic and skin tabs driven by the catalogs; magic starts empty. Equipped choices
++survive a restart and apply in levels. New: `ui/screens/InventoryScreen`.
++
++## Phase 10: Polish and full integration
++
++HUB art, transitions, sounds, documentation, window-size checks, and a full-flow system test with
++keyboard only and mouse only.
++
++## Defaults in use
++
++- HUB movement: WASD and arrows both walk.
++- Relics: you keep each one; the Ancient spends a balance of found minus spent.
++- Islands 6 to 8 are locked placeholders until named.
++- New Game resets coins, relics, upgrades, weapons and skins, but not settings or controls.
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index dacbfce..5769eeb 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -21,6 +21,8 @@ namespace pp {
+ 
+ namespace {
+ constexpr const char* kPandaSheetPath = "assets/sprites/panda.png";
++constexpr const char* kHubSheetPath = "assets/sprites/panda_hub.png";
++constexpr const char* kHubMapPath = "assets/hub/hub.tmj";
+ constexpr const char* kWorldsPath = "assets/data/worlds.json";
+ constexpr const char* kAnimationsPath = "assets/data/panda_animations.json";
+ constexpr const char* kWeaponsPath = "assets/data/weapons.json";
+@@ -89,6 +91,11 @@ Game::Game(std::filesystem::path savePath) {
+   }
+ 
+   worlds_ = WorldDatabase::load(kWorldsPath);
++  hubSheet_ = renderer_->loadSpriteSheet(kHubSheetPath, 32, 32);
++  if (hubSheet_.columns() < hub::HubSession::kSpriteFrames) {
++    throw std::runtime_error(std::string(kHubSheetPath) + " has too few frames");
++  }
++  hub_ = std::make_unique<hub::HubSession>(*renderer_, kHubMapPath);
+ 
+   save_ = SaveFile(savePath.empty() ? SaveFile::defaultPath() : std::move(savePath));
+   std::fprintf(stderr, "Save file: %s\n", save_.path().string().c_str());
+@@ -105,13 +112,19 @@ Game::Game(std::filesystem::path savePath) {
+   }
+   applyCosmetic();
+   applySettings();
+-  enterMenu(State::MainMenu);
++  if (!loaded.message.empty()) {  // e.g. a recovered save: say so where the game starts
++    toastMessage_ = loaded.message;
++    toastTime_ = 8.f;
++  }
++  enterHub();
+ }
+ 
+ Game::~Game() {
+   audio_.shutdown();  // the audio stream must close before SDL_Quit
+   backdrop_.reset();
+   session_.reset();             // level textures + physics bodies first
++  hub_.reset();
++  hubSheet_ = SpriteSheet{};
+   pandaSheet_ = SpriteSheet{};  // then our textures, while the renderer is alive
+   renderer_.reset();
+   window_.reset();
+@@ -236,6 +249,7 @@ void Game::applyCosmetic() {
+   SDL_Color tint{255, 255, 255, 255};
+   if (const CosmeticDef* c = items_.cosmetic(progress_.equippedCosmetic())) tint = c->tint;
+   renderer_->setSpriteTint(pandaSheet_, tint);
++  renderer_->setSpriteTint(hubSheet_, tint);
+ }
+ 
+ void Game::equipCosmetic(int row) {
+@@ -330,6 +344,17 @@ int Game::firstOpenLevel(std::size_t worldIndex) const {
+   return std::max(firstEnabled, 0);
+ }
+ 
++void Game::enterHub() {
++  if (saveDirty_) saveGame();
++  backdrop_.reset();
++  session_.reset();
++  state_ = State::Hub;
++  nav_.reset();
++  camera_.setBounds(hub_->widthPx(), hub_->heightPx());
++  camera_.snapTo(hub_->focus().x, hub_->focus().y);
++  SDL_SetWindowTitle(window_.get(), "Paper Panda");
++}
++
+ void Game::enterMenu(State menuState, int selected) {
+   if (!isMenu(menuState) && menuState != State::Paused) return;
+   const int scroll = menuState == state_ ? menu_.first() : 0;  // a rebuilt screen stays put
+@@ -405,7 +430,7 @@ void Game::updateMenu() {
+   switch (state_) {
+     case State::MainMenu:
+       if (back) {
+-        running_ = false;
++        enterHub();
+       } else if (confirm) {
+         switch (menu_.selected()) {
+           case 0: continueGame(); break;
+@@ -786,6 +811,17 @@ void Game::update(float dt) {
+     return;
+   }
+ 
++  if (state_ == State::Hub) {
++    // Until the pause menu (Phase 5), Esc opens the main menu; Esc there comes back.
++    if (input_.pressed(Action::Pause) || input_.keyPressed(SDL_SCANCODE_ESCAPE)) {
++      audio_.play(Sfx::MenuBack);
++      enterMenu(State::MainMenu);
++    } else {
++      hub_->update(input_, dt);
++    }
++    return;
++  }
++
+   if (input_.pressed(Action::Pause) || input_.keyPressed(SDL_SCANCODE_ESCAPE)) {
+     if (state_ == State::Playing) {
+       clearHitStop();
+@@ -920,6 +956,11 @@ void Game::update(float dt) {
+ }
+ 
+ void Game::updateCamera(float alpha, float frameDt) {
++  if (state_ == State::Hub) {
++    camera_.follow(hub_->focus().x, hub_->focus().y, frameDt);
++    camera_.updateShake(frameDt);
++    return;
++  }
+   if (!session_) return;
+   if (backdrop_ && state_ != State::Paused) backdrop_->update(frameDt);
+   const SDL_FPoint c = session_->player().renderCenter(alpha);
+@@ -1000,7 +1041,7 @@ void Game::renderMenu(Renderer& r) {
+   switch (state_) {
+     case State::MainMenu:
+       title = "PAPER PANDA";
+-      footer = "Arrows or mouse: move   Enter or click: select   Esc: quit";
++      footer = "Arrows or mouse: move   Enter or click: select   Esc: island";
+       break;
+     case State::WorldSelect:
+       title = "SELECT WORLD";
+@@ -1061,6 +1102,18 @@ void Game::render(float alpha) {
+   Renderer& r = *renderer_;
+   r.beginFrame({235, 225, 200, 255});  // paper-ish background
+ 
++  if (state_ == State::Hub) {
++    hub_->render(r, camera_, hubSheet_);
++    r.drawLabel(8.f, static_cast<float>(kLogicalH) - 14.f, "Esc: menu");
++    if (toastTime_ > 0.f) {
++      r.drawLabel((static_cast<float>(kLogicalW) - static_cast<float>(toastMessage_.size() * 8)) * 0.5f,
++                  14.f, toastMessage_);
++    }
++    renderCounters(r);
++    r.endFrame();
++    return;
++  }
++
+   if (isMenu(state_) || !session_) {
+     renderMenu(r);
+     renderCounters(r);
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index 05569b8..97e4e23 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -6,6 +6,7 @@
+ #include "gameplay/EnemyDef.hpp"
+ #include "gameplay/Loadout.hpp"
+ #include "gameplay/PlayerData.hpp"
++#include "hub/HubSession.hpp"
+ #include "input/InputManager.hpp"
+ #include "progress/Items.hpp"
+ #include "progress/ProgressState.hpp"
+@@ -55,6 +56,8 @@ class Game {
+         Inventory,
+         Shop,
+         Cosmetics,
++        // Walking the HUB island
++        Hub,
+         // In a level
+         Playing,
+         Paused,
+@@ -90,6 +93,8 @@ class Game {
+     std::string overlayTitle() const;
+     std::vector<std::string> overlayLines() const;
+ 
++    void enterHub();
++
+     // Menus
+     void enterMenu(State menuState, int selected = 0);
+     void continueGame();
+@@ -126,6 +131,7 @@ class Game {
+     std::unique_ptr<SDL_Window, SdlDeleter> window_;
+     std::unique_ptr<Renderer> renderer_;
+     SpriteSheet pandaSheet_;
++    SpriteSheet hubSheet_; // the panda seen from the front, back and side
+     WorldDatabase worlds_;
+     PlayerData playerData_;
+     EnemyDatabase enemies_;
+@@ -140,6 +146,7 @@ class Game {
+     bool musicDucked_ = false;
+     float hitStop_ = 0.f; // remaining impact freeze (seconds)
+     ThemeDatabase themes_;
++    std::unique_ptr<hub::HubSession> hub_;  // kept, so you return to where you stood
+     std::unique_ptr<LevelSession> session_; // null while in the menus
+     std::unique_ptr<Backdrop> backdrop_;    // null in menus and when no theme applies
+ 
+@@ -148,7 +155,7 @@ class Game {
+     MenuList menu_;
+     Navigator nav_;
+     std::string menuMessage_;
+-    State state_ = State::MainMenu;
++    State state_ = State::Hub;
+     State settingsReturn_ = State::MainMenu; // where Back from Settings goes
+     bool capturing_ = false;                 // waiting for a key to bind
+     Action captureAction_ = Action::Jump;
+diff --git a/src/hub/HubSession.cpp b/src/hub/HubSession.cpp
+new file mode 100644
+index 0000000..a9d4867
+--- /dev/null
++++ b/src/hub/HubSession.cpp
+@@ -0,0 +1,119 @@
++#include "hub/HubSession.hpp"
++
++#include "world/TiledMap.hpp"
++
++#include <algorithm>
++#include <stdexcept>
++
++namespace pp::hub {
++
++namespace {
++
++constexpr SDL_Color kEdge{42, 34, 40, 255};
++
++// A filled block with a dark outline.
++void block(Renderer& r, const Camera& cam, float x, float y, float w, float h, SDL_Color c) {
++    r.fillRect({x - 2.f, y - 2.f, w + 4.f, h + 4.f}, kEdge, cam);
++    r.fillRect({x, y, w, h}, c, cam);
++}
++
++// Placeholder art. `f` is the solid footprint; roofs and masts rise above it.
++void drawLandmark(Renderer& r, const Camera& cam, const std::string& name, const SDL_FRect& f) {
++    const float x = f.x, w = f.w, base = f.y + f.h;
++    if (name == "colosseum") {
++        block(r, cam, x, base - 96.f, w, 96.f, {196, 168, 128, 255});
++        block(r, cam, x - 6.f, base - 104.f, w + 12.f, 12.f, {170, 140, 104, 255});
++        for (float a = x + 14.f; a + 22.f < x + w; a += 36.f) { // arches
++            block(r, cam, a, base - 40.f, 20.f, 40.f, {74, 56, 52, 255});
++            block(r, cam, a + 3.f, base - 76.f, 14.f, 20.f, {74, 56, 52, 255});
++        }
++    } else if (name == "shop") {
++        block(r, cam, x + 4.f, base - 52.f, w - 8.f, 52.f, {176, 124, 78, 255});
++        block(r, cam, x + 14.f, base - 30.f, 20.f, 30.f, {96, 62, 40, 255});
++        block(r, cam, x + 46.f, base - 34.f, 36.f, 18.f, {250, 220, 130, 255});
++        for (int i = 0; i < 6; ++i) // striped awning
++            block(r, cam, x - 4.f + static_cast<float>(i) * (w + 8.f) / 6.f, base - 76.f,
++                  (w + 8.f) / 6.f, 24.f,
++                  i % 2 ? SDL_Color{246, 236, 212, 255} : SDL_Color{200, 70, 60, 255});
++    } else if (name == "ancient") { // a standing shrine stone with a glowing rune
++        block(r, cam, x + 8.f, base - 14.f, w - 16.f, 14.f, {120, 118, 126, 255});
++        block(r, cam, x + 30.f, base - 76.f, w - 60.f, 62.f, {142, 140, 150, 255});
++        block(r, cam, x + 22.f, base - 86.f, w - 44.f, 12.f, {112, 110, 120, 255});
++        for (int i = 0; i < 9; ++i) { // a hollow diamond
++            const float half = static_cast<float>(i < 5 ? i : 8 - i) * 3.f;
++            for (const float side : {-half, half})
++                r.fillRect({x + w * 0.5f - 2.f + side, base - 68.f + static_cast<float>(i) * 4.f,
++                            4.f, 4.f},
++                           {170, 130, 255, 255}, cam);
++        }
++    } else if (name == "boat") {
++        block(r, cam, x + 8.f, base - 28.f, w - 16.f, 22.f, {128, 80, 48, 255});
++        block(r, cam, x + 20.f, base - 8.f, w - 40.f, 8.f, {100, 62, 38, 255});
++        block(r, cam, x + w * 0.5f, base - 104.f, 6.f, 76.f, {92, 60, 40, 255}); // mast
++        for (int i = 0; i < 5; ++i)                                              // sail
++            block(r, cam, x + w * 0.5f - 12.f - static_cast<float>(i) * 9.f,
++                  base - 96.f + static_cast<float>(i) * 12.f, 12.f + static_cast<float>(i) * 9.f,
++                  12.f, {246, 236, 212, 255});
++    } else { // the central monument: a stone plinth holding the first map piece
++        block(r, cam, x, base - 22.f, w, 22.f, {146, 142, 138, 255});
++        block(r, cam, x + 10.f, base - 46.f, w - 20.f, 24.f, {176, 172, 164, 255});
++        block(r, cam, x + 18.f, base - 76.f, w - 36.f, 26.f, {232, 208, 150, 255});
++        r.fillRect({x + 24.f, base - 70.f, 6.f, 4.f}, {150, 90, 50, 255}, cam);
++        r.fillRect({x + 30.f, base - 66.f, 6.f, 4.f}, {150, 90, 50, 255}, cam);
++        r.fillRect({x + 36.f, base - 62.f, 6.f, 6.f}, {200, 60, 50, 255}, cam);
++    }
++}
++
++} // namespace
++
++HubSession::HubSession(Renderer& renderer, const std::filesystem::path& mapFile)
++    : level_(physics_, renderer, mapFile), walker_(level_.spawnFeet()) {
++    for (const TiledObject* o : level_.objectsOfType("Landmark"))
++        landmarks_.push_back({o->name, o->bounds});
++    std::sort(landmarks_.begin(), landmarks_.end(), [](const Landmark& a, const Landmark& b) {
++        return a.footprint.y + a.footprint.h < b.footprint.y + b.footprint.h;
++    });
++    if (blocked(TopDownWalker::footprint(walker_.feet())))
++        throw std::runtime_error(mapFile.string() + ": the HUB spawn is inside something solid");
++}
++
++bool HubSession::blocked(const SDL_FRect& rect) const {
++    if (rect.y + rect.h > level_.heightPx() || level_.overlapsSolid(rect))
++        return true; // a top-down map has no open bottom edge
++    return std::any_of(landmarks_.begin(), landmarks_.end(), [&](const Landmark& l) {
++        return SDL_HasRectIntersectionFloat(&rect, &l.footprint);
++    });
++}
++
++void HubSession::update(const InputManager& in, float dt) {
++    const auto held = [&](Action move, Action arrow) { return in.down(move) || in.down(arrow); };
++    const int x = static_cast<int>(held(Action::MoveRight, Action::AttackRight)) -
++                  static_cast<int>(held(Action::MoveLeft, Action::AttackLeft));
++    const int y = static_cast<int>(held(Action::MoveDown, Action::AttackDown)) -
++                  static_cast<int>(held(Action::MoveUp, Action::AttackUp));
++    walker_.update(dt, x, y, [this](const SDL_FRect& r) { return blocked(r); });
++    level_.update(dt);
++}
++
++void HubSession::render(Renderer& r, const Camera& cam, const SpriteSheet& walker) const {
++    level_.render(r, cam);
++    const SDL_FPoint feet = walker_.feet();
++    // Whatever stands further up the screen than the panda is drawn behind it.
++    for (const Landmark& l : landmarks_)
++        if (l.footprint.y + l.footprint.h <= feet.y)
++            drawLandmark(r, cam, l.name, l.footprint);
++    r.fillRect({feet.x - 10.f, feet.y - 4.f, 20.f, 5.f}, {0, 0, 0, 70}, cam); // shadow
++    r.drawSprite(walker, walker_.frame(), feet.x - 16.f, feet.y - 30.f, walker_.flipped(), cam);
++    for (const Landmark& l : landmarks_)
++        if (l.footprint.y + l.footprint.h > feet.y)
++            drawLandmark(r, cam, l.name, l.footprint);
++}
++
++std::optional<SDL_FPoint> HubSession::destination(std::string_view name) const {
++    for (const TiledObject* o : level_.objectsOfType("Destination"))
++        if (o->name == name)
++            return SDL_FPoint{o->bounds.x, o->bounds.y};
++    return std::nullopt;
++}
++
++} // namespace pp::hub
+diff --git a/src/hub/HubSession.hpp b/src/hub/HubSession.hpp
+new file mode 100644
+index 0000000..0e4776e
+--- /dev/null
++++ b/src/hub/HubSession.hpp
+@@ -0,0 +1,57 @@
++#pragma once
++// The HUB island: a top-down map you walk around between adventures. Landmarks are solid; each
++// has a "Destination" point where its interaction will sit.
++#include "core/Camera.hpp"
++#include "hub/TopDownWalker.hpp"
++#include "input/InputManager.hpp"
++#include "physics/PhysicsWorld.hpp"
++#include "render/Renderer.hpp"
++#include "world/Level.hpp"
++
++#include <filesystem>
++#include <optional>
++#include <string>
++#include <string_view>
++#include <vector>
++
++namespace pp::hub {
++
++class HubSession {
++  public:
++    static constexpr int kSpriteFrames = 9; // see TopDownWalker::frame
++
++    HubSession(Renderer& renderer, const std::filesystem::path& mapFile);
++
++    // Walks with the move keys or the attack keys (WASD and the arrows by default).
++    void update(const InputManager& input, float dt);
++    void render(Renderer& r, const Camera& cam, const SpriteSheet& walker) const;
++
++    TopDownWalker& walker() {
++        return walker_;
++    }
++    bool blocked(const SDL_FRect& rect) const;
++    float widthPx() const {
++        return level_.widthPx();
++    }
++    float heightPx() const {
++        return level_.heightPx();
++    }
++    // What the camera follows: the middle of the panda.
++    SDL_FPoint focus() const {
++        return {walker_.feet().x, walker_.feet().y - 16.f};
++    }
++    std::optional<SDL_FPoint> destination(std::string_view name) const;
++
++  private:
++    struct Landmark {
++        std::string name;
++        SDL_FRect footprint;
++    };
++
++    PhysicsWorld physics_; // Level builds colliders in it; the HUB itself does not simulate
++    Level level_;
++    TopDownWalker walker_;
++    std::vector<Landmark> landmarks_; // sorted back to front
++};
++
++} // namespace pp::hub
+diff --git a/src/hub/TopDownWalker.cpp b/src/hub/TopDownWalker.cpp
+new file mode 100644
+index 0000000..3e6b503
+--- /dev/null
++++ b/src/hub/TopDownWalker.cpp
+@@ -0,0 +1,54 @@
++#include "hub/TopDownWalker.hpp"
++
++#include <algorithm>
++#include <cmath>
++
++namespace pp::hub {
++
++void TopDownWalker::update(float dt, int x, int y, const Blocked& blocked) {
++    moving_ = x != 0 || y != 0;
++    if (!moving_) {
++        walkTime_ = 0.f;
++        return;
++    }
++    if (x != 0) {
++        facing_ = Facing::Side;
++        flipped_ = x < 0;
++    } else {
++        facing_ = y < 0 ? Facing::Up : Facing::Down;
++        flipped_ = false;
++    }
++
++    const float length = std::sqrt(static_cast<float>(x * x + y * y)); // diagonals aren't faster
++    const float step = kSpeed * dt / length;
++    const SDL_FPoint before = feet_;
++    slide(static_cast<float>(x) * step, 0.f, blocked);
++    slide(0.f, static_cast<float>(y) * step, blocked);
++    moving_ = before.x != feet_.x || before.y != feet_.y; // no walking on the spot at a wall
++    walkTime_ = moving_ ? walkTime_ + dt : 0.f;
++}
++
++// Moves in steps of at most a pixel, so it stops flush and never jumps through anything.
++void TopDownWalker::slide(float dx, float dy, const Blocked& blocked) {
++    float left = std::fabs(dx + dy);
++    while (left > 0.f) {
++        const float step = std::min(1.f, left);
++        const SDL_FPoint next{feet_.x + (dx > 0.f   ? step
++                                         : dx < 0.f ? -step
++                                                    : 0.f),
++                              feet_.y + (dy > 0.f   ? step
++                                         : dy < 0.f ? -step
++                                                    : 0.f)};
++        if (blocked(footprint(next)))
++            return;
++        feet_ = next;
++        left -= step;
++    }
++}
++
++int TopDownWalker::frame() const {
++    const int row = facing_ == Facing::Down ? 0 : facing_ == Facing::Up ? 3 : 6;
++    return row + (moving_ ? 1 + static_cast<int>(walkTime_ * 8.f) % 2 : 0);
++}
++
++} // namespace pp::hub
+diff --git a/src/hub/TopDownWalker.hpp b/src/hub/TopDownWalker.hpp
+new file mode 100644
+index 0000000..bc3b8cb
+--- /dev/null
++++ b/src/hub/TopDownWalker.hpp
+@@ -0,0 +1,55 @@
++#pragma once
++// Four-direction walking for the HUB: no gravity, just a small footprint at the feet that stops
++// at anything solid.
++#include <SDL3/SDL.h>
++#include <functional>
++
++namespace pp::hub {
++
++class TopDownWalker {
++  public:
++    static constexpr float kSpeed = 120.f; // pixels per second, the same in every direction
++    static constexpr float kHalfWidth = 9.f;
++    static constexpr float kDepth = 10.f;
++
++    enum class Facing { Down, Up, Side };
++    using Blocked = std::function<bool(const SDL_FRect&)>;
++
++    explicit TopDownWalker(SDL_FPoint feet) : feet_(feet) {}
++
++    // `x` and `y` are -1, 0 or +1 (y: -1 is up). Each axis stops on its own, so you slide along
++    // walls when walking diagonally.
++    void update(float dt, int x, int y, const Blocked& blocked);
++    void teleport(SDL_FPoint feet) {
++        feet_ = feet;
++    }
++
++    SDL_FPoint feet() const {
++        return feet_;
++    }
++    static SDL_FRect footprint(SDL_FPoint feet) {
++        return {feet.x - kHalfWidth, feet.y - kDepth, 2.f * kHalfWidth, kDepth};
++    }
++    Facing facing() const {
++        return facing_;
++    }
++    bool flipped() const { // side view facing left
++        return flipped_;
++    }
++    bool moving() const {
++        return moving_;
++    }
++    // Index into the HUB sprite sheet: down, up, side; three frames each, standing first.
++    int frame() const;
++
++  private:
++    void slide(float dx, float dy, const Blocked& blocked);
++
++    SDL_FPoint feet_;
++    Facing facing_ = Facing::Down;
++    bool flipped_ = false;
++    bool moving_ = false;
++    float walkTime_ = 0.f;
++};
++
++} // namespace pp::hub
+diff --git a/src/world/Level.cpp b/src/world/Level.cpp
+index 24605df..80e1b1c 100644
+--- a/src/world/Level.cpp
++++ b/src/world/Level.cpp
+@@ -102,7 +102,7 @@ void Level::readObjects(const std::filesystem::path& mapFile) {
+     if (!foundSpawn) {
+         throw std::runtime_error(mapFile.string() + ": map has no object with class 'PlayerSpawn'");
+     }
+-    if (!exit_) {
++    if (!exit_ && !map_.properties.getBool("noExit")) {
+         std::fprintf(stderr, "%s: warning: map has no 'LevelExit'; it cannot be completed\n",
+                      mapFile.string().c_str());
+     }
+diff --git a/tests/integration/hub/HubSessionTest.cpp b/tests/integration/hub/HubSessionTest.cpp
+new file mode 100644
+index 0000000..3f829a7
+--- /dev/null
++++ b/tests/integration/hub/HubSessionTest.cpp
+@@ -0,0 +1,102 @@
++// The shipped HUB map: everywhere you should get to, and nowhere you shouldn't.
++#include "hub/HubSession.hpp"
++
++#include "Headless.hpp"
++#include "TestSupport.hpp"
++
++#include <cmath>
++#include <gtest/gtest.h>
++#include <memory>
++#include <set>
++#include <utility>
++#include <vector>
++
++namespace pp::hub {
++namespace {
++
++class HubMap : public test::HeadlessTest {
++  protected:
++    void SetUp() override {
++        std::filesystem::current_path(test::assetPath("").parent_path().parent_path());
++        hub = std::make_unique<HubSession>(renderer(), "assets/hub/hub.tmj");
++    }
++    void TearDown() override {
++        hub.reset(); // before the renderer
++    }
++
++    // Every spot the panda can walk to, on a 4 px lattice from the spawn.
++    std::set<std::pair<int, int>> walkable() const {
++        const SDL_FPoint s = hub->walker().feet();
++        std::set<std::pair<int, int>> seen{{0, 0}};
++        std::vector<std::pair<int, int>> todo{{0, 0}};
++        while (!todo.empty()) {
++            const auto [i, j] = todo.back();
++            todo.pop_back();
++            for (const auto& [di, dj] :
++                 {std::pair{1, 0}, std::pair{-1, 0}, std::pair{0, 1}, std::pair{0, -1}}) {
++                const std::pair<int, int> next{i + di, j + dj};
++                const SDL_FPoint p{s.x + 4.f * static_cast<float>(next.first),
++                                   s.y + 4.f * static_cast<float>(next.second)};
++                if (!seen.count(next) && !hub->blocked(TopDownWalker::footprint(p))) {
++                    seen.insert(next);
++                    todo.push_back(next);
++                }
++            }
++        }
++        return seen;
++    }
++
++    std::unique_ptr<HubSession> hub;
++};
++
++TEST_F(HubMap, EveryDestinationCanBeWalkedTo) {
++    const SDL_FPoint s = hub->walker().feet();
++    const auto cells = walkable();
++    for (const char* name : {"monument", "colosseum", "shop", "ancient", "boat"}) {
++        const auto d = hub->destination(name);
++        ASSERT_TRUE(d) << name;
++        bool reached = false;
++        for (const auto& [i, j] : cells)
++            reached = reached || std::hypot(s.x + 4.f * static_cast<float>(i) - d->x,
++                                            s.y + 4.f * static_cast<float>(j) - d->y) < 8.f;
++        EXPECT_TRUE(reached) << name;
++    }
++}
++
++TEST_F(HubMap, TheShoreKeepsYouOnTheIsland) {
++    const SDL_FPoint s = hub->walker().feet();
++    for (const auto& [i, j] : walkable()) {
++        const float x = s.x + 4.f * static_cast<float>(i), y = s.y + 4.f * static_cast<float>(j);
++        ASSERT_GT(x, 32.f);
++        ASSERT_LT(x, hub->widthPx() - 32.f);
++        ASSERT_GT(y, 32.f);
++        ASSERT_LT(y, hub->heightPx() - 32.f);
++    }
++}
++
++TEST_F(HubMap, TheMonumentIsSolid) {
++    test::ScriptedInput keys;
++    const SDL_FPoint start = hub->walker().feet();
++    keys.press(SDL_SCANCODE_UP); // arrows walk as well as WASD
++    for (int i = 0; i < 180; ++i) {
++        hub->update(keys.input(), test::kDt);
++        keys.endTick();
++    }
++    EXPECT_LT(hub->walker().feet().y, start.y);
++    EXPECT_GT(hub->walker().feet().y, 15.f * 32.f) << "stopped at the plinth";
++}
++
++TEST_F(HubMap, TheCameraNeverShowsPastTheMapEdge) {
++    Camera cam(640.f, 360.f);
++    cam.setBounds(hub->widthPx(), hub->heightPx());
++    for (const SDL_FPoint p : {SDL_FPoint{0.f, 0.f}, SDL_FPoint{5000.f, 5000.f}}) {
++        cam.snapTo(p.x, p.y);
++        EXPECT_GE(cam.x(), 0.f);
++        EXPECT_GE(cam.y(), 0.f);
++        EXPECT_LE(cam.x() + cam.viewW(), hub->widthPx());
++        EXPECT_LE(cam.y() + cam.viewH(), hub->heightPx());
++    }
++}
++
++} // namespace
++} // namespace pp::hub
+diff --git a/tests/system/MenuNavigationTest.cpp b/tests/system/MenuNavigationTest.cpp
+index 19e8924..d303ca6 100644
+--- a/tests/system/MenuNavigationTest.cpp
++++ b/tests/system/MenuNavigationTest.cpp
+@@ -20,6 +20,11 @@ struct GameTestAccess {
+         tick(); // swallow the window's start-up events
+     }
+ 
++    // The game starts on the HUB island; the menu tests begin from the menu it opens.
++    void openMenu() {
++        key(SDL_SCANCODE_ESCAPE);
++    }
++
+     void tick(int n = 1) {
+         for (int i = 0; i < n; ++i) {
+             game->handleEvents();
+@@ -98,6 +103,23 @@ struct GameTestAccess {
+         }
+     }
+ 
++    SDL_FPoint hubFeet() const {
++        return game->hub_->walker().feet();
++    }
++    void hold(SDL_Scancode sc, int ticks) {
++        SDL_Event e{};
++        e.type = SDL_EVENT_KEY_DOWN;
++        e.key.windowID = SDL_GetWindowID(game->window_.get());
++        e.key.scancode = sc;
++        e.key.down = true;
++        SDL_PushEvent(&e);
++        tick(ticks);
++        e.type = SDL_EVENT_KEY_UP;
++        e.key.down = false;
++        SDL_PushEvent(&e);
++        tick();
++    }
++
+     // --- shortcuts into level screens ---
+     void startFirstLevel() {
+         ASSERT_TRUE(game->startLevel(0, 1));
+@@ -125,11 +147,39 @@ using namespace pp;
+ using State = GameTestAccess::State;
+ 
+ class MenuNavigation : public ::testing::Test {
++  protected:
++    test::TempDir dir;
++    GameTestAccess g{dir / "save.json"};
++    void SetUp() override {
++        g.openMenu();
++    }
++};
++
++class HubFlow : public ::testing::Test {
+   protected:
+     test::TempDir dir;
+     GameTestAccess g{dir / "save.json"};
+ };
+ 
++TEST_F(HubFlow, TheGameStartsOnTheIslandAndEscTogglesTheMenu) {
++    EXPECT_EQ(g.state(), State::Hub);
++    g.key(SDL_SCANCODE_ESCAPE);
++    EXPECT_EQ(g.state(), State::MainMenu);
++    g.key(SDL_SCANCODE_ESCAPE);
++    EXPECT_EQ(g.state(), State::Hub);
++}
++
++TEST_F(HubFlow, YouKeepYourPlaceAcrossTheMenu) {
++    const SDL_FPoint start = g.hubFeet();
++    g.hold(SDL_SCANCODE_S, 20);
++    const SDL_FPoint walked = g.hubFeet();
++    EXPECT_GT(walked.y, start.y);
++    g.key(SDL_SCANCODE_ESCAPE);
++    g.hold(SDL_SCANCODE_S, 20); // frozen while the menu is up
++    g.key(SDL_SCANCODE_ESCAPE);
++    EXPECT_FLOAT_EQ(g.hubFeet().y, walked.y);
++}
++
+ TEST_F(MenuNavigation, HoverHighlightsAndLeftClickActivates) {
+     g.move(g.at("Settings"));
+     EXPECT_EQ(g.label(), "Settings");
+diff --git a/tests/unit/hub/TopDownWalkerTest.cpp b/tests/unit/hub/TopDownWalkerTest.cpp
+new file mode 100644
+index 0000000..0960e65
+--- /dev/null
++++ b/tests/unit/hub/TopDownWalkerTest.cpp
+@@ -0,0 +1,55 @@
++#include "hub/TopDownWalker.hpp"
++
++#include <cmath>
++#include <gtest/gtest.h>
++
++namespace pp::hub {
++namespace {
++
++constexpr float kDt = 1.f / 60.f;
++const TopDownWalker::Blocked kOpen = [](const SDL_FRect&) { return false; };
++
++SDL_FPoint walk(TopDownWalker& w, int x, int y, int ticks, const TopDownWalker::Blocked& b) {
++    for (int i = 0; i < ticks; ++i)
++        w.update(kDt, x, y, b);
++    return w.feet();
++}
++
++TEST(TopDownWalker, EveryDirectionIncludingDiagonalsCoversTheSameDistance) {
++    for (int x = -1; x <= 1; ++x) {
++        for (int y = -1; y <= 1; ++y) {
++            if (x == 0 && y == 0)
++                continue;
++            TopDownWalker w({500.f, 500.f});
++            const SDL_FPoint p = walk(w, x, y, 60, kOpen);
++            EXPECT_NEAR(std::hypot(p.x - 500.f, p.y - 500.f), TopDownWalker::kSpeed, 0.1f)
++                << x << "," << y;
++        }
++    }
++}
++
++TEST(TopDownWalker, StopsFlushAtAWallAndSlidesAlongIt) {
++    const TopDownWalker::Blocked wall = [](const SDL_FRect& r) { return r.x + r.w > 200.f; };
++    TopDownWalker w({150.f, 300.f});
++    const SDL_FPoint p = walk(w, 1, 1, 120, wall);
++    EXPECT_NEAR(p.x + TopDownWalker::kHalfWidth, 200.f, 1.f);
++    EXPECT_LE(p.x + TopDownWalker::kHalfWidth, 200.f);
++    EXPECT_GT(p.y, 440.f) << "still moving down";
++    walk(w, 1, 0, 10, wall);
++    EXPECT_FALSE(w.moving()) << "no walking on the spot";
++}
++
++TEST(TopDownWalker, PicksFramesByDirection) {
++    TopDownWalker w({0.f, 0.f});
++    EXPECT_EQ(w.frame(), 0);
++    w.update(kDt, 0, -1, kOpen);
++    EXPECT_EQ(w.frame() / 3, 1);
++    w.update(kDt, -1, 0, kOpen);
++    EXPECT_EQ(w.frame() / 3, 2);
++    EXPECT_TRUE(w.flipped());
++    w.update(kDt, 0, 0, kOpen);
++    EXPECT_EQ(w.frame(), 6) << "standing, still facing that way";
++}
++
++} // namespace
++} // namespace pp::hub
+diff --git a/tools/make_sample_content.py b/tools/make_sample_content.py
+index cdcaaa6..1da6870 100644
+--- a/tools/make_sample_content.py
++++ b/tools/make_sample_content.py
+@@ -545,6 +545,140 @@ def level_05():
+               extra_objects=extra)
+ 
+ 
++# ---------------------------------------------------------------------------
++# HUB island (top down). Gids: 1 grass, 2 flowers, 3 path, 4 plaza, 5 water, 6 tree, 7 dock.
++# ---------------------------------------------------------------------------
++HUB_DIR = "assets/hub"
++HUB_W, HUB_H = 40, 30
++GRASS_T, FLOWERS, PATH, PLAZA, WATER, TREE, DOCK = range(1, 8)
++
++
++def write_hub_tiles():
++    def rnd(x, y, k):
++        return (x * 73 + y * 151 + k * 37 + x * y * 11) % 97
++
++    def tile(kind):
++        rows = []
++        for y in range(TILE):
++            row = []
++            for x in range(TILE):
++                n = rnd(x // 2, y // 2, kind)
++                if kind in (GRASS_T, FLOWERS, TREE):
++                    c = (122, 164, 92) if n > 14 else (106, 148, 80)
++                if kind == FLOWERS:
++                    for fx, fy, col in ((7, 8, (244, 236, 210)), (22, 5, (232, 150, 160)),
++                                        (15, 23, (242, 206, 90)), (27, 20, (244, 236, 210))):
++                        if abs(x - fx) + abs(y - fy) <= 2:
++                            c = col
++                elif kind == PATH:
++                    c = (206, 180, 132) if n > 12 else (184, 156, 112)
++                elif kind == PLAZA:
++                    c = (178, 176, 170) if (x % 16 and (y + 8 * (x // 16)) % 16) else (132, 130, 128)
++                elif kind == WATER:
++                    c = (72, 132, 160)
++                    if (y % 12 == 3 and 4 <= x % 20 < 14) or (y % 12 == 9 and 14 <= x % 20 < 19):
++                        c = (150, 200, 214)
++                elif kind == TREE:  # a clump of bamboo
++                    for bx in (6, 15, 24):
++                        top = 2 if bx == 15 else 7
++                        if bx <= x < bx + 4 and top <= y < 30:
++                            c = (36, 66, 44) if y % 9 == 0 or x == bx else (70, 116, 62)
++                        if abs(y - top - 2) <= 1 and bx - 4 <= x < bx + 8:
++                            c = (52, 96, 56)
++                elif kind == DOCK:
++                    c = (150, 104, 62) if y % 8 else (96, 64, 40)
++                    if x in (2, 29) and y % 8 == 4:
++                        c = (60, 42, 30)
++                row.append(c + (255,))
++            rows.append(row)
++        return rows
++
++    tiles = [tile(k) for k in range(1, 8)]
++    write_png(f"{TILESET_DIR}/hub_tiles.png", TILE * 7, TILE,
++              [[px for t in tiles for px in t[y]] for y in range(TILE)])
++    with open(f"{TILESET_DIR}/hub.tsj", "w") as f:
++        json.dump({"columns": 7, "image": "hub_tiles.png", "imageheight": TILE,
++                   "imagewidth": TILE * 7, "margin": 0, "spacing": 0, "name": "hub",
++                   "tilecount": 7, "tilewidth": TILE, "tileheight": TILE, "type": "tileset",
++                   "version": "1.10", "tiledversion": "1.10.2"}, f, indent=1)
++
++
++def write_hub():
++    write_hub_tiles()
++    os.makedirs(HUB_DIR, exist_ok=True)
++    ground = [[WATER] * HUB_W for _ in range(HUB_H)]
++
++    def fill(c0, r0, c1, r1, kind):
++        for r in range(r0, r1 + 1):
++            for c in range(c0, c1 + 1):
++                ground[r][c] = kind
++
++    # A rounded island with a ring of bamboo on its shore.
++    for r in range(HUB_H):
++        for c in range(HUB_W):
++            d = ((c + .5 - 20) / 17.5) ** 4 + ((r + .5 - 15) / 13.0) ** 4
++            if d <= 1.0:
++                if d > 0.62:
++                    ground[r][c] = TREE
++                else:
++                    ground[r][c] = FLOWERS if (c * 7 + r * 13) % 17 == 0 else GRASS_T
++    for c, r in ((9, 8), (10, 8), (9, 9), (29, 8), (30, 8), (30, 9), (9, 21), (10, 22),
++                 (29, 21), (30, 21), (14, 7), (26, 22), (13, 22), (27, 7)):
++        ground[r][c] = TREE
++
++    fill(15, 11, 24, 18, PLAZA)
++    fill(18, 6, 21, 10, PATH)    # north
++    fill(25, 13, 31, 16, PATH)   # east
++    fill(18, 19, 21, 23, PATH)   # south
++    fill(8, 13, 14, 16, PATH)    # west
++    fill(16, 3, 23, 5, PLAZA)    # colosseum forecourt
++    fill(30, 11, 34, 17, PLAZA)  # shop yard
++    fill(16, 23, 23, 26, PLAZA)  # ancient's clearing
++    fill(2, 14, 7, 15, DOCK)     # jetty out over the water
++
++    objects, oid = [], 1
++
++    def add(obj):
++        nonlocal oid
++        obj["id"] = oid
++        oid += 1
++        objects.append(obj)
++
++    def px(v):
++        return int(v * TILE)
++
++    add(point_obj(0, "spawn", "PlayerSpawn", px(20), px(17.5)))
++    # Landmarks: the rectangle is the solid footprint; the art may rise above it.
++    for name, x, y, w, h in (("monument", 19, 13, 2, 2), ("colosseum", 17, 2, 6, 2),
++                             ("shop", 32, 11.5, 3, 2.5), ("ancient", 18.5, 25, 3, 1.5),
++                             ("boat", 0.25, 15.9, 4, 1.6)):
++        add(rect_obj(0, name, "Landmark", px(x), px(y), px(w), px(h)))
++    # Where each destination is used from (interactions arrive in Phase 6).
++    for name, x, y in (("monument", 20, 15.6), ("colosseum", 20, 4.6), ("shop", 33.5, 14.6),
++                       ("ancient", 20, 24.6), ("boat", 2.6, 15.6)):
++        add(point_obj(0, name, "Destination", px(x), px(y)))
++
++    def layer(lid, name, solid, keep):
++        return {"id": lid, "name": name, "type": "tilelayer", "x": 0, "y": 0,
++                "width": HUB_W, "height": HUB_H, "opacity": 1, "visible": True,
++                "properties": [{"name": "solid", "type": "bool", "value": solid}],
++                "data": [g if keep(g) else 0 for row in ground for g in row]}
++
++    blocking = (WATER, TREE)
++    data = {"compressionlevel": -1, "infinite": False, "width": HUB_W, "height": HUB_H,
++            "tilewidth": TILE, "tileheight": TILE, "orientation": "orthogonal",
++            "renderorder": "right-down", "type": "map", "version": "1.10",
++            "tiledversion": "1.10.2", "nextlayerid": 4, "nextobjectid": oid,
++            "properties": [{"name": "noExit", "type": "bool", "value": True}],
++            "tilesets": [{"firstgid": 1, "source": "../tilesets/hub.tsj"}],
++            "layers": [layer(1, "Ground", False, lambda g: g not in blocking),
++                       layer(2, "Blocking", True, lambda g: g in blocking),
++                       {"id": 3, "name": "Objects", "type": "objectgroup", "draworder": "topdown",
++                        "opacity": 1, "visible": True, "x": 0, "y": 0, "objects": objects}]}
++    with open(f"{HUB_DIR}/hub.tmj", "w") as f:
++        json.dump(data, f, indent=1)
++
++
+ if __name__ == "__main__":
+     os.makedirs(LEVEL_DIR, exist_ok=True)
+     write_tileset()
+@@ -553,4 +687,5 @@ if __name__ == "__main__":
+     level_03()
+     level_04()
+     level_05()
+-    print("Wrote tileset and 5 levels under assets/")
+\ No newline at end of file
++    write_hub()
++    print("Wrote tilesets, 5 levels and the hub under assets/")
+\ No newline at end of file
+diff --git a/tools/make_sample_sprites.py b/tools/make_sample_sprites.py
+index 09b4412..e3b274b 100644
+--- a/tools/make_sample_sprites.py
++++ b/tools/make_sample_sprites.py
+@@ -164,6 +164,57 @@ def write_png(path, width, height, rows):
+                   + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+ 
+ 
++def walker(view, step):
++    """The panda seen from the front ("down") or back ("up"), for walking the HUB. `step` is
++    0 (standing), 1 or 2."""
++    f = Frame()
++    back = view == "up"
++    bob = 0 if step == 0 else -1
++    for i, x in enumerate((11, 17)):
++        lift = 2 if step == i + 1 else 0
++        f.rect(x, 25, 4, 5 - lift, BLACK)
++        f.rect(x - 1, 29 - lift, 6, 2, BLACK)
++    swing = (0, 1, -1)[step]
++    f.line(9, 19 + bob, 7, 23 + bob + swing, BLACK, 3)
++    f.line(21, 19 + bob, 23, 23 + bob - swing, BLACK, 3)
++    f.oval(8, 16 + bob, 16, 11, TUNIC)
++    f.rect(9, 22 + bob, 14, 4, TUNIC_D)
++    if not back:
++        f.line(13, 17 + bob, 16, 21 + bob, WHITE, 2)
++        f.line(18, 17 + bob, 15, 21 + bob, WHITE, 2)
++    f.rect(9, 22 + bob, 14, 2, GOLD)
++    f.oval(5, 1 + bob, 7, 7, BLACK)    # ears
++    f.oval(20, 1 + bob, 7, 7, BLACK)
++    f.oval(6, 3 + bob, 20, 15, WHITE)
++    f.rect(7, 6 + bob, 18, 3, BAND)
++    f.rect(7, 8 + bob, 18, 1, BAND_D)
++    if back:  # the knot and its two tails
++        f.rect(14, 6 + bob, 4, 4, BAND_D)
++        f.line(14, 10 + bob, 11 + swing, 16 + bob, BAND, 2)
++        f.line(17, 10 + bob, 20 + swing, 16 + bob, BAND_D, 2)
++    else:
++        f.rect(15, 6 + bob, 2, 2, GOLD)
++        f.oval(8, 9 + bob, 6, 6, BLACK)    # eye patches
++        f.oval(18, 9 + bob, 6, 6, BLACK)
++        f.rect(11, 11 + bob, 2, 2, EYE)
++        f.rect(19, 11 + bob, 2, 2, EYE)
++        f.rect(14, 13 + bob, 4, 2, EDGE)
++        f.rect(15, 16 + bob, 2, 1, EDGE)
++    f.outline()
++    return f
++
++
++def hub_frames():
++    """Three frames each for down, up and side (facing right); standing first."""
++    side = [panda(), panda(bob=-1, legs=((-2, 0), (3, 2))), panda(bob=-1, legs=((3, 2), (-2, 0)))]
++    return [walker("down", i) for i in range(3)] + [walker("up", i) for i in range(3)] + side
++
++
++def write_sheet(path, sheet):
++    write_png(path, F * len(sheet), F,
++              [[p for fr in sheet for p in fr.px[y]] for y in range(F)])
++
++
+ def main():
+     sheet, table, first = [], {}, 0
+     for name, fps, loop, group in frames():
+@@ -172,8 +223,8 @@ def main():
+         first += len(group)
+     table["sprint"] = dict(table["walk"], fps=16)
+     os.makedirs("assets/sprites", exist_ok=True)
+-    write_png("assets/sprites/panda.png", F * len(sheet), F,
+-              [[p for fr in sheet for p in fr.px[y]] for y in range(F)])
++    write_sheet("assets/sprites/panda.png", sheet)
++    write_sheet("assets/sprites/panda_hub.png", hub_frames())
+     body = ",\n".join(f'    "{k}": {json.dumps(v)}' for k, v in table.items())
+     with open("assets/data/panda_animations.json", "w") as out:
+         out.write('{\n  "frameWidth": 32,\n  "frameHeight": 32,\n  "animations": {\n'
+         

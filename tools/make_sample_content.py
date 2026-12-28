@@ -7,6 +7,7 @@ Standard library only.
 import json
 import os
 import struct
+import sys
 import zlib
 
 TILE = 32
@@ -553,4 +554,7 @@ if __name__ == "__main__":
     level_03()
     level_04()
     level_05()
-    print("Wrote tileset and 5 levels under assets/")
+    sys.dont_write_bytecode = True  # no tools/__pycache__ in the repository
+    import make_hub_art  # here, because it imports helpers from this module
+    make_hub_art.write_hub()
+    print("Wrote tilesets, 5 levels and the hub under assets/")

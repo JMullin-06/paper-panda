@@ -360,9 +360,9 @@ void Player::updateSword(const InputManager& in, float dt, float& vx) {
 
   const int lastStep = static_cast<int>(cfg.steps.size()) - 1;
 
-  // Arrows swing only while the melee slot is in hand; the mouse button always swings.
+  // Arrows swing only while the melee slot is in hand; a bound SwordAttack key always swings.
   const bool arrowPressed = attackInput_.pressed().any() && activeSlot() == WeaponSlot::Melee;
-  const bool clicked = in.pressed(Action::SwordAttack);
+  const bool ahead = in.pressed(Action::SwordAttack);
   const Aim arrows = arrowPressed ? attackInput_.aim() : Aim{};
   constexpr float kChordTime = 0.06f;  // presses this close together are one diagonal
   queuedAge_ += dt;
@@ -371,7 +371,7 @@ void Player::updateSword(const InputManager& in, float dt, float& vx) {
     Aim aim = attackAim_;
     aim.merge(attackInput_.pressed());
     aimAttack(aim);
-  } else if (clicked || arrowPressed) {
+  } else if (ahead || arrowPressed) {
     if (attacking()) {
       if (attackStep_ < lastStep) {  // chain when this step ends
         if (arrowPressed && attackQueued_ && queuedAim_.any() && queuedAge_ <= kChordTime) {
@@ -632,15 +632,15 @@ void Player::updateBoomerang(const InputManager& in, float dt, bool stunned) {
 
   if (stunned || !abilities_.boomerang) return;
   const bool arrows = attackInput_.pressed().any() && activeSlot() == WeaponSlot::Ranged;
-  const bool clicked = in.pressed(Action::BoomerangThrow);
-  if (!arrows && !clicked) return;
+  const bool ahead = in.pressed(Action::BoomerangThrow);
+  if (!arrows && !ahead) return;
   if (boomerangBusy_ || throwCooldown_ > 0.f || attacking()) return;
 
   if (arrows) {
     throwAim_ = attackInput_.aim();
     throwAimTime_ = kChordTime;
   } else {
-    // Mouse: toward a held direction, otherwise the way we face. W / S tilt it ~30 degrees.
+    // Throw-ahead key: toward a held direction, otherwise the way we face. W / S tilt it ~30 degrees.
     const float axisX = in.axisX();
     if (axisX != 0.f) facingLeft_ = axisX < 0.f;
     const int facing = facingLeft_ ? -1 : 1;

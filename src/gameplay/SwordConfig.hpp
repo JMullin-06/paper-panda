@@ -25,7 +25,7 @@ struct SwordStep {
 
 struct SwordConfig {
     std::vector<SwordStep> steps;
-    float comboWindow = 0.30f;     // time after a step ends in which a click continues the combo
+    float comboWindow = 0.30f;     // time after a step ends in which a press continues the combo
     float cooldown = 0.35f;        // delay after the final step before a new combo can begin
     float groundMoveScale = 0.25f; // top-speed multiplier while swinging on the ground
     float attackDecel = 500.f;     // ground deceleration while swinging (px/s^2)

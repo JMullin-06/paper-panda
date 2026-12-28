@@ -1,0 +1,1260 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 3512947..f7f61f5 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -140,6 +140,7 @@ add_library(paperpanda_core STATIC
+   src/hub/TopDownWalker.cpp
+   src/hub/HubSession.cpp
+   src/hub/Interaction.cpp
++  src/hub/TimeOfDay.cpp
+   src/gameplay/BossDef.cpp
+   src/gameplay/Boss.cpp
+   src/gameplay/Projectile.cpp
+diff --git a/assets/sprites/hub/ancient_glow.png b/assets/sprites/hub/ancient_glow.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..fe86f4a4837295cd9c12ef43f25028ee0bb953ba
+GIT binary patch
+literal 1250
+zcmeAS@N?(olHy`uVBq!ia0vp^8-Tc-gAGV-J8{{Yfq`YEr;B4q#hkZyefxwB1==23
+znzKJ(=}6x2M5cpvdBRCMjjpKVt$*^vZ^r+zyX0Xo`Nq>v=Dn9CP2}Z)W-u5$IDY-O
+z^7oCq>=e2goTV7sOqh5wStKrT7%UM?@K8Q5!L32D7gYkJ4G3;LzW18DR^aHdy%*R6
+zbMC;H5XtcS_4aZb`>&QRE%^Pybt(U|pGpU2h5T}8$PY0)H_J<&<3sPMW0AoxnIRTF
+z;f82~k`1~Ve;#ai>MdCGWAz4+>|-uV??2pDEpg?wd;2ZlaE=4kYgt*<b3Soq+nie|
+zUG-|$eYV-(JL5QRR&K8Q8)N<d++NFj?`D7Ic`y3l>ee^+RzH5TNph#uJH~r^<DA|k
+zTxHv`=NA9rXz2%cuO*wlzqm*Gp7bVzJsTO$&pKY!EB0CTWO1_l^Pk_Io?k5T;CZr5
+z*2<$-Z%lAcPCxUJCsk+9O64P8E6z)m&v>kHjd!l$H_;;@6~*ZfKJ2_#y1mc0Lpsu|
+z=-Q6NABPV7`~CZ8V3lCGeELzVtmCRjrtUd>+sf_DDNCUTS7yx1UL`qMAbe9s%***7
+zW<6LUS8Z>!h2_V-b@!^~$;;U)A7GVxxYw?p-$Bo0<@)32_N-;>Tf2VSyok3g6@uqK
+zv=t?4u%6U9u<~d2{+ApZjk}G*Ut4S}*wVJ${D7%qp6#cIuM-8_*YLexYNoUDLm!Jp
+z`IHRa_ZjkDj|Cna$a~29Kj!zLvq}e6N^yKlOEX)R-g9TFuK1Ifj_SG@%hS%ynw9=_
+zsYzQ%!`iNGdwxxmvo1QV^^NVAM?-P(nW*MNp*P;lc2+!~oBU-@rU3ViH4Oc8inFgT
+zE)Z2a(E9xQzT2YGi_MO#eK<ET`qgWe8;S?SzMkds$U1Y6A^Ljh|5;Z<EB3sq{JN9(
+zO<~Oj4v&nm2HkA#<M;ncI5sE)^<;bM9ohMz>gqJE!t)g@7KYE(EQ^XSEzV+o6B~YG
+zvNChdL8AkkvvV*0s()njRxUx4<%T@tyce?l0vp9kH{J@n>e`@QwOzb$<?q8A^Vf)O
+zjjdNdFgb$NLM*92I&|gsnTKZ;^>1JE_SYQO_5HjbCYLtoU(1(Ra%>;dozHh9OYiPa
+z6MgV;m20HD@;jY-UUHK8WfQL6_nP*&u%|=vXXDJ!@XxcJKbJfF@!)|sZCiRS3W@a>
+zXP=kR?Vo!$ekDV+*q&EfH78pWj?QhKWf}cCaObaCy=#RYOpH40ux8g&(bdo6oU?7i
+zYE=)+{21O|QCg9Hb+O338#cfB=SbAMc9e6!&xpPDQ1w8oW!jlg<1js$)y{KPEf+~S
+zEmxJ6@V}A!b41&Yr>maHKDkwuv~_ixx!L`H%;9HJw+h;BU*ndQaS`a0#p(B|^DU=K
+zo;IHTy{+QItINB;oNg`e5H&xx+rG;->eQ}@t7dOmq|Q})bCSFBRI}5&`FDSJc3QV_
+z^X%Qf+alM^{2;aX<mZdQ=`p&`7W8*-WUPI0+s$kC!L}N!ec{&n-+r7u8SuI{GS^!F
+z*P?Ba(?Y5XOB(b|XK(*4Rki2vE>7eUV-6!qh6Zv{{;;ooI`hn(b9P5SQl74UF6*2U
+FngHKsS_}XH
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/boat_glow.png b/assets/sprites/hub/boat_glow.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..33068dab0702995541d9a15a65b6bf9f7672847c
+GIT binary patch
+literal 163
+zcmeAS@N?(olHy`uVBq!ia0vp^1wdTG!3HEZDw!AnsVq+y$B>FSZ!d1-WKa-sK4`zE
+z*s5~@cSNMdL~D=f??M@YYVZJi>Ah#~`qjs%C0H;X=9KU|P{7nCEPzGBgRQJm%cQ1c
+SKQ+h!$$Gl_xvX<aXaWG7!y%sl
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/colosseum_glow.png b/assets/sprites/hub/colosseum_glow.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..cf9dd1e6c9130b86568a22f9b417290261a055be
+GIT binary patch
+literal 2699
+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
+b+Zy1Ztk6Bu+dZ)Ui@4V}z^B&h=;{9eZ#XcL
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/house_red_glow.png b/assets/sprites/hub/house_red_glow.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..516080591e24ca81aceecc229e3dad82f05ce639
+GIT binary patch
+literal 203
+zcmeAS@N?(olHy`uVBq!ia0vp^89<!C!3HEh`kS8tQj<Jg978JRyuIYe#bhYLdeCyu
+z^Diogc8H#QWxOJHl|pyQRsJFwpgQbe!?zvx&wbxq^}p=7=%nb$7oAV8J^5nclWQqo
+z0*bPYsxp?ZtvThlUu&nSr0tYDvwGyb@_gO+Rky1xZU?Krxpwu2>%aZo_}^|3g<9~#
+Z-+!aimao$mq|E|}c)I$ztaD0e0sz$+Nf-bC
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/house_teal_glow.png b/assets/sprites/hub/house_teal_glow.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..516080591e24ca81aceecc229e3dad82f05ce639
+GIT binary patch
+literal 203
+zcmeAS@N?(olHy`uVBq!ia0vp^89<!C!3HEh`kS8tQj<Jg978JRyuIYe#bhYLdeCyu
+z^Diogc8H#QWxOJHl|pyQRsJFwpgQbe!?zvx&wbxq^}p=7=%nb$7oAV8J^5nclWQqo
+z0*bPYsxp?ZtvThlUu&nSr0tYDvwGyb@_gO+Rky1xZU?Krxpwu2>%aZo_}^|3g<9~#
+Z-+!aimao$mq|E|}c)I$ztaD0e0sz$+Nf-bC
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/lantern_glow.png b/assets/sprites/hub/lantern_glow.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..8d173f2fd048dfb7d351efc7b99774ed0393ba4e
+GIT binary patch
+literal 101
+zcmeAS@N?(olHy`uVBq!ia0vp^0zj<8!3HFAye+naIG!$!Ar*6y6C_xh1^(0<ytTLU
+ynZ$U5N5(Ya3d15E3D(64B0Wuk23&3y3=Hj)zv|j&J=+S@$KdJe=d#Wzp$PzMlNxIP
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/shop_glow.png b/assets/sprites/hub/shop_glow.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..5cb60bb514c29458d6e7eafd4e3257f530dd185b
+GIT binary patch
+literal 304
+zcmeAS@N?(olHy`uVBq!ia0vp^4M04bgAGWo(w{sTNPYKoaSW-L^Y*Sc*C7WH*MmCu
+zN_Po4777$7+z|Zp!B5me{M_3KJyo}XO0j|m?~3eVzu#Z~pF94G#61S3d9LOS4dD-Y
+z6D*iJj2mEtu<fzTeru__8f}rB?^hb!IF)JMAP~>!xcVY*!h-Tg(gzgS1kxD_*#y*U
+z=Da98bi7ke-3qI93<vHPuXmVo+okD_vdGhK8x+2?we7Sp^7~?O@o`^^c~4{5qADYv
+zZAG_u6^?KxPB?$S;N#<#eqmd`A3y~y>`*g*?2*nDP}>r7#Hj%!;_2$=vd$@?2>?k0
+BWdHyG
+
+literal 0
+HcmV?d00001
+
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index 14ae3fa..2e6d039 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -813,6 +813,7 @@ void Game::handleEvents() {
+     if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+       if (e.key.scancode == SDL_SCANCODE_F1) debugOverlay_ = !debugOverlay_;
+       if (e.key.scancode == SDL_SCANCODE_F4) debugBoxes_ = !debugBoxes_;
++      if (e.key.scancode == SDL_SCANCODE_F8) clock_.nextPhase();
+       if (e.key.scancode == SDL_SCANCODE_F7) {
+         progress_.debugUnlockAll = !progress_.debugUnlockAll;
+         if (isMenu(state_)) enterMenu(state_, menu_.selected());  // refresh lock states
+@@ -841,6 +842,9 @@ void Game::update(float dt) {
+     return;
+   }
+ 
++  // The day passes while you play, on the HUB or in a level; menus and pause stop it.
++  if (state_ == State::Hub || state_ == State::Playing) clock_.advance(dt);
++
+   if (state_ == State::Hub) {
+     const auto place = hub_->placeInReach();
+     const Pointer& pointer = input_.pointer();
+@@ -1011,6 +1015,14 @@ std::string Game::hubPrompt(hub::Place place) const {
+   return keyName(Action::Interact) + ": " + hub::actionText(place);
+ }
+ 
++std::string Game::timeOfDayText() const {
++  const int seconds = static_cast<int>(clock_.time());
++  char text[64];
++  std::snprintf(text, sizeof text, "HUB time %d:%02d/10:00 %s  F8: next", seconds / 60,
++                seconds % 60, hub::phaseName(clock_.phase()));
++  return text;
++}
++
+ void Game::updateCamera(float alpha, float frameDt) {
+   if (state_ == State::Hub) {
+     camera_.follow(hub_->focus().x, hub_->focus().y, frameDt);
+@@ -1190,7 +1202,8 @@ void Game::render(float alpha) {
+   r.beginFrame({235, 225, 200, 255});  // paper-ish background
+ 
+   if (!isMenu(state_) && !session_) {  // on the HUB, perhaps with a small menu over it
+-    hub_->render(r, camera_, hubSheet_);
++    hub_->render(r, camera_, hubSheet_, clock_.lighting());
++    if (debugOverlay_) r.drawLabel(6.f, 6.f, timeOfDayText());
+     if (state_ == State::Hub) {
+       r.drawLabel(kHubMenuButton.x + 3.f, kHubMenuButton.y + 2.f, kHubMenuText);
+       if (const auto place = hub_->placeInReach()) {
+@@ -1252,6 +1265,7 @@ void Game::render(float alpha) {
+                   player.boomerangInFlight() ? "(flying)" : "", player.attackStep());
+     r.drawLabel(6.f, kTop + 12.f, line);
+     r.drawLabel(6.f, kTop + 24.f, "F1 overlay F2 dbl F3 sword F4 boxes F5 heal F6 boom");
++    r.drawLabel(6.f, kTop + 48.f, timeOfDayText());
+     std::snprintf(line, sizeof line, "%s  L%02d  coins here: %d/%d",
+                   worlds_.worlds()[worldIndex_].name.c_str(), levelNumber_, session_->coinsFound(),
+                   session_->coinsTotal());
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index 2fd4249..76e13c3 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -97,6 +97,7 @@ class Game {
+     void finishFrame(Renderer& r); // counters, the fade, then present
+     bool clickedHubButton(const SDL_FRect& button) const;
+     std::string hubPrompt(hub::Place place) const;
++    std::string timeOfDayText() const; // for the developer overlay
+     void drawOverlay(Renderer& r, float alpha);
+ 
+     // Navigation shared by menus and overlays.
+@@ -168,6 +169,7 @@ class Game {
+     float hitStop_ = 0.f; // remaining impact freeze (seconds)
+     ThemeDatabase themes_;
+     std::unique_ptr<hub::HubSession> hub_;  // kept, so you return to where you stood
++    hub::TimeOfDay clock_;                  // only the HUB is lit by it; not saved
+     std::unique_ptr<LevelSession> session_; // null while in the menus
+     std::unique_ptr<Backdrop> backdrop_;    // null in menus and when no theme applies
+ 
+diff --git a/src/hub/HubSession.cpp b/src/hub/HubSession.cpp
+index dd1ff1a..baf7900 100644
+--- a/src/hub/HubSession.cpp
++++ b/src/hub/HubSession.cpp
+@@ -3,11 +3,43 @@
+ #include "world/TiledMap.hpp"
+ 
+ #include <algorithm>
++#include <array>
+ #include <cmath>
+ #include <stdexcept>
+ #include <utility>
+ 
+ namespace pp::hub {
++namespace {
++
++constexpr SDL_Color kLampLight{255, 190, 110, 255};
++constexpr SDL_Color kShrineLight{140, 105, 255, 255};
++constexpr float kMoteInterval = 0.12f;
++
++Uint8 toAlpha(float v) {
++    return static_cast<Uint8>(std::clamp(v, 0.f, 1.f) * 255.f);
++}
++
++// A soft light centred on a world position, added to whatever is being drawn on.
++void addLight(Renderer& r, const Texture& lamp, const Camera& cam, SDL_FPoint at, float radius,
++              SDL_Color color, float strength) {
++    const SDL_FPoint p = cam.toScreen(at.x - radius, at.y - radius);
++    r.drawImage(lamp, {p.x, p.y, radius * 2.f, radius * 2.f},
++                {color.r, color.g, color.b, toAlpha(strength)});
++}
++
++// The parts of `whole` not covered by `hole`: up to four rectangles (the rest are empty).
++std::array<SDL_FRect, 4> around(const SDL_FRect& whole, const SDL_FRect& hole) {
++    SDL_FRect cut{};
++    if (!SDL_GetRectIntersectionFloat(&whole, &hole, &cut))
++        return {whole, {}, {}, {}};
++    const float right = whole.x + whole.w, bottom = whole.y + whole.h;
++    return {{{whole.x, whole.y, whole.w, cut.y - whole.y},
++             {whole.x, cut.y + cut.h, whole.w, bottom - cut.y - cut.h},
++             {whole.x, cut.y, cut.x - whole.x, cut.h},
++             {cut.x + cut.w, cut.y, right - cut.x - cut.w, cut.h}}};
++}
++
++} // namespace
+ 
+ HubSession::HubSession(Renderer& renderer, const std::filesystem::path& mapFile)
+     : level_(physics_, renderer, mapFile), walker_(level_.spawnFeet()) {
+@@ -22,7 +54,13 @@ HubSession::HubSession(Renderer& renderer, const std::filesystem::path& mapFile)
+                 const int w = static_cast<int>(image.width()), h = static_cast<int>(image.height());
+                 found = art_.emplace(o->name, SpriteSheet{std::move(image), w, h}).first;
+             }
+-            landmarks_.push_back({o->name, o->bounds, &found->second});
++            const auto glowFile = artDir / (o->name + "_glow.png");
++            if (!glows_.count(o->name) && std::filesystem::exists(glowFile))
++                glows_.emplace(o->name, renderer.loadImage(glowFile.string()));
++            const auto glow = glows_.find(o->name);
++            landmarks_.push_back({o->name, o->bounds, &found->second,
++                                  glow == glows_.end() ? nullptr : &glow->second,
++                                  o->properties.getString("faces")});
+         }
+     }
+     std::sort(landmarks_.begin(), landmarks_.end(), [](const Landmark& a, const Landmark& b) {
+@@ -36,6 +74,7 @@ HubSession::HubSession(Renderer& renderer, const std::filesystem::path& mapFile)
+             throw std::runtime_error(mapFile.string() + ": no landmark for " + mapName(place));
+         places_.push_back({place, *footprint});
+     }
++    lamp_ = renderer.createRadialLight();
+ }
+ 
+ bool HubSession::blocked(const SDL_FRect& rect) const {
+@@ -55,6 +94,22 @@ void HubSession::update(const InputManager& in, float dt) {
+     walker_.update(dt, x, y, [this](const SDL_FRect& r) { return blocked(r); });
+     level_.update(dt);
+     time_ += dt;
++
++    // Motes drift up from the Shrine's floor. Spread by the golden ratio, so no two
++    // in a row come from the same spot.
++    motes_.update(dt);
++    moteTimer_ += dt;
++    if (const Landmark* shrine = find("ancient"); shrine && moteTimer_ >= kMoteInterval) {
++        moteTimer_ -= kMoteInterval;
++        ++motesMade_;
++        const float u = std::fmod(static_cast<float>(motesMade_) * 0.618034f, 1.f);
++        const float v = std::fmod(static_cast<float>(motesMade_) * 0.381966f * 2.3f, 1.f);
++        const SDL_FRect& f = shrine->footprint;
++        const SDL_Color color = motesMade_ % 3 == 0 ? SDL_Color{150, 210, 255, 230}
++                                                    : SDL_Color{190, 150, 255, 230};
++        motes_.burst({f.x + 8.f + u * (f.w - 16.f), f.y + 6.f + v * (f.h - 20.f)}, 1, color, 8.f,
++                     2.2f, {0.f, -16.f}, -4.f);
++    }
+ }
+ 
+ SDL_FRect HubSession::Landmark::artRect() const {
+@@ -71,26 +126,103 @@ Uint8 HubSession::alphaOf(const Landmark& l) const {
+     return hides ? kSeeThrough : 255;
+ }
+ 
+-void HubSession::render(Renderer& r, const Camera& cam, const SpriteSheet& walker) const {
++float HubSession::bobOf(const Landmark& l) const {
++    // The boat rides the water.
++    return l.name == "boat" ? std::round(std::sin(time_ * 2.f) * 1.5f) : 0.f;
++}
++
++void HubSession::drawShadows(Renderer& r, const Camera& cam, const Lighting& light) const {
++    // The sun sets over the port in the west, so shadows fall to the east.
++    for (const Landmark& l : landmarks_) {
++        if (l.name == "boat")
++            continue; // on the water
++        const SDL_FRect& f = l.footprint;
++        const float dx = l.artRect().h * light.shadowLength, dy = dx * 0.35f;
++        const std::array<SDL_FPoint, 6> shape{{{f.x, f.y},
++                                               {f.x + f.w, f.y},
++                                               {f.x + f.w + dx, f.y + dy},
++                                               {f.x + f.w + dx, f.y + f.h + dy},
++                                               {f.x + dx, f.y + f.h + dy},
++                                               {f.x, f.y + f.h}}};
++        r.fillPolygon(shape, light.shadow, cam);
++    }
++}
++
++void HubSession::drawLight(Renderer& r, const Camera& cam, const Lighting& light) const {
++    const SDL_Color a = light.ambient;
++    if (a.r == 255 && a.g == 255 && a.b == 255)
++        return; // full daylight
++    const int w = static_cast<int>(cam.viewW()), h = static_cast<int>(cam.viewH());
++    if (static_cast<int>(lightMap_.width()) != w || static_cast<int>(lightMap_.height()) != h)
++        lightMap_ = r.createLightMap(w, h);
++    r.fillLightMap(lightMap_, a, [&] {
++        for (const Landmark& l : landmarks_) {
++            const SDL_FRect& f = l.footprint;
++            if (l.name == "ancient") {
++                addLight(r, lamp_, cam, {f.x + f.w * 0.5f, f.y + f.h * 0.5f}, 150.f, kShrineLight,
++                         0.5f + 0.5f * light.lamps);
++            } else if (l.name == "lantern") {
++                addLight(r, lamp_, cam, {f.x + f.w * 0.5f, f.y}, 78.f, kLampLight, light.lamps);
++            } else if (l.glow) { // light spilling from the front of a building or the boat
++                SDL_FPoint at{f.x + f.w * 0.5f, f.y + f.h};
++                if (l.faces == "west")
++                    at = {f.x, f.y + f.h * 0.5f};
++                else if (l.faces == "east")
++                    at = {f.x + f.w, f.y + f.h * 0.5f};
++                const float radius = l.name == "colosseum" ? 130.f : 70.f;
++                addLight(r, lamp_, cam, at, radius, kLampLight, 0.85f * light.lamps);
++            }
++        }
++    });
++    r.drawImage(lightMap_, {0.f, 0.f, cam.viewW(), cam.viewH()});
++}
++
++void HubSession::drawGlows(Renderer& r, const Camera& cam, const Lighting& light) const {
++    const SDL_FPoint feet = walker_.feet();
++    const SDL_FRect panda{feet.x - 11.f, feet.y - 30.f, 22.f, 32.f};
++    for (const Landmark& l : landmarks_) {
++        const bool shrine = l.name == "ancient";
++        // The Shrine's runes shine even by day.
++        const float strength = shrine ? 0.4f + 0.6f * light.lamps : light.lamps;
++        const Uint8 seen = alphaOf(l);
++        const SDL_FRect art = l.artRect();
++        if (l.glow && strength > 0.f) {
++            const SDL_FRect picture{art.x, art.y + bobOf(l), art.w, art.h};
++            // Drawn after the panda, so leave a gap where the panda stands in front.
++            const bool behindPanda = !drawnOverPanda(feet, l.footprint);
++            for (const SDL_FRect& part : around(picture, behindPanda ? panda : SDL_FRect{})) {
++                if (part.w <= 0.f || part.h <= 0.f)
++                    continue;
++                const SDL_FPoint p = cam.toScreen(part.x, part.y);
++                r.drawRegion(*l.glow, {part.x - picture.x, part.y - picture.y, part.w, part.h},
++                             {p.x, p.y, part.w, part.h},
++                             toAlpha(strength * static_cast<float>(seen) / 255.f));
++            }
++        }
++        if (l.name == "lantern" && light.lamps > 0.f) {
++            addLight(r, lamp_, cam, {art.x + art.w * 0.5f, art.y + 11.f}, 20.f, kLampLight,
++                     0.55f * light.lamps);
++        } else if (shrine) {
++            const float pulse = 0.5f + 0.5f * std::sin(time_ * 2.5f);
++            const float cx = art.x + art.w * 0.5f, cy = art.y + art.h - 58.f; // see art_ancient
++            const float fade = static_cast<float>(seen) / 255.f;
++            addLight(r, lamp_, cam, {cx, cy + 10.f}, 118.f, kShrineLight,
++                     (0.11f + 0.21f * light.lamps + 0.03f * pulse) * fade);
++            addLight(r, lamp_, cam, {cx, cy}, 22.f, {214, 190, 255, 255},
++                     (0.08f + 0.22f * pulse) * fade); // the crystal breathes
++        }
++    }
++    motes_.render(r, cam);
++}
++
++void HubSession::render(Renderer& r, const Camera& cam, const SpriteSheet& walker,
++                        const Lighting& light) const {
+     level_.render(r, cam);
++    drawShadows(r, cam, light);
+     const SDL_FPoint feet = walker_.feet();
+     const auto drawLandmark = [&](const Landmark& l) {
+         const SDL_FRect at = l.artRect();
+-        // The boat rides the water.
+-        const float bob = l.name == "boat" ? std::round(std::sin(time_ * 2.f) * 1.5f) : 0.f;
+-        const Uint8 alpha = alphaOf(l);
+-        r.drawSprite(*l.art, 0, at.x, at.y + bob, false, cam, 1.f, 1.f, alpha);
+-        if (l.name == "ancient") { // the crystal over the altar breathes
+-            const float glow = 70.f + 55.f * std::sin(time_ * 2.5f);
+-            const SDL_Color c{214, 190, 255, static_cast<Uint8>(glow * alpha / 255.f)};
+-            const float cx = at.x + at.w * 0.5f, cy = at.y + at.h - 58.f; // see art_ancient
+-            for (int i = 0; i < 4; ++i) {                                 // a soft diamond
+-                const float halfW = 16.f - 4.f * static_cast<float>(i);
+-                const float halfH = 5.f + 5.f * static_cast<float>(i);
+-                r.fillRect({cx - halfW, cy - halfH, 2.f * halfW, 2.f * halfH},
+-                           {c.r, c.g, c.b, static_cast<Uint8>(c.a / 4)}, cam);
+-            }
+-        }
++        r.drawSprite(*l.art, 0, at.x, at.y + bobOf(l), false, cam, 1.f, 1.f, alphaOf(l));
+     };
+     for (const Landmark& l : landmarks_)
+         if (!drawnOverPanda(feet, l.footprint))
+@@ -100,6 +232,12 @@ void HubSession::render(Renderer& r, const Camera& cam, const SpriteSheet& walke
+     for (const Landmark& l : landmarks_)
+         if (drawnOverPanda(feet, l.footprint))
+             drawLandmark(l);
++
++    drawLight(r, cam, light);
++    if (light.sky.a > 0) // the colour of the sky, hanging over the far side of the view
++        r.fillGradient({0.f, 0.f, cam.viewW(), cam.viewH() * 0.55f}, light.sky,
++                       {light.sky.r, light.sky.g, light.sky.b, 0}, false);
++    drawGlows(r, cam, light);
+ }
+ 
+ std::optional<Place> HubSession::placeInReach() const {
+diff --git a/src/hub/HubSession.hpp b/src/hub/HubSession.hpp
+index db77443..c702c6f 100644
+--- a/src/hub/HubSession.hpp
++++ b/src/hub/HubSession.hpp
+@@ -3,9 +3,11 @@
+ // ones that do something are used from anywhere close to them.
+ #include "core/Camera.hpp"
+ #include "hub/Interaction.hpp"
++#include "hub/TimeOfDay.hpp"
+ #include "hub/TopDownWalker.hpp"
+ #include "input/InputManager.hpp"
+ #include "physics/PhysicsWorld.hpp"
++#include "render/Particles.hpp"
+ #include "render/Renderer.hpp"
+ #include "world/Level.hpp"
+ 
+@@ -27,7 +29,8 @@ class HubSession {
+ 
+     // Walks with the move keys or the attack keys (WASD and the arrows by default).
+     void update(const InputManager& input, float dt);
+-    void render(Renderer& r, const Camera& cam, const SpriteSheet& walker) const;
++    void render(Renderer& r, const Camera& cam, const SpriteSheet& walker,
++                const Lighting& light = {}) const;
+ 
+     TopDownWalker& walker() {
+         return walker_;
+@@ -63,12 +66,19 @@ class HubSession {
+         SDL_FRect footprint;
+         const SpriteSheet* art; // one frame, assets/sprites/hub/<name>.png
+ 
++        const Texture* glow; // what stays bright in the dark (<name>_glow.png), or null
++        std::string faces;   // which side its front is on
++
+         // Centred on the footprint, standing on its bottom edge.
+         SDL_FRect artRect() const;
+     };
+ 
+     const Landmark* find(std::string_view name) const;
+     Uint8 alphaOf(const Landmark& l) const;
++    float bobOf(const Landmark& l) const;
++    void drawShadows(Renderer& r, const Camera& cam, const Lighting& light) const;
++    void drawLight(Renderer& r, const Camera& cam, const Lighting& light) const;
++    void drawGlows(Renderer& r, const Camera& cam, const Lighting& light) const;
+ 
+     PhysicsWorld physics_; // Level builds colliders in it; the HUB itself does not simulate
+     Level level_;
+@@ -77,6 +87,12 @@ class HubSession {
+     std::map<std::string, SpriteSheet> art_; // shared by everything of the same name
+     std::vector<Landmark> landmarks_;        // and props; all solid, sorted back to front
+     std::vector<PlaceArea> places_;
++    std::map<std::string, Texture> glows_;
++    ParticleSystem motes_; // the Shrine's magic
++    float moteTimer_ = 0.f;
++    int motesMade_ = 0;
++    Texture lamp_;             // one soft light, tinted and scaled for every source
++    mutable Texture lightMap_; // made for the size of view last drawn
+ };
+ 
+ } // namespace pp::hub
+diff --git a/src/hub/TimeOfDay.cpp b/src/hub/TimeOfDay.cpp
+new file mode 100644
+index 0000000..4304424
+--- /dev/null
++++ b/src/hub/TimeOfDay.cpp
+@@ -0,0 +1,115 @@
++#include "hub/TimeOfDay.hpp"
++
++#include <array>
++#include <cmath>
++
++namespace pp::hub {
++namespace {
++
++constexpr Lighting kDay{};
++constexpr Lighting kSunset{
++    {255, 190, 142, 255}, {255, 128, 48, 120}, {90, 34, 20, 90}, 0.5f, 0.6f};
++constexpr Lighting kNight{{72, 78, 138, 255}, {48, 30, 112, 110}, {8, 8, 34, 45}, 1.f, 0.22f};
++
++struct Key {
++    double time;
++    Lighting light;
++};
++
++// Each phase holds its colours, then eases into the next one.
++constexpr std::array<Key, 7> kColourKeys{{
++    {0.0, kDay},
++    {TimeOfDay::kSunsetStart, kDay},
++    {TimeOfDay::kSunsetStart + TimeOfDay::kBlend, kSunset},
++    {TimeOfDay::kNightStart - TimeOfDay::kBlend, kSunset},
++    {TimeOfDay::kNightStart, kNight},
++    {TimeOfDay::kCycle - TimeOfDay::kBlend, kNight},
++    {TimeOfDay::kCycle, kDay},
++}};
++
++float mix(float a, float b, float t) {
++    return a + (b - a) * t;
++}
++
++SDL_Color mix(SDL_Color a, SDL_Color b, float t) {
++    const auto channel = [t](Uint8 x, Uint8 y) {
++        return static_cast<Uint8>(std::lround(mix(static_cast<float>(x), static_cast<float>(y), t)));
++    };
++    return {channel(a.r, b.r), channel(a.g, b.g), channel(a.b, b.b), channel(a.a, b.a)};
++}
++
++// Lanterns come on steadily through the whole sunset and go out as dawn breaks.
++float lampsAt(double t) {
++    if (t < TimeOfDay::kSunsetStart)
++        return 0.f;
++    if (t < TimeOfDay::kNightStart)
++        return static_cast<float>((t - TimeOfDay::kSunsetStart) /
++                                  (TimeOfDay::kNightStart - TimeOfDay::kSunsetStart));
++    if (t < TimeOfDay::kCycle - TimeOfDay::kBlend)
++        return 1.f;
++    return static_cast<float>((TimeOfDay::kCycle - t) / TimeOfDay::kBlend);
++}
++
++} // namespace
++
++const char* phaseName(DayPhase phase) {
++    switch (phase) {
++    case DayPhase::Day:
++        return "DAY";
++    case DayPhase::Sunset:
++        return "SUNSET";
++    case DayPhase::Night:
++        return "NIGHT";
++    }
++    return "";
++}
++
++void TimeOfDay::advance(double dt) {
++    setTime(time_ + dt);
++}
++
++void TimeOfDay::setTime(double seconds) {
++    time_ = std::fmod(seconds, kCycle);
++    if (time_ < 0.0)
++        time_ += kCycle;
++}
++
++DayPhase TimeOfDay::phase() const {
++    if (time_ < kSunsetStart)
++        return DayPhase::Day;
++    return time_ < kNightStart ? DayPhase::Sunset : DayPhase::Night;
++}
++
++Lighting TimeOfDay::lighting() const {
++    Lighting out = kDay;
++    for (std::size_t i = 1; i < kColourKeys.size(); ++i) {
++        const Key &a = kColourKeys[i - 1], &b = kColourKeys[i];
++        if (time_ > b.time)
++            continue;
++        float t = static_cast<float>((time_ - a.time) / (b.time - a.time));
++        t = t * t * (3.f - 2.f * t); // ease in and out
++        out.ambient = mix(a.light.ambient, b.light.ambient, t);
++        out.sky = mix(a.light.sky, b.light.sky, t);
++        out.shadow = mix(a.light.shadow, b.light.shadow, t);
++        out.shadowLength = mix(a.light.shadowLength, b.light.shadowLength, t);
++        break;
++    }
++    out.lamps = lampsAt(time_);
++    return out;
++}
++
++void TimeOfDay::nextPhase() {
++    switch (phase()) {
++    case DayPhase::Day:
++        setTime((kSunsetStart + kNightStart) * 0.5);
++        break;
++    case DayPhase::Sunset:
++        setTime((kNightStart + kCycle) * 0.5);
++        break;
++    case DayPhase::Night:
++        setTime(0.0);
++        break;
++    }
++}
++
++} // namespace pp::hub
+diff --git a/src/hub/TimeOfDay.hpp b/src/hub/TimeOfDay.hpp
+new file mode 100644
+index 0000000..3337850
+--- /dev/null
++++ b/src/hub/TimeOfDay.hpp
+@@ -0,0 +1,41 @@
++#pragma once
++// The HUB's day/night clock. Pure logic: it only says what the light is like; HubSession
++// draws it. Levels never read it. It is not saved: every launch starts in daylight.
++#include <SDL3/SDL.h>
++
++namespace pp::hub {
++
++enum class DayPhase { Day, Sunset, Night };
++
++const char* phaseName(DayPhase phase);
++
++struct Lighting {
++    SDL_Color ambient{255, 255, 255, 255}; // multiplied over the town; white changes nothing
++    SDL_Color sky{150, 200, 255, 0};       // haze from the top of the screen; alpha is strength
++    SDL_Color shadow{20, 24, 40, 40};
++    float lamps = 0.f;          // lanterns and windows, 0 (off) to 1 (fully lit)
++    float shadowLength = 0.1f;  // of the height of whatever casts it
++};
++
++class TimeOfDay {
++  public:
++    static constexpr double kCycle = 600.0;       // seconds of play
++    static constexpr double kSunsetStart = 240.0; // day lasts 4 minutes,
++    static constexpr double kNightStart = 360.0;  // sunset 2, night 4
++    static constexpr double kBlend = 30.0;        // colours ease over this long
++
++    void advance(double dt);
++    void setTime(double seconds); // wraps into the cycle
++    double time() const {
++        return time_;
++    }
++    DayPhase phase() const;
++    Lighting lighting() const;
++    // Developer tool: jumps to where the next phase looks most like itself.
++    void nextPhase();
++
++  private:
++    double time_ = 0.0;
++};
++
++} // namespace pp::hub
+diff --git a/src/render/Particles.cpp b/src/render/Particles.cpp
+index 0c1c9cf..cd9ef8f 100644
+--- a/src/render/Particles.cpp
++++ b/src/render/Particles.cpp
+@@ -7,7 +7,7 @@
+ namespace pp {
+ 
+ void ParticleSystem::burst(SDL_FPoint pos, int count, SDL_Color color, float speed, float life,
+-                           SDL_FPoint bias) {
++                           SDL_FPoint bias, float gravity) {
+     std::uniform_real_distribution<float> angle(0.f, 2.f * std::numbers::pi_v<float>);
+     std::uniform_real_distribution<float> spd(0.4f * speed, speed);
+     std::uniform_real_distribution<float> lifeJitter(0.6f, 1.f);
+@@ -18,13 +18,13 @@ void ParticleSystem::burst(SDL_FPoint pos, int count, SDL_Color color, float spe
+         const float s = spd(rng_);
+         const float l = life * lifeJitter(rng_);
+         particles_.push_back(Particle{
+-            pos, {std::cos(a) * s + bias.x, std::sin(a) * s + bias.y}, l, l, size(rng_), color});
++            pos, {std::cos(a) * s + bias.x, std::sin(a) * s + bias.y}, l, l, size(rng_), color, gravity});
+     }
+ }
+ 
+ void ParticleSystem::update(float dt) {
+     for (Particle& p : particles_) {
+-        p.vel.y += kGravity * dt;
++        p.vel.y += p.gravity * dt;
+         p.pos.x += p.vel.x * dt;
+         p.pos.y += p.vel.y * dt;
+         p.life -= dt;
+diff --git a/src/render/Particles.hpp b/src/render/Particles.hpp
+index 3e23a3c..8f42ecf 100644
+--- a/src/render/Particles.hpp
++++ b/src/render/Particles.hpp
+@@ -12,9 +12,10 @@ namespace pp {
+ class ParticleSystem {
+   public:
+     // Flings `count` particles from `pos` in random directions at up to `speed`
+-    // px/s; `bias` is added to every particle's velocity.
++    // px/s; `bias` is added to every particle's velocity. `gravity` pulls it down (negative
++    // floats it upwards).
+     void burst(SDL_FPoint pos, int count, SDL_Color color, float speed, float life,
+-               SDL_FPoint bias = {0.f, 0.f});
++               SDL_FPoint bias = {0.f, 0.f}, float gravity = kGravity);
+     void update(float dt);
+     void render(Renderer& r, const Camera& cam) const;
+     void clear() {
+@@ -29,6 +30,7 @@ class ParticleSystem {
+         float maxLife;
+         float size;
+         SDL_Color color;
++        float gravity;
+     };
+     static constexpr std::size_t kMaxParticles = 512;
+     static constexpr float kGravity = 500.f;
+diff --git a/src/render/Renderer.cpp b/src/render/Renderer.cpp
+index 6293e22..58e8623 100644
+--- a/src/render/Renderer.cpp
++++ b/src/render/Renderer.cpp
+@@ -2,8 +2,10 @@
+ // The stb_image implementation is compiled in third_party/stb/stb_image.cpp.
+ // Do NOT define STB_IMAGE_IMPLEMENTATION here (duplicate symbols).
+ #include <stb_image.h>
++#include <algorithm>
+ #include <cmath>
+ #include <stdexcept>
++#include <vector>
+ 
+ namespace pp {
+ 
+@@ -158,6 +160,72 @@ void Renderer::fillGradient(const SDL_FRect& r, SDL_Color c0, SDL_Color c1, bool
+     SDL_RenderGeometry(renderer_.get(), nullptr, v, 4, idx, 6);
+ }
+ 
++Texture Renderer::createRadialLight() {
++    constexpr int kSize = 64;
++    std::unique_ptr<SDL_Surface, SdlDeleter> surf(
++        SDL_CreateSurface(kSize, kSize, SDL_PIXELFORMAT_RGBA32));
++    if (!surf)
++        fail("SDL_CreateSurface failed");
++    for (int y = 0; y < kSize; ++y) {
++        auto* row = static_cast<Uint8*>(surf->pixels) + y * surf->pitch;
++        for (int x = 0; x < kSize; ++x) {
++            const float dx = (x + 0.5f) / (kSize / 2) - 1.f, dy = (y + 0.5f) / (kSize / 2) - 1.f;
++            const float fall = std::max(0.f, 1.f - std::sqrt(dx * dx + dy * dy));
++            row[x * 4] = row[x * 4 + 1] = row[x * 4 + 2] = 255;
++            // Bright over the middle, then a soft edge.
++            row[x * 4 + 3] = static_cast<Uint8>(255.f * std::min(1.f, fall * 1.6f));
++        }
++    }
++    SDL_Texture* tex = SDL_CreateTextureFromSurface(renderer_.get(), surf.get());
++    if (!tex)
++        fail("SDL_CreateTextureFromSurface failed");
++    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_ADD);
++    SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_LINEAR);
++    return Texture(tex);
++}
++
++Texture Renderer::createLightMap(int w, int h) {
++    SDL_Texture* tex = SDL_CreateTexture(renderer_.get(), SDL_PIXELFORMAT_RGBA32,
++                                         SDL_TEXTUREACCESS_TARGET, w, h);
++    if (!tex)
++        fail("SDL_CreateTexture failed");
++    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_MOD);
++    SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
++    return Texture(tex);
++}
++
++void Renderer::fillLightMap(const Texture& map, SDL_Color ambient,
++                            const std::function<void()>& lights) {
++    SDL_Texture* previous = SDL_GetRenderTarget(renderer_.get()); // screenshots use one
++    if (!SDL_SetRenderTarget(renderer_.get(), map.get()))
++        fail("SDL_SetRenderTarget failed");
++    SDL_SetRenderDrawColor(renderer_.get(), ambient.r, ambient.g, ambient.b, 255);
++    SDL_RenderClear(renderer_.get());
++    lights();
++    SDL_SetRenderTarget(renderer_.get(), previous);
++}
++
++void Renderer::drawRegion(const Texture& tex, const SDL_FRect& src, const SDL_FRect& dst,
++                          Uint8 alpha) {
++    SDL_SetTextureAlphaMod(tex.get(), alpha);
++    SDL_RenderTexture(renderer_.get(), tex.get(), &src, &dst);
++}
++
++void Renderer::fillPolygon(std::span<const SDL_FPoint> points, SDL_Color c, const Camera& cam) {
++    if (points.size() < 3)
++        return;
++    const SDL_FColor color{c.r / 255.f, c.g / 255.f, c.b / 255.f, c.a / 255.f};
++    std::vector<SDL_Vertex> vertices;
++    std::vector<int> indices;
++    for (const SDL_FPoint& p : points)
++        vertices.push_back({cam.toScreen(p.x, p.y), color, {0.f, 0.f}});
++    for (int i = 2; i < static_cast<int>(points.size()); ++i)
++        indices.insert(indices.end(), {0, i - 1, i});
++    SDL_RenderGeometry(renderer_.get(), nullptr, vertices.data(),
++                       static_cast<int>(vertices.size()), indices.data(),
++                       static_cast<int>(indices.size()));
++}
++
+ void Renderer::setSpriteTint(const SpriteSheet& sheet, SDL_Color c) {
+     if (sheet.texture)
+         SDL_SetTextureColorMod(sheet.texture.get(), c.r, c.g, c.b);
+diff --git a/src/render/Renderer.hpp b/src/render/Renderer.hpp
+index 2bf747e..f47b103 100644
+--- a/src/render/Renderer.hpp
++++ b/src/render/Renderer.hpp
+@@ -3,7 +3,9 @@
+ #include "core/SdlDeleters.hpp"
+ #include "render/Texture.hpp"
+ 
++#include <functional>
+ #include <memory>
++#include <span>
+ #include <string>
+ 
+ namespace pp {
+@@ -42,6 +44,18 @@ class Renderer {
+     void fillRect(const SDL_FRect& worldRect, SDL_Color color, const Camera& cam);
+     void strokeRect(const SDL_FRect& worldRect, SDL_Color color, const Camera& cam);
+ 
++    // --- lighting ---
++    // A soft round white light; draw it with drawImage, tinted, to add light.
++    Texture createRadialLight();
++    // A w x h light map: fill it with fillLightMap, then drawImage it to multiply the scene.
++    Texture createLightMap(int w, int h);
++    // Clears the map to `ambient` and runs `lights` with it as the target.
++    void fillLightMap(const Texture& map, SDL_Color ambient, const std::function<void()>& lights);
++    // Part of an image, in screen space.
++    void drawRegion(const Texture& tex, const SDL_FRect& src, const SDL_FRect& dst, Uint8 alpha);
++    // A filled convex polygon, in world coordinates.
++    void fillPolygon(std::span<const SDL_FPoint> points, SDL_Color color, const Camera& cam);
++
+     // SDL's built-in 8x8 debug font, in logical (screen) coordinates.
+     void drawDebugText(float x, float y, const std::string& text,
+                        SDL_Color color = SDL_Color{40, 30, 20, 255});
+diff --git a/tests/system/GameTestAccess.hpp b/tests/system/GameTestAccess.hpp
+index 6422be0..c271917 100644
+--- a/tests/system/GameTestAccess.hpp
++++ b/tests/system/GameTestAccess.hpp
+@@ -234,6 +234,14 @@ struct GameTestAccess {
+                              [this] { render(); }, path);
+     }
+     bool debugOverlay() const { return game->debugOverlay_; }
++    hub::TimeOfDay& clock() {
++        return game->clock_;
++    }
++    // The current frame as it stands, without moving the camera or any scenery.
++    void frame(const std::filesystem::path& path) {
++        test::saveScreenshot(game->window_.get(), Game::kLogicalW, Game::kLogicalH,
++                             [this] { game->render(1.f); }, path);
++    }
+     // The whole HUB map in one image, however much of it the game's camera shows.
+     void screenshotHubMap(const std::filesystem::path& path) {
+         const int w = static_cast<int>(game->hub_->widthPx());
+@@ -241,7 +249,7 @@ struct GameTestAccess {
+         test::saveScreenshot(game->window_.get(), w, h, [&] {
+             const Camera whole{static_cast<float>(w), static_cast<float>(h)};
+             game->renderer_->beginFrame({0, 0, 0, 255});
+-            game->hub_->render(*game->renderer_, whole, game->hubSheet_);
++            game->hub_->render(*game->renderer_, whole, game->hubSheet_, game->clock_.lighting());
+         }, path);
+     }
+ 
+diff --git a/tests/system/ScreenshotTest.cpp b/tests/system/ScreenshotTest.cpp
+index e16bcfd..3b78bae 100644
+--- a/tests/system/ScreenshotTest.cpp
++++ b/tests/system/ScreenshotTest.cpp
+@@ -63,6 +63,12 @@ TEST(Screenshots, EveryMainScreenIsCaptured) {
+         }
+     }
+     g.standAt(spawn);
++    for (const auto& [time, name] : {std::pair{300.0, "sunset"}, {450.0, "night"}}) {
++        g.clock().setTime(time);
++        shot((std::string("hub_") + name).c_str());
++        g.screenshotHubMap(out / (std::string("hub_map_") + name + ".png"));
++    }
++    g.clock().setTime(0.0);
+     for (const auto& [place, name] : {std::pair{"colosseum", "colosseum"},
+                                       {"shop", "item_shop"},
+                                       {"ancient", "ancient_shrine"},
+diff --git a/tests/system/TimeOfDayFlowTest.cpp b/tests/system/TimeOfDayFlowTest.cpp
+new file mode 100644
+index 0000000..8354fb1
+--- /dev/null
++++ b/tests/system/TimeOfDayFlowTest.cpp
+@@ -0,0 +1,147 @@
++// System: the HUB's day passes while you play, and only the HUB is lit by it.
++#include "GameTestAccess.hpp"
++
++#include <fstream>
++#include <iterator>
++#include <stb_image.h>
++#include <string>
++#include <vector>
++
++using namespace pp;
++using State = GameTestAccess::State;
++
++namespace {
++
++#ifdef PP_DEV_TOOLS
++constexpr bool kDevTools = true;
++#else
++constexpr bool kDevTools = false;
++#endif
++
++std::string bytes(const std::filesystem::path& file) {
++    std::ifstream in(file, std::ios::binary);
++    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
++}
++
++struct Picture {
++    int w = 0, h = 0;
++    std::vector<unsigned char> rgba;
++    SDL_Color at(float x, float y) const {
++        const auto i = static_cast<std::size_t>(static_cast<int>(y) * w + static_cast<int>(x)) * 4;
++        return {rgba[i], rgba[i + 1], rgba[i + 2], 255};
++    }
++    double brightness() const {
++        double sum = 0;
++        for (std::size_t i = 0; i < rgba.size(); i += 4)
++            sum += rgba[i] + rgba[i + 1] + rgba[i + 2];
++        return sum / (3.0 * w * h);
++    }
++};
++
++// The whole HUB map at one time of day.
++Picture townAt(GameTestAccess& g, double time, const std::filesystem::path& file) {
++    g.clock().setTime(time);
++    g.screenshotHubMap(file);
++    Picture out;
++    int comp = 0;
++    unsigned char* px = stbi_load(file.string().c_str(), &out.w, &out.h, &comp, 4);
++    EXPECT_NE(px, nullptr);
++    if (px) {
++        out.rgba.assign(px, px + out.w * out.h * 4);
++        stbi_image_free(px);
++    }
++    return out;
++}
++
++} // namespace
++
++TEST(TimeOfDayFlow, TimePassesOnTheHubButNotInMenusOrPause) {
++    test::TempDir dir;
++    GameTestAccess g{dir / "save.json"};
++    const double start = g.clock().time();
++    g.tick(60);
++    EXPECT_NEAR(g.clock().time() - start, 1.0, 1e-4);
++
++    g.openMenu();
++    ASSERT_EQ(g.state(), State::Paused);
++    const double paused = g.clock().time();
++    g.tick(120);
++    g.click("Settings");
++    g.tick(120);
++    EXPECT_EQ(g.clock().time(), paused);
++    g.key(SDL_SCANCODE_ESCAPE);
++    g.key(SDL_SCANCODE_ESCAPE);
++
++    g.visit("colosseum");
++    const double inside = g.clock().time();
++    g.tick(120);
++    EXPECT_EQ(g.clock().time(), inside);
++}
++
++TEST(TimeOfDayFlow, TimePassesInALevelWhichLooksTheSameAllDay) {
++    test::TempDir dir;
++    GameTestAccess g{dir / "save.json"};
++    g.startFirstLevel();
++    const double start = g.clock().time();
++    g.tick(60);
++    EXPECT_NEAR(g.clock().time() - start, 1.0, 1e-4);
++
++    g.clock().setTime(0.0);
++    g.frame(dir / "day.png");
++    for (const double time : {300.0, 450.0}) {
++        g.clock().setTime(time);
++        g.frame(dir / "later.png");
++        EXPECT_TRUE(bytes(dir / "day.png") == bytes(dir / "later.png")) << time;
++    }
++}
++
++TEST(TimeOfDayFlow, NightDarkensTheTownButLightsWindowsAndLanterns) {
++    test::TempDir dir;
++    GameTestAccess g{dir / "save.json"};
++    const Picture day = townAt(g, 0.0, dir / "day.png");
++    const Picture sunset = townAt(g, 300.0, dir / "sunset.png");
++    const Picture night = townAt(g, 450.0, dir / "night.png");
++    EXPECT_LT(sunset.brightness(), day.brightness());
++    EXPECT_LT(night.brightness(), sunset.brightness() * 0.8);
++
++    // Open water, far from any light, goes dark and stays blue.
++    const SDL_Color sea = night.at(20.f, 600.f);
++    EXPECT_LT(sea.r, day.at(20.f, 600.f).r);
++    EXPECT_GT(sea.b, sea.r);
++    // The glass of the lantern whose post stands at (248, 280).
++    const SDL_Color off = day.at(246.f, 280.f - 44.f + 12.f);
++    const SDL_Color lit = night.at(246.f, 280.f - 44.f + 12.f);
++    EXPECT_GT(lit.r, 220);
++    EXPECT_GT(lit.r, lit.b);
++    EXPECT_GT(off.b, off.r); // unlit glass is a cool grey
++}
++
++TEST(TimeOfDayFlow, TheShrineStaysBlueAndPurpleAtNight) {
++    test::TempDir dir;
++    GameTestAccess g{dir / "save.json"};
++    const Picture night = townAt(g, 450.0, dir / "night.png");
++    const SDL_FRect shrine = g.landmark("ancient");
++    const SDL_Color floor = night.at(shrine.x + 30.f, shrine.y + 30.f);
++    EXPECT_GT(floor.b, 100);
++    EXPECT_GT(floor.b, floor.g);
++}
++
++TEST(TimeOfDayFlow, F8StepsThePhaseInDebugBuildsOnly) {
++    test::TempDir dir;
++    GameTestAccess g{dir / "save.json"};
++    g.key(SDL_SCANCODE_F8);
++    EXPECT_EQ(g.clock().phase(),
++              kDevTools ? hub::DayPhase::Sunset : hub::DayPhase::Day);
++}
++
++TEST(TimeOfDayFlow, LitArchesDoNotShowThroughThePandaStandingInFront) {
++    test::TempDir dir;
++    GameTestAccess g{dir / "save.json"};
++    const SDL_FRect arena = g.landmark("colosseum");
++    const float x = arena.x + arena.w * 0.5f, bottom = arena.y + arena.h;
++    const auto isGateGlow = [](SDL_Color c) { return c.r == 150 && c.g == 84 && c.b == 50; };
++
++    EXPECT_TRUE(isGateGlow(townAt(g, 450.0, dir / "empty.png").at(x, bottom - 12.f)));
++    g.standAt({x, bottom + 10.f});
++    EXPECT_FALSE(isGateGlow(townAt(g, 450.0, dir / "panda.png").at(x, bottom - 12.f)));
++}
+diff --git a/tests/unit/hub/TimeOfDayTest.cpp b/tests/unit/hub/TimeOfDayTest.cpp
+new file mode 100644
+index 0000000..c76a55b
+--- /dev/null
++++ b/tests/unit/hub/TimeOfDayTest.cpp
+@@ -0,0 +1,93 @@
++#include "hub/TimeOfDay.hpp"
++
++#include <algorithm>
++#include <cmath>
++#include <cstdlib>
++#include <gtest/gtest.h>
++
++namespace pp::hub {
++namespace {
++
++Lighting at(double seconds) {
++    TimeOfDay clock;
++    clock.setTime(seconds);
++    return clock.lighting();
++}
++
++DayPhase phaseAt(double seconds) {
++    TimeOfDay clock;
++    clock.setTime(seconds);
++    return clock.phase();
++}
++
++int gap(SDL_Color a, SDL_Color b) {
++    return std::max({std::abs(a.r - b.r), std::abs(a.g - b.g), std::abs(a.b - b.b),
++                     std::abs(a.a - b.a)});
++}
++
++TEST(TimeOfDay, StartsInFullDaylight) {
++    const TimeOfDay clock;
++    EXPECT_EQ(clock.phase(), DayPhase::Day);
++    EXPECT_EQ(clock.lighting().ambient.r, 255);
++    EXPECT_EQ(clock.lighting().ambient.b, 255);
++    EXPECT_EQ(clock.lighting().sky.a, 0);
++    EXPECT_FLOAT_EQ(clock.lighting().lamps, 0.f);
++}
++
++TEST(TimeOfDay, FourMinutesOfDayTwoOfSunsetFourOfNight) {
++    EXPECT_EQ(phaseAt(239.9), DayPhase::Day);
++    EXPECT_EQ(phaseAt(240.0), DayPhase::Sunset);
++    EXPECT_EQ(phaseAt(359.9), DayPhase::Sunset);
++    EXPECT_EQ(phaseAt(360.0), DayPhase::Night);
++    EXPECT_EQ(phaseAt(599.9), DayPhase::Night);
++}
++
++TEST(TimeOfDay, LoopsEveryTenMinutes) {
++    TimeOfDay clock;
++    for (int i = 0; i < 601 * 60; ++i)
++        clock.advance(1.0 / 60.0);
++    EXPECT_NEAR(clock.time(), 1.0, 1e-6);
++    EXPECT_EQ(clock.phase(), DayPhase::Day);
++}
++
++TEST(TimeOfDay, TheLightNeverJumps) {
++    Lighting last = at(0.0);
++    for (int i = 1; i <= 6000; ++i) { // every tenth of a second, over the loop point too
++        const Lighting now = at(i * 0.1);
++        ASSERT_LE(gap(now.ambient, last.ambient), 3) << i * 0.1;
++        ASSERT_LE(gap(now.sky, last.sky), 3) << i * 0.1;
++        ASSERT_LE(std::abs(now.lamps - last.lamps), 0.01f) << i * 0.1;
++        ASSERT_LE(std::abs(now.shadowLength - last.shadowLength), 0.01f) << i * 0.1;
++        last = now;
++    }
++}
++
++TEST(TimeOfDay, LanternsComeOnThroughSunsetAndBurnAllNight) {
++    EXPECT_FLOAT_EQ(at(120).lamps, 0.f);
++    EXPECT_FLOAT_EQ(at(300).lamps, 0.5f);
++    EXPECT_LT(at(260).lamps, at(340).lamps);
++    EXPECT_FLOAT_EQ(at(360).lamps, 1.f);
++    EXPECT_FLOAT_EQ(at(560).lamps, 1.f);
++}
++
++TEST(TimeOfDay, SunsetIsWarmWithLongShadowsAndNightIsBlueAndDark) {
++    const Lighting day = at(0), sunset = at(300), night = at(450);
++    EXPECT_GT(sunset.ambient.r, sunset.ambient.b);
++    EXPECT_GT(sunset.sky.r, sunset.sky.b);
++    EXPECT_GT(sunset.shadowLength, day.shadowLength * 3.f);
++    EXPECT_GT(sunset.shadow.r, sunset.shadow.b);
++    EXPECT_GT(night.ambient.b, night.ambient.r);
++    EXPECT_GT(night.sky.b, night.sky.r);
++    EXPECT_LT(night.ambient.r, 100);
++}
++
++TEST(TimeOfDay, NextPhaseStepsRoundAllThree) {
++    TimeOfDay clock;
++    for (const DayPhase wanted : {DayPhase::Sunset, DayPhase::Night, DayPhase::Day}) {
++        clock.nextPhase();
++        EXPECT_EQ(clock.phase(), wanted) << phaseName(wanted);
++    }
++}
++
++} // namespace
++} // namespace pp::hub
+diff --git a/tools/make_hub_art.py b/tools/make_hub_art.py
+index 35e420e..f04fdd5 100644
+--- a/tools/make_hub_art.py
++++ b/tools/make_hub_art.py
+@@ -694,18 +694,76 @@ PROPS = {
+ }
+ 
+ 
++# --- What stays bright after dark -----------------------------------------------------------
++# <name>_glow.png holds only those pixels: the game draws them over the darkened town.
++def shades(c, lo, hi):
++    return {shade(c, d): None for d in range(lo, hi + 1)}
++
++
++def recolour(colours, to):
++    return {c: to for c in colours}
++
++
++WINDOW = (252, 222, 132)
++RUNES = ((174, 134, 255), (208, 182, 255), (148, 122, 214), (150, 210, 255), (244, 236, 255))
++GLASS = {shade((150, 158, 170), d) for d in (0, 24, -28, 34)}
++# Source colour -> colour when lit.
++GLOWS = {
++    "colosseum": {**recolour(shades((92, 66, 62), -30, 30), (214, 130, 70)),  # arches
++                  DOOR: (150, 84, 50)},                                      # the gate
++    "shop": {WINDOW: WINDOW},
++    "house_red": {WINDOW: WINDOW},
++    "house_teal": {WINDOW: WINDOW},
++    "boat": {WINDOW: WINDOW},
++    "ancient": {c: c for c in RUNES},
++    "lantern": recolour(GLASS, (255, 224, 150)),
++}
++
++
++def glow_pixels(art, colours):
++    return [[colours[p[:3]] + (255,) if p[3] and p[:3] in colours else (0, 0, 0, 0)
++             for p in row] for row in art.px]
++
++
++def draw_order(objects):
++    """The town's pictures back to front, as HubSession draws them: (name, x, y, art)."""
++    return [(name, fx + fw // 2 - art.w // 2, fy + fh - art.h, art)
++            for name, fx, fy, fw, fh, art in sorted(objects, key=lambda o: o[2] + o[4])]
++
++
+ def write_hub_art():
++    """Writes every picture and returns them by name."""
+     os.makedirs(ART_DIR, exist_ok=True)
++    arts = {}
+     for name, art in (("colosseum", art_colosseum()), ("shop", art_shop()),
+                       ("ancient", art_ancient()), ("boat", art_boat()),
+                       ("monument", art_monument()), *prop_art().items()):
+         art.trim_top()
+         write_png(f"{ART_DIR}/{name}.png", art.w, art.h, art.px)
++        arts[name] = art
++    return arts
++
++
++def write_glows(arts, objects):
++    placed = draw_order([(o["name"], o["x"], o["y"], o["width"], o["height"], arts[o["name"]])
++                         for o in objects if o["name"] in arts])
++    for name, colours in GLOWS.items():
++        art = arts[name]
++        px = glow_pixels(art, colours)
++        spots = [i for i, p in enumerate(placed) if p[0] == name]
++        if len(spots) == 1:  # a one-off building: cut out whatever stands in front of it
++            _, x, y, _ = placed[spots[0]]
++            for _, ox, oy, other in placed[spots[0] + 1:]:
++                for row in range(max(y, oy), min(y + art.h, oy + other.h)):
++                    for col in range(max(x, ox), min(x + art.w, ox + other.w)):
++                        if other.px[row - oy][col - ox][3]:
++                            px[row - y][col - x] = (0, 0, 0, 0)
++        write_png(f"{ART_DIR}/{name}_glow.png", art.w, art.h, px)
+ 
+ 
+ def write_hub():
+     write_hub_tiles()
+-    write_hub_art()
++    arts = write_hub_art()
+     os.makedirs(HUB_DIR, exist_ok=True)
+     ground = [[ROCK] * HUB_W for _ in range(HUB_H)]
+ 
+@@ -823,6 +881,8 @@ def write_hub():
+                 "properties": [{"name": "solid", "type": "bool", "value": solid}],
+                 "data": [g if keep(g) else 0 for row in ground for g in row]}
+ 
++    write_glows(arts, objects)
++
+     blocking = {WATER, WATER_N, WATER_E, WATER_S, ROCK, *range(PEAK_A, PEAK_B + 4)}
+     data = {"compressionlevel": -1, "infinite": False, "width": HUB_W, "height": HUB_H,
+             "tilewidth": TILE, "tileheight": TILE, "orientation": "orthogonal",
+             

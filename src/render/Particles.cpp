@@ -7,7 +7,7 @@
 namespace pp {
 
 void ParticleSystem::burst(SDL_FPoint pos, int count, SDL_Color color, float speed, float life,
-                           SDL_FPoint bias) {
+                           SDL_FPoint bias, float gravity) {
     std::uniform_real_distribution<float> angle(0.f, 2.f * std::numbers::pi_v<float>);
     std::uniform_real_distribution<float> spd(0.4f * speed, speed);
     std::uniform_real_distribution<float> lifeJitter(0.6f, 1.f);
@@ -17,14 +17,19 @@ void ParticleSystem::burst(SDL_FPoint pos, int count, SDL_Color color, float spe
         const float a = angle(rng_);
         const float s = spd(rng_);
         const float l = life * lifeJitter(rng_);
-        particles_.push_back(Particle{
-            pos, {std::cos(a) * s + bias.x, std::sin(a) * s + bias.y}, l, l, size(rng_), color});
+        particles_.push_back(Particle{pos,
+                                      {std::cos(a) * s + bias.x, std::sin(a) * s + bias.y},
+                                      l,
+                                      l,
+                                      size(rng_),
+                                      color,
+                                      gravity});
     }
 }
 
 void ParticleSystem::update(float dt) {
     for (Particle& p : particles_) {
-        p.vel.y += kGravity * dt;
+        p.vel.y += p.gravity * dt;
         p.pos.x += p.vel.x * dt;
         p.pos.y += p.vel.y * dt;
         p.life -= dt;

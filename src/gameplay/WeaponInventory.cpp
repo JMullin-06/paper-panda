@@ -52,6 +52,14 @@ const WeaponDef* WeaponCatalog::resolve(WeaponSlot slot, std::string_view id) co
     return nullptr;
 }
 
+std::vector<const WeaponDef*> WeaponCatalog::inSlot(WeaponSlot slot) const {
+    std::vector<const WeaponDef*> out;
+    for (const WeaponDef& w : weapons_)
+        if (w.slot == slot)
+            out.push_back(&w);
+    return out;
+}
+
 bool WeaponInventory::available(const WeaponCatalog& catalog, WeaponSlot slot, const Abilities& abilities) const {
     const WeaponDef* w = weapon(catalog, slot);
     return w && abilities.has(w->ability);

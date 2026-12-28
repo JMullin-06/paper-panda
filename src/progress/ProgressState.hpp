@@ -4,6 +4,7 @@
 #include "progress/Items.hpp"
 #include "progress/LevelRecord.hpp"
 #include "world/WorldDatabase.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <map>
 #include <optional>
@@ -26,6 +27,13 @@ public:
   const EquippedWeapons& equippedWeapons() const { return equippedWeapons_; }
   void equipWeapon(WeaponSlot slot, std::string id) {
     equippedWeapons_[static_cast<std::size_t>(slot)] = std::move(id);
+  }
+
+  // Equips a weapon in its own slot, only if its ability has been found.
+  bool equipWeapon(const WeaponDef& weapon) {
+    if (!abilities_.has(weapon.ability)) return false;
+    equipWeapon(weapon.slot, weapon.id);
+    return true;
   }
 
   // --- Completion ---
@@ -75,10 +83,27 @@ public:
   bool ownsRelic(const std::string& id) const { return relics_.count(id) > 0; }
   const std::set<std::string>& relics() const { return relics_; }
 
+  // Relics are kept for good; the Ancient Shrine spends a balance of found minus spent.
+  int relicsSpent() const { return relicsSpent_; }
+  int relicBalance() const { return static_cast<int>(relics_.size()) - relicsSpent_; }
+  bool spendRelics(int amount) {
+    if (amount < 0 || amount > relicBalance()) return false;
+    relicsSpent_ += amount;
+    return true;
+  }
+  void restoreRelicsSpent(int spent) {  // after the relics themselves are restored
+    relicsSpent_ = std::clamp(spent, 0, static_cast<int>(relics_.size()));
+  }
+
   // --- Map pieces: dropped by island bosses, they open the way to the next island ---
   bool addMapPiece(const std::string& id) { return mapPieces_.insert(id).second; }
   bool ownsMapPiece(const std::string& id) const { return mapPieces_.count(id) > 0; }
   const std::set<std::string>& mapPieces() const { return mapPieces_; }
+  // How many of the islands' pieces are on the Adventure Map.
+  int mapPiecesFound(const WorldDatabase& db) const {
+    return static_cast<int>(std::count_if(db.worlds().begin(), db.worlds().end(),
+                                          [&](const WorldDef& w) { return ownsMapPiece(w.mapPiece); }));
+  }
   // Picking up a boss's piece: owns it and completes the boss level (false if already owned).
   bool claimMapPiece(const std::string& worldId, int levelNumber, const std::string& pieceId);
 
@@ -108,6 +133,7 @@ private:
   int coins_ = 0;
   std::string lastPlayed_;
   std::set<std::string> relics_;
+  int relicsSpent_ = 0;
   std::set<std::string> mapPieces_;
   std::map<std::string, int> upgrades_;
   std::set<std::string> cosmetics_;

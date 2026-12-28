@@ -127,7 +127,23 @@ add_library(paperpanda_core STATIC
   src/progress/ProgressState.cpp
   src/gameplay/Coin.cpp
   src/ui/Menu.cpp
+  src/ui/UiTheme.cpp
   src/ui/SelectMenus.cpp
+  src/ui/screens/InventoryScreen.cpp
+  src/ui/screens/ShopScreen.cpp
+  src/ui/screens/TabbedList.cpp
+  src/ui/screens/PandaPreview.cpp
+  src/ui/screens/ScreenText.cpp
+  src/ui/screens/PauseScreen.cpp
+  src/ui/screens/PlaceScreens.cpp
+  src/ui/screens/MapScreen.cpp
+  src/ui/screens/LevelSelectScreen.cpp
+  src/ui/screens/SettingsScreens.cpp
+  src/ui/Navigator.cpp
+  src/hub/TopDownWalker.cpp
+  src/hub/HubSession.cpp
+  src/hub/Interaction.cpp
+  src/hub/TimeOfDay.cpp
   src/gameplay/BossDef.cpp
   src/gameplay/Boss.cpp
   src/gameplay/Projectile.cpp
@@ -157,8 +173,8 @@ endif()
 
 target_include_directories(paperpanda_core PUBLIC src)
 target_include_directories(paperpanda_core SYSTEM PRIVATE ${STB_DIR})
-# Developer shortcuts (F1-F7) exist only in Debug builds.
-target_compile_definitions(paperpanda_core PRIVATE $<$<CONFIG:Debug>:PP_DEV_TOOLS>)
+# Developer shortcuts (F1-F7) exist only in Debug builds. PUBLIC so that tests can check both cases.
+target_compile_definitions(paperpanda_core PUBLIC $<$<CONFIG:Debug>:PP_DEV_TOOLS>)
 
 target_link_libraries(paperpanda_core PUBLIC
   SDL3::SDL3

@@ -164,6 +164,57 @@ def write_png(path, width, height, rows):
                   + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
 
+def walker(view, step):
+    """The panda seen from the front ("down") or back ("up"), for walking the HUB. `step` is
+    0 (standing), 1 or 2."""
+    f = Frame()
+    back = view == "up"
+    bob = 0 if step == 0 else -1
+    for i, x in enumerate((11, 17)):
+        lift = 2 if step == i + 1 else 0
+        f.rect(x, 25, 4, 5 - lift, BLACK)
+        f.rect(x - 1, 29 - lift, 6, 2, BLACK)
+    swing = (0, 1, -1)[step]
+    f.line(9, 19 + bob, 7, 23 + bob + swing, BLACK, 3)
+    f.line(21, 19 + bob, 23, 23 + bob - swing, BLACK, 3)
+    f.oval(8, 16 + bob, 16, 11, TUNIC)
+    f.rect(9, 22 + bob, 14, 4, TUNIC_D)
+    if not back:
+        f.line(13, 17 + bob, 16, 21 + bob, WHITE, 2)
+        f.line(18, 17 + bob, 15, 21 + bob, WHITE, 2)
+    f.rect(9, 22 + bob, 14, 2, GOLD)
+    f.oval(5, 1 + bob, 7, 7, BLACK)    # ears
+    f.oval(20, 1 + bob, 7, 7, BLACK)
+    f.oval(6, 3 + bob, 20, 15, WHITE)
+    f.rect(7, 6 + bob, 18, 3, BAND)
+    f.rect(7, 8 + bob, 18, 1, BAND_D)
+    if back:  # the knot and its two tails
+        f.rect(14, 6 + bob, 4, 4, BAND_D)
+        f.line(14, 10 + bob, 11 + swing, 16 + bob, BAND, 2)
+        f.line(17, 10 + bob, 20 + swing, 16 + bob, BAND_D, 2)
+    else:
+        f.rect(15, 6 + bob, 2, 2, GOLD)
+        f.oval(8, 9 + bob, 6, 6, BLACK)    # eye patches
+        f.oval(18, 9 + bob, 6, 6, BLACK)
+        f.rect(11, 11 + bob, 2, 2, EYE)
+        f.rect(19, 11 + bob, 2, 2, EYE)
+        f.rect(14, 13 + bob, 4, 2, EDGE)
+        f.rect(15, 16 + bob, 2, 1, EDGE)
+    f.outline()
+    return f
+
+
+def hub_frames():
+    """Three frames each for down, up and side (facing right); standing first."""
+    side = [panda(), panda(bob=-1, legs=((-2, 0), (3, 2))), panda(bob=-1, legs=((3, 2), (-2, 0)))]
+    return [walker("down", i) for i in range(3)] + [walker("up", i) for i in range(3)] + side
+
+
+def write_sheet(path, sheet):
+    write_png(path, F * len(sheet), F,
+              [[p for fr in sheet for p in fr.px[y]] for y in range(F)])
+
+
 def main():
     sheet, table, first = [], {}, 0
     for name, fps, loop, group in frames():
@@ -172,8 +223,8 @@ def main():
         first += len(group)
     table["sprint"] = dict(table["walk"], fps=16)
     os.makedirs("assets/sprites", exist_ok=True)
-    write_png("assets/sprites/panda.png", F * len(sheet), F,
-              [[p for fr in sheet for p in fr.px[y]] for y in range(F)])
+    write_sheet("assets/sprites/panda.png", sheet)
+    write_sheet("assets/sprites/panda_hub.png", hub_frames())
     body = ",\n".join(f'    "{k}": {json.dumps(v)}' for k, v in table.items())
     with open("assets/data/panda_animations.json", "w") as out:
         out.write('{\n  "frameWidth": 32,\n  "frameHeight": 32,\n  "animations": {\n'

@@ -1,0 +1,1479 @@
+diff --git a/assets/data/themes.json b/assets/data/themes.json
+index 800cd89..7e9c0fb 100644
+--- a/assets/data/themes.json
++++ b/assets/data/themes.json
+@@ -3,6 +3,8 @@
+   "themes": {
+     "bamboo_forest": {
+       "accent": [95, 145, 70],
++      "select": { "art": "assets/ui/bamboo", "ink": [44, 62, 34], "highlight": [250, 205, 80],
++                  "pressed": [222, 150, 52], "resting": [196, 204, 180] },
+       "sky": { "top": [188, 214, 196], "bottom": [238, 232, 206] },
+       "back": [
+         { "image": "assets/backgrounds/bamboo/mountains.png",   "parallax": 0.08, "tint": [255, 255, 255, 225] },
+diff --git a/assets/ui/bamboo/badge_1.png b/assets/ui/bamboo/badge_1.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..e533bab1582d50a1dd0e80a1ecabfd17864293fe
+GIT binary patch
+literal 452
+zcmV;#0XzPQP)<h;3K|Lk000e1NJLTq003M7000pP1^@s6P$|pm0004tNkl<Zc%1E6
+zyKTcj4Am4Fz(D}R2vQhXA%Ky>mB(=9+Oq^HJV~m|ktx#2xPk`#LLSNU>ElSn6J(0V
+z&m)hPu30UX?Tr4=q|3+GK8(%&p*?*ciq=lm&xP>g=X)3wV9DC4`nl@xBzWGwxUk;6
+zy7V63o;uULr&x*KKZHw(NQS-6JVf2%b1ZRKPzf&yo(I71DS`I)M_iZW2uVNvPIe{z
+z<U_M>`NVj+9Zr5^H);HY2+ujpJ)>k&BFP6nBRPWPykK0e>02F0h2!h65Ey4IF2Ws7
+z#yr~zb+tsiawObiM~ai{ae}QlExR7Bs*V&3IifhU#5v(OPP{~+otz(UUfL*??oGlY
+zm9%ttA~-W~Ja{_X($5i2WJ^27yHiTK-qqo?oOwn877zbGJtM`6g%>PW*qY52BD@xI
+zZzGZ%NyoVxwWGzN+3tdaBEq9p<&fSka&qc2?C6Lc?c)S>BzZJ%Yged*<H8!wB%LAc
+umiWHau1NS84}1QbpZV}=sKcun{oxG4Z7fwkU;&2!0000<MNUMnLSTaKV%3BI
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/ui/bamboo/badge_2.png b/assets/ui/bamboo/badge_2.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..6bbf8a4db8c7078416f3f7522572a95abec640af
+GIT binary patch
+literal 457
+zcmV;)0XF`LP)<h;3K|Lk000e1NJLTq003M7000pP1^@s6P$|pm0004yNkl<Zc%1E6
+zJ8l9&4CNFYAQ4g&A&Q7AAVn0ZI0h9pXNgj95~`ddr=Z)&g`<bD$M)>-32gDuuGiz|
+zdG=V#j$WT$x&fENh<-lz>onfi<8Jr8sapG}Jb!|3zm{omf;DR&mFK9#$uRwxh48kT
+zhy0!wle78$r(9Xz6T!8OXn~_-5uy5U-bx-GOu=iC#{}@2H_#n^)OBQ+(ERD1;%ffH
+zVa4}2F<)s%@iV8%(kCT&iLmqxH$xoq8QUe;js-)z<?nSM7Y^59fu+5r7U>S>V3Fe_
+zeKo-|b}4uyj+Q6-aW~UF7s1P`cK=m^_d!W0gjFCET#ge@AT1B<Y`G4*-HT_9QtjFm
+zJX1-}2RDXswGk2NaL>OaI0~xqP`;7zl<oRZhqoe&i~?CaZN7SOyj-wgk{@|mHd{*Y
+zRw%uVXm%;OoV(dLRxVh`==xez37)MgLVLR?*}2PPM`z+#e@>)NDQ<M%-l;GJmkV2v
+zX+GDCTf^Nqt}6H~e(bq7p5f!wwLV@AxEy`~_s}#hr8jNS00000NkvXXu0mjf1Rd1n
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/ui/bamboo/badge_3.png b/assets/ui/bamboo/badge_3.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..89da6fdf5014738458b172b634bdce752bdb763c
+GIT binary patch
+literal 459
+zcmV;+0W|)JP)<h;3K|Lk000e1NJLTq003M7000pP1^@s6P$|pm0004!Nkl<Zc%1E6
+zJx;?=4DKm70H{)h5CiHJkSc~wJw_&G&Vm>?2~*F}Q?LbjaOJw6pMMhCLNk0-;^*g|
+z&wfst+5PRJpKv<N=;!^bOJmjD^q<?;(%x(JvnTxR<0TCau(J1B{Ty^S2_DvuAv|rC
+zA-%ij`LF5zrC6EYBf?Q4$Z*tIgs34tFC`8SCgGLfWdQP;6X?Hpa39GvkUrg$U8GMw
+zEc>2Mju*us$<Lf7i=PzXEr+c&CZCcZA9{`D8Z4IulX6Sn>p(7?+{bI$UM1hwTDrs8
+zSmZcqT|{_Bt_hFWL2*hw?q<5zx|W}6{w2bPphc8~RUk>Y9w#0_C=NNgbOCrRV$T|-
+z=-MSbQ%O%pCMNBo5fSNdPrpUDBvkK1BPGH^L?_hYV>yeA0$n`)0F8_kFBVy_Xk0^^
+zEk*cPXuXXfxh5SQ`-~kc7Fo#3NXei?c($q%=<T8<=Wf-BXY5#iPP7i%pUvAlT_)jr
+z;~376&N=N?d=Iq?3BSaTJ^#(m^zrIkAFn2y4nK3PHZ&BK*Hi!i002ovPDHLkV1gUb
+B&zJxJ
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/ui/bamboo/badge_4.png b/assets/ui/bamboo/badge_4.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..c4c1c4d79f3f825a6cf63dd87fd5b354865079a4
+GIT binary patch
+literal 450
+zcmV;z0X_bSP)<h;3K|Lk000e1NJLTq003M7000pP1^@s6P$|pm0004rNkl<Zc%1E6
+zu?@mN49pY^0760tQ6N@8LKIYtk&2pG5CxM^F$Yu71$|*;jQzI%0|_L>p~Ug~?6dO;
+zDW=0o)#H08!q4$iy0I<?)%m(lTH95gr{IUv#tld?Wo=h^UM4&kX4|<5i`~-XH(HH9
+z=KD*zg1&EpbA@n$tz;IVayZ+PhXzsbl;m*&_!tVP?l*Q_uv2jU;XK6U`~!y+U*qI*
+z2Rjzub2mx)xCD<8#;!pzp@_giuYsKc?6_grF8ON{2#v$*xMt8?>(IhI;SkJnJ5gV$
+z2&<h6Zi&O?iT$v+c(OIYQ|eC=JO?qMFr)@y!RdBl5s8b#oyVH0iLV{2f_plt`QRdO
+zTyBf7Ot|JB6Py!QdX`vqu=toJye=}!RzRCaAE1^kMau;@jPldxf!09lu(<@U3$eEm
+zX|kx;IdP<1aBOWja*-ssx2qW3+eOR{(@Kl?#F74-P#^BPw{Gq35(TFV>mcKNnv9#m
+sog0@Gyp11w{*9;qc-7R$s~+FO18GDwu|Rf^#sB~S07*qoM6N<$g7A;gHvj+t
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/ui/bamboo/badge_5.png b/assets/ui/bamboo/badge_5.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..a7803ec4a4ad53f09b8bd2ca23b429f82e0038de
+GIT binary patch
+literal 452
+zcmV;#0XzPQP)<h;3K|Lk000e1NJLTq003M7000pP1^@s6P$|pm0004tNkl<Zc%1E6
+zJ8l9&4CNF#Kq4d*MJXb#fP^ThIL20~bCxJYPLhgqa0<GOTo@VS@63eVz!ncJUeB}r
+z>=~AwJwGn`3D?66K0bfCG}hfi|Gj@NT6?c?PJ(}YZPLI5OV-|NoU;iB!^`$Hgty%?
+z<oC3i|C#T9$`$p!5L_xmB8~=&2vrkvEO~fP1usdSCP1&Tfc|(8*MXfw@`vxhEBQkV
+zjo*uj`D(mYBeMFW1h)cO_fUK&0AlcaXy-sXZ5Xv{{@w&)<LEld&(Ttg^n@c>WIJ(R
+zN$`xF3m)N-@}zz^$;itm-y5P#{Y8S;z!Hi=Ymg=k-vQA)_+-O1-!YN8w4+qIb_LIL
+z((|E(QC?{)M<(3!w**HqwH;&STQl{c32zlFauo39@gLC0k>ce-8zxP>mv70ir37yU
+z>uJO~KdIO?JX$UqH?_Ayk>J^`QfN;BnjNQ=7oOqK{+w_h$)2s-+g+;Qd|``VlFyL5
+uC9!LHMZw4Tvgg*~OfRp7dU-YBdiVu4COS3LKsa##0000<MNUMnLSTYCD$ef!
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/ui/bamboo/card.png b/assets/ui/bamboo/card.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..212b0bdc654f3dcbd38e9c72f59d99f44e81fe9a
+GIT binary patch
+literal 2513
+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
+Yyp>PW4c)u=scHb2p}E1IdM?lZ2{-8K2mk;8
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/ui/bamboo/card_locked.png b/assets/ui/bamboo/card_locked.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..005846cc741efa4b94c1f109949ac2d704e0df76
+GIT binary patch
+literal 2506
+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
+U-D~K>)c^nh07*qoM6N<$f)5(cjsO4v
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/ui/bamboo/level_1.png b/assets/ui/bamboo/level_1.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..b8b117535d3ec5a4024f007e5c515df780418b3c
+GIT binary patch
+literal 2027
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/ui/bamboo/level_2.png b/assets/ui/bamboo/level_2.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..7450a49d8ee7ee797ecb2bff1acb7b4d3c6f3062
+GIT binary patch
+literal 2399
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/ui/bamboo/level_3.png b/assets/ui/bamboo/level_3.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..cc395f0f876901b8e5ff4cf1fdb1239d99ecf233
+GIT binary patch
+literal 2199
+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
+GlKuok+ez>M
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/ui/bamboo/level_4.png b/assets/ui/bamboo/level_4.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..eeeef0e85e88704387d3d8d11bb6718c4d38e856
+GIT binary patch
+literal 1939
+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
+ON;o@`9Uj=7Px~L~45J_b
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/ui/bamboo/level_5.png b/assets/ui/bamboo/level_5.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..d5e2e827b9b6a800904cf29b6d4d7894374a2e5a
+GIT binary patch
+literal 1919
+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
+Z;D5~RtettX#}I$4AU9VJ7p7Af^*>92xtRa}
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/ui/bamboo/lock.png b/assets/ui/bamboo/lock.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..1c79dfc4463098fab5ef88cf9a1cb56300c9f157
+GIT binary patch
+literal 203
+zcmeAS@N?(olHy`uVBq!ia0vp^GC-`v!3HFKYIk}9sY#wLjv*Cuk`p9YJsi9}AKRPx
+zh<j%wS#EONZRUHpTXWl#i0*<&AMw*CHi^tn-SMbb$$O(@lYSjgY*Oou7;oX)DLba<
+z?A>7^xQS=FzWa{WC1Qyp;*|;qxnG~kXex}V$noTpSpS-Hp@hHIhK9$1-0ag^U#!f(
+za%f??;-;k~-b)vY1>JQ@`mmyvIax6_yQYef;pqC-I~}1976Dzy;OXk;vd$@?2>@Lv
+BOB4VA
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/ui/bamboo/plate.png b/assets/ui/bamboo/plate.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..40b3e02f45039c0d19e8fb06f94de35bc16502a3
+GIT binary patch
+literal 416
+zcmV;R0bl-!P)<h;3K|Lk000e1NJLTq002M$000;W1^@s6O0@e#0004JNkl<Zc%1E6
+zI}XAy4DBg602AT_jEsn5Fjh>=oPdENpbne_A;HMR1z0;FF)<Vc$&ni+!HMlks2v`v
+zYB$e*vB{^Hjwel@QJ9~@X>GA9=gqlVePN!l4P&t$HOK2FXqN()Czg*DU|TIM+z+q~
+z0|E=#rNHHh<zodX_cIIk18l>9z(RH@aCu_+v|7L@;``wJyf?4<)`IUH1@+@XdPn7?
+z#NlfJ$dx3(F9I9{e)c7ni_o|f4z>U>l9(+vJCvD|;uWa?AWR9In<U2<bE~(2RB2OM
+zDYg7n1)v1r`bbqp%DAc(pp}r1hvL(@0RI3n0VHOUS~U_rCKlt<={|t!qa~DYT#^80
+zy9w|KK>4@M-5p9Hv_iP~;9RW$X0HthRRAO?HGA5=5T~0D&Q)z0<cgGQ%Wi?x!;nO2
+zO14joqw{5udTOJd47r@Dhas0x%QvSIl3QT75*x0>dVD3;XM6y0H^G@|-g}_{0000<
+KMNUMnLSTY0JFwaS
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/ui/bamboo/seal.png b/assets/ui/bamboo/seal.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..0e22486fc9a52cc33990d65009930b6de6a62de5
+GIT binary patch
+literal 201
+zcmeAS@N?(olHy`uVBq!ia0vp^5+KaM1|%Pp+x`Gj6FglULn`JRo$AQfpuodY*{%Ng
+zAp4J^`;WEvBtGgqvhCe8*V$iOW@rlB3i{WRI!k-f-4C_VXMH>c3ZjlQ*#>HyI23(y
+z!mGo<D;}&{5*~2=@wtEt-1)5i+fQ)W>~Ik{sOY#wGP0dj?8(}yA6+^EOy;Z|Eseqd
+z8yaUbxlL-Szw|~#w|N$)GaH}wq;si1FN7autz%95dStuc9iZD7JYD@<);T3K0RZg=
+BQN{oO
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/ui/bamboo/select.png b/assets/ui/bamboo/select.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..21a2a74b2be08aad2a948dbfa30321911b887e61
+GIT binary patch
+literal 722
+zcmeAS@N?(olHy`uVBq!ia0vp^6+pa(gAGV-IGypDfq`kJr;B4q#hka-y(cYl5OKJ8
+z>wj3ROZk@tN?IC06Z;RmEk3?aeP+5sU9BhA7x$HEjq?4+Z=PSu`}d19lk>jx;N8m)
+zOn85F&Ta1pTTlGnBlu^2?$KIliBHdOF@M+maHn0de%aoF`l`RbCZ#h^=+Dl-bM?T4
+z@9#P8_#RNd)2PPS$8I6_pkj67^gj*r3*>yGekuLQ7WiO$i{%g3&z8>_moDw!xSwtM
+zpX*i+ZDws@`L6nb11x;vY3_rasq%K+X;L%SFwN8Zb3yXUl8MK&9?bXVuPf8dNZH8w
+zqxz%c`8DQJmN{(Kwld4`7uX#5$Z&j=0S$ybXAkrrXa2<s3?HU{+eJQ@N=2?=`xnRY
+zL#o#%jPZXA8<631k8PeFQ%$d%UOwY_T}B|oth>>jn<0L2x}ARGd|u{#ZtHs(?(eyJ
+zU_BdS{9;wVhJ2X^6%CJNx%Mm*e)qs^?auRu8y?DC7Ce#9eAsr|-ihh&>rGg`8^3L}
+zF_|IV@cZUBhd3Ud?{l^(=`&sX8^yEc_cx)4xeUi|Kks$8wDT|PBXw<~0#`;`U|MDH
+MboFyt=akR{00o*hIRF3v
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/ui/bamboo/status_done.png b/assets/ui/bamboo/status_done.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..ccd93864ce7e90d573e7fe4516f2531d098f8a30
+GIT binary patch
+literal 325
+zcmV-L0lNN)P)<h;3K|Lk000e1NJLTq003M7000sQ1^@s6*1fqz0003DNkl<Zc%1Fm
+zQ4WGI3<hA%;*;?NoWMhQTu<Q}gohe4R{C%J?M56)6ODBnA03qGal0=g;$qs4?Zfjm
+zk8q4Hwj3Vl%jbO<rT^3NtZ~rwSmV*Kz0j=_)8<3-(Q)K=6rAaxVhcEPvfmTPg;s&G
+zP&D7#0Vz0guXV@vK(DR9+KRPyfJX%%VME|d^eAv^2SkGxVKdPq!E3&EgUv#Z2A31o
+zZZ+QB$tmosg6CjS@UxZQw7Oe@r<GpPr8KGXD?T(C`K)Ntq4WUQeOu`H;`49df^LE{
+zCq%k}^djfF3@yJF+`C(W&^@ktZC8Nidx5hpcIXi=0;OF6nvafyu7`bF-Jzok7{Q4Z
+Xp^62*+RUc!00000NkvXXu0mjfc6*o-
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/ui/bamboo/status_locked.png b/assets/ui/bamboo/status_locked.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..26491b504578ee59aaaa0d53082c836a59792502
+GIT binary patch
+literal 365
+zcmV-z0h0cSP)<h;3K|Lk000e1NJLTq003M7000sQ1^@s6*1fqz0003rNkl<Zc%1E)
+zOA5m<3`BF5u1b&86Li@#=M>$gq~KygB)zfou^|CLAY)m19@`ooxBGO(aWTx#{PKQ1
+zuh=pEu+u}JPoMD@>SSr$GHUfSPn6f1hw5b56ndIS-4Ry7RvxOSdD3?ZoazY&6Ltdb
+zB~gLrPFOq7EJvw&Ya#MHOMMhXA35EHO`w+oR~=ZZFWnKf^)F!~;2!j|fqRbioP9KK
+z3AP8l1>jrmkUfAG!M32c3OsVQrC%FgQ-2lg9)Z&?i*_A{0`KieAzcIMQcgKiTD~-E
+z#y5Fs_Rtna4l6yAw*ro#d$3yq-a{XrpohRo0m^NkJC1Y}iav6fwIgW#L>HOVgicnS
+z7Hl~y(y98=9YO0?{}V%}1M?M)f{s(?v2;<M()!i^458BkuGl8NjY2dJ^&o)z00000
+LNkvXXu0mjfsl=WU
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/ui/bamboo/status_new.png b/assets/ui/bamboo/status_new.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..306900370ea99827e89b3148ac70e83eb398fe88
+GIT binary patch
+literal 309
+zcmV-50m}Y~P)<h;3K|Lk000e1NJLTq003M7000sQ1^@s6*1fqz0002|Nkl<Zc%1Fn
+zQ3``F3<hA&vZt~0?T9<cPT`y4AY*2Y{nOGvRVoCOO4oi1ZS3^8-Io!(n6_)Xc|Aw8
+zj4!raO!Q@be*$fn=UkNbPse7X%Y?1p)9om@ejn{W1Y5uvgRn9)2ac?fJ%Jx$GtsTg
+zM8G}$M}qG*$!K()vDO-VR&W<K13d?NX7D2H*667T|7N;((?tK!*5FmxZ15B;3hvzl
+zx&&t~DSFT)RZ0)w#pujU6KStq!<pc2bY@w2Rd5)c{o!+Ea6!+4x5lmk_f#vozE3@e
+ze%ePIUbQ+)K{K5df9UK1AQ`6Hk#iKQ>PhtzG2h*~J%SS}hKwd<W@{={00000NkvXX
+Hu0mjf+`Nim
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/ui/bamboo/status_soon.png b/assets/ui/bamboo/status_soon.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..e3b6b583b8351bb5d4184c2e64adaaa125c28fa4
+GIT binary patch
+literal 318
+zcmV-E0m1%>P)<h;3K|Lk000e1NJLTq003M7000sQ1^@s6*1fqz00036Nkl<Zc%1Fl
+z!41MN3<c26!U-`<XJH0LWeRSsdI$<p6Wj6sCaO}&5{FMp9!})tal3D`;%Ygb<HP!V
+z%_7zpJ3UPF?elJyHg8?OmXp?@W3$mE@bbOdoHegq2kB77PT<Iw<sBp4ZJK=9fxUU@
+z1fUF>*bH>*2CN;}o9{gVR%{hG5`9!~=>&N9Zo)>Qj||?k9t|6bo_CV>4n>34eqZmN
+zUDzn_e52?o0+k;E96hmErif_pveUz_6g0Nf`3yirJ_J1q`^w;I^hoThgC}$moB`UJ
+zQp!JBnrb}xXz(UFqq8M&Y2)bpKfq7Xnb*kKbds0#d)~Zu9frfty*(?YcCa7e3YJV8
+QRR91007*qoM6N<$f;l#izyJUM
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/ui/bamboo/title.png b/assets/ui/bamboo/title.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..287a9acb4f9da246b5410639ff60f58fad8e79de
+GIT binary patch
+literal 2555
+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
+OIzDT2TX>C`Z{lA!;2M<x
+
+literal 0
+HcmV?d00001
+
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index 96cc40e..c1c9deb 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -148,6 +148,7 @@ Game::~Game() {
+   hubSheet_ = SpriteSheet{};
+   pandaSheet_ = SpriteSheet{};  // then our textures, while the renderer is alive
+   mapArt_.reset();
++  levelArt_.reset();
+   uiThemes_.reset();
+   renderer_.reset();
+   window_.reset();
+@@ -498,8 +499,14 @@ void Game::enterMenu(State menuState, int selected) {
+   }
+   if (menuState == State::LevelSelect) {
+     backdrop_.reset();
+-    if (const ThemeDef* theme = themes_.find(themes_.themeFor(worlds_.worlds()[worldIndex_].id, 1))) {
++    levelArt_.reset();
++    const WorldDef& world = worlds_.worlds()[worldIndex_];
++    if (const ThemeDef* theme = themes_.find(themes_.themeFor(world.id, 1))) {
+       backdrop_ = std::make_unique<Backdrop>(*renderer_, *theme, kLogicalW, kLogicalH);
++      if (!theme->select.art.empty()) {
++        levelArt_ = std::make_unique<screens::LevelSelectArt>(*renderer_, theme->select,
++                                                              world.levelCount);
++      }
+     }
+   }
+   menu_.setItems(std::move(items), selected);
+@@ -1301,9 +1308,7 @@ void Game::renderMenu(Renderer& r) {
+     const WorldDef& world = worlds_.worlds()[worldIndex_];
+     screens::LevelSelectLook cards{nav_.pressed(), footer};
+     if (const ThemeDef* t = themes_.find(themes_.themeFor(world.id, 1))) cards.accent = t->accent;
+-    if (const ThemeDef* t = themes_.find(themes_.themeFor(world.id, world.levelCount))) {
+-      cards.bossAccent = t->accent;
+-    }
++    cards.art = levelArt_.get();
+     if (backdrop_) {
+       const Camera screen{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
+       backdrop_->renderBack(r, screen, static_cast<float>(kLogicalH));
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index 803d6a4..17724f9 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -19,6 +19,7 @@
+ #include "ui/Navigator.hpp"
+ #include "ui/Transition.hpp"
+ #include "ui/screens/InventoryScreen.hpp"
++#include "ui/screens/LevelSelectScreen.hpp"
+ #include "ui/screens/MapScreen.hpp"
+ #include "ui/screens/PauseScreen.hpp"
+ #include "ui/screens/ShopScreen.hpp"
+@@ -189,6 +190,7 @@ class Game {
+     screens::InvTab invTab_ = screens::InvTab::Melee;
+     screens::ShopSection shopSection_ = screens::ShopSection::Skins;
+     std::unique_ptr<screens::MapArt> mapArt_; // textures, so destroyed before the renderer
++    std::unique_ptr<screens::LevelSelectArt> levelArt_; // the island being browsed; textures too
+     bool mapFromInventory_ = false;           // otherwise it was opened at the boat
+     std::set<std::string> mapPiecesSeen_;     // already shown on the map; not saved
+     screens::MapReveal mapReveal_;            // pieces sliding into place
+diff --git a/src/render/Theme.cpp b/src/render/Theme.cpp
+index 0d33b4b..cb7963d 100644
+--- a/src/render/Theme.cpp
++++ b/src/render/Theme.cpp
+@@ -109,6 +109,14 @@ ThemeDatabase ThemeDatabase::load(const std::filesystem::path& file) {
+       }
+       if (t.contains("tileTint")) d.tileTint = readColor(t["tileTint"], tw);
+       if (t.contains("accent")) d.accent = readColor(t["accent"], tw);
++      if (t.contains("select")) {
++        const json& s = t["select"];
++        d.select.art = s.value("art", std::string{});
++        if (s.contains("ink")) d.select.ink = readColor(s["ink"], tw);
++        if (s.contains("highlight")) d.select.highlight = readColor(s["highlight"], tw);
++        if (s.contains("pressed")) d.select.pressed = readColor(s["pressed"], tw);
++        if (s.contains("resting")) d.select.resting = readColor(s["resting"], tw);
++      }
+       d.vignette = std::clamp(t.value("vignette", 0.f), 0.f, 1.f);
+       if (t.contains("paper")) {
+         d.paperImage = t["paper"].value("image", std::string{});
+diff --git a/src/render/Theme.hpp b/src/render/Theme.hpp
+index 82fa8c2..c0e55de 100644
+--- a/src/render/Theme.hpp
++++ b/src/render/Theme.hpp
+@@ -29,6 +29,15 @@ struct AmbientDef {
+   float size = 3.f;
+ };
+ 
++// How an island's level select looks. No art folder: the plain cards.
++struct SelectDef {
++  std::string art;                        // folder of images
++  SDL_Color ink{60, 45, 35, 255};         // text on the plates
++  SDL_Color highlight{250, 205, 80, 255}; // around the selection
++  SDL_Color pressed{215, 155, 60, 255};
++  SDL_Color resting{175, 170, 160, 255};  // around a locked card
++};
++
+ // The look of a world (or a single level).
+ struct ThemeDef {
+   std::string id;
+@@ -42,6 +51,7 @@ struct ThemeDef {
+   std::string paperImage;                  // optional grain overlay
+   float paperAlpha = 0.5f;
+   SDL_Color accent{120, 160, 80, 255};     // level select cards
++  SelectDef select;                        // level select of the world with this id
+ };
+ 
+ class ThemeDatabase {
+diff --git a/src/ui/screens/LevelSelectScreen.cpp b/src/ui/screens/LevelSelectScreen.cpp
+index 22c53eb..85c2ae4 100644
+--- a/src/ui/screens/LevelSelectScreen.cpp
++++ b/src/ui/screens/LevelSelectScreen.cpp
+@@ -4,12 +4,13 @@
+ #include "ui/SelectMenus.hpp"
+ 
+ #include <algorithm>
++#include <filesystem>
+ 
+ namespace pp::screens {
+ 
+ namespace {
+ constexpr float kW = 640.f, kH = 360.f;
+-constexpr float kCardW = 84.f, kBossW = 128.f, kGap = 16.f;
++constexpr float kCardW = 108.f, kCardH = 160.f, kCardY = 92.f, kGap = 12.f;
+ constexpr SDL_FRect kBack{12.f, 10.f, 64.f, 20.f};
+ 
+ constexpr SDL_Color kInk{60, 45, 35, 255};
+@@ -17,6 +18,7 @@ constexpr SDL_Color kPaper{245, 235, 210, 255};
+ constexpr SDL_Color kGrey{175, 170, 160, 255};
+ constexpr SDL_Color kGold{250, 205, 80, 255};
+ constexpr SDL_Color kGoldDown{215, 155, 60, 255};
++constexpr SDL_Color kWhite{255, 255, 255, 255};
+ 
+ void text(Renderer& r, float centerX, float y, const std::string& s, SDL_Color color = kInk) {
+     r.drawDebugText(centerX - static_cast<float>(s.size() * 8) * 0.5f, y, s, color);
+@@ -33,12 +35,34 @@ std::string twoDigits(int n) {
+ }
+ } // namespace
+ 
++LevelSelectArt::LevelSelectArt(Renderer& renderer, const SelectDef& def, int levelCount)
++    : colors(def) {
++    const auto load = [&](const std::string& name) {
++        return renderer.loadImage((std::filesystem::path(def.art) / (name + ".png")).string());
++    };
++    title = load("title");
++    card = load("card");
++    cardLocked = load("card_locked");
++    select = load("select");
++    plate = load("plate");
++    lock = load("lock");
++    seal = load("seal");
++    statusNew = load("status_new");
++    statusDone = load("status_done");
++    statusLocked = load("status_locked");
++    statusSoon = load("status_soon");
++    for (int n = 1; n <= levelCount; ++n) {
++        pictures.push_back(load("level_" + std::to_string(n)));
++        badges.push_back(load("badge_" + std::to_string(n)));
++    }
++}
++
+ std::vector<SDL_FRect> levelHitRects(int levelCount) {
+     std::vector<SDL_FRect> rects;
+-    const float total = static_cast<float>(levelCount - 1) * (kCardW + kGap) + kBossW;
++    const float total = static_cast<float>(levelCount) * (kCardW + kGap) - kGap;
+     float x = (kW - total) * 0.5f;
+-    for (int n = 1; n < levelCount; ++n, x += kCardW + kGap) rects.push_back({x, 132.f, kCardW, 96.f});
+-    rects.push_back({x, 112.f, kBossW, 136.f});
++    for (int n = 0; n < levelCount; ++n, x += kCardW + kGap)
++        rects.push_back({x, kCardY, kCardW, kCardH});
+     rects.push_back(kBack);
+     return rects;
+ }
+@@ -55,66 +79,122 @@ std::string levelDetail(const WorldDef& world, const ProgressState& progress, in
+     if (status == "DONE") return "Complete. Play it again any time.";
+     if (status == "COMING SOON") return "Coming soon.";
+     if (status == "LOCKED") return "Finish Level " + twoDigits(levelNumber - 1) + " to unlock.";
+-    return levelNumber == world.levelCount ? "The boss is waiting." : "Ready to play.";
++    return "Ready to play.";
++}
++
++namespace {
++
++// A plate of any width: the ends of the image keep their shape, the middle stretches.
++void plate(Renderer& r, const Camera& cam, const LevelSelectArt* art, const SDL_FRect& at,
++           SDL_Color fill) {
++    if (!art) {
++        box(r, cam, at, fill);
++        return;
++    }
++    constexpr float kEnd = 12.f;
++    const float w = art->plate.width(), h = art->plate.height();
++    r.drawRegion(art->plate, {0.f, 0.f, kEnd, h}, {at.x, at.y, kEnd, at.h}, 255);
++    r.drawRegion(art->plate, {kEnd, 0.f, w - kEnd * 2.f, h},
++                 {at.x + kEnd, at.y, at.w - kEnd * 2.f, at.h}, 255);
++    r.drawRegion(art->plate, {w - kEnd, 0.f, kEnd, h}, {at.x + at.w - kEnd, at.y, kEnd, at.h}, 255);
++}
++
++void image(Renderer& r, const Texture& tex, float x, float y, SDL_Color tint = kWhite) {
++    r.drawImage(tex, {x, y, tex.width(), tex.height()}, tint);
+ }
+ 
++// The same card for every level: only its picture and number differ.
++void artCard(Renderer& r, const LevelSelectArt& art, const SDL_FRect& a, std::size_t level,
++             const std::string& status, bool enabled) {
++    image(r, enabled ? art.card : art.cardLocked, a.x, a.y);
++    image(r, art.badges[level], a.x + 8.f, a.y + 9.f);
++    image(r, art.pictures[level], a.x + 8.f, a.y + 30.f,
++          enabled ? kWhite : SDL_Color{120, 116, 108, 255});
++    if (status == "DONE") image(r, art.seal, a.x + 76.f, a.y + 32.f);
++    if (status == "LOCKED")
++        image(r, art.lock, a.x + (a.w - art.lock.width()) * 0.5f, a.y + 59.f);
++    const Texture& ribbon = status == "DONE"     ? art.statusDone
++                            : status == "NEW"    ? art.statusNew
++                            : status == "LOCKED" ? art.statusLocked
++                                                 : art.statusSoon;
++    image(r, ribbon, a.x + 8.f, a.y + 130.f);
++}
++
++void plainCard(Renderer& r, const Camera& cam, const SDL_FRect& a, std::size_t level,
++               const std::string& status, bool enabled, SDL_Color accent) {
++    const float mid = a.x + a.w * 0.5f;
++    box(r, cam, a, enabled ? kPaper : SDL_Color{215, 207, 190, 255});
++    r.fillRect({a.x + 6.f, a.y + 6.f, a.w - 12.f, 22.f}, enabled ? accent : kGrey, cam);
++    text(r, mid, a.y + 13.f, std::to_string(level + 1), {255, 250, 235, 255});
++    text(r, mid, a.y + 68.f, "Level " + twoDigits(static_cast<int>(level) + 1));
++    text(r, mid, a.y + a.h - 24.f, status == "COMING SOON" ? "SOON" : status);
++}
++
++} // namespace
++
+ void drawLevelSelect(Renderer& r, const WorldDef& world, const ProgressState& progress,
+                      const MenuList& menu, const LevelSelectLook& look) {
+     const Camera screen{kW, kH};
+     const auto rects = levelHitRects(world.levelCount);
+     const auto& items = menu.items();
++    const LevelSelectArt* art = look.art;
++    const SDL_Color ink = art ? art->colors.ink : kInk;
++    const SDL_Color highlight = art ? art->colors.highlight : kGold;
++    const SDL_Color pressed = art ? art->colors.pressed : kGoldDown;
++    const SDL_Color resting = art ? art->colors.resting : kGrey; // the cursor on a locked card
++
++    if (art) {
++        image(r, art->title, (kW - art->title.width()) * 0.5f, 34.f);
++    } else {
++        box(r, screen, {120.f, 44.f, 400.f, 28.f}, kPaper);
++        text(r, kW * 0.5f, 54.f, world.name);
++    }
+ 
+-    box(r, screen, {140.f, 8.f, 360.f, 24.f}, kPaper);
+-    text(r, kW * 0.5f, 16.f, world.name);
+-
+-    // The trail between the levels: inked as far as you have cleared.
++    // The trail between the levels: marked as far as you have cleared.
+     for (int i = 0; i + 1 < world.levelCount; ++i) {
+         const float from = rects[static_cast<std::size_t>(i)].x + kCardW;
+         const bool walked = progress.levelComplete(world.id, i + 1);
+-        for (int dot = 0; dot < 3; ++dot)
+-            r.fillRect({from + 2.f + static_cast<float>(dot) * 5.f, 178.f, 3.f, 4.f},
+-                       walked ? kInk : kGrey, screen);
++        for (int dot = 0; dot < 2; ++dot)
++            r.fillRect({from + 2.f + static_cast<float>(dot) * 5.f, kCardY + 74.f, 3.f, 4.f},
++                       walked ? highlight : resting, screen);
+     }
+ 
+     for (int i = 0; i < world.levelCount; ++i) {
+-        const bool boss = i + 1 == world.levelCount;
++        const auto level = static_cast<std::size_t>(i);
+         const bool selected = menu.selected() == i;
+-        const bool enabled = items[static_cast<std::size_t>(i)].enabled;
++        const bool enabled = items[level].enabled;
+         const bool down = selected && enabled && look.pressed == i;
+-        SDL_FRect a = rects[static_cast<std::size_t>(i)];
++        SDL_FRect a = rects[level];
+         if (down) a.y += 1.f;
+-        const float mid = a.x + a.w * 0.5f;
+-        if (selected)
+-            r.fillRect({a.x - 4.f, a.y - 4.f, a.w + 8.f, a.h + 8.f}, down ? kGoldDown : kGold, screen);
+-        const SDL_Color accent = !enabled ? kGrey : boss ? look.bossAccent : look.accent;
+-        box(r, screen, a, enabled ? kPaper : SDL_Color{215, 207, 190, 255}, boss ? 4.f : 2.f,
+-            boss ? look.bossAccent : kInk);
+-        r.fillRect({a.x + 6.f, a.y + 6.f, a.w - 12.f, 22.f}, accent, screen);
+-        text(r, mid, a.y + 13.f, boss ? "BOSS" : std::to_string(i + 1), {255, 250, 235, 255});
+-        text(r, mid, a.y + 40.f, "Level " + twoDigits(i + 1));
+-        const std::string& status = items[static_cast<std::size_t>(i)].status;
+-        text(r, mid, a.y + a.h - 20.f, status == "COMING SOON" ? "SOON" : status);
+-        if (boss && !world.mapPiece.empty()) { // the reward
+-            const bool owned = progress.ownsMapPiece(world.mapPiece);
+-            box(r, screen, {mid - 12.f, a.y + 58.f, 24.f, 20.f},
+-                owned ? kGold : SDL_Color{215, 207, 190, 255});
+-            if (!owned) text(r, mid, a.y + 64.f, "?");
+-            text(r, mid, a.y + 86.f, owned ? "PIECE FOUND" : "MAP PIECE");
++        if (selected) {
++            const SDL_Color mark = down ? pressed : enabled ? highlight : resting;
++            if (art)
++                image(r, art->select, a.x - 6.f, a.y - 6.f, mark);
++            else
++                r.fillRect({a.x - 4.f, a.y - 4.f, a.w + 8.f, a.h + 8.f}, mark, screen);
+         }
++        if (art && level < art->pictures.size())
++            artCard(r, *art, a, level, items[level].status, enabled);
++        else
++            plainCard(r, screen, a, level, items[level].status, enabled, look.accent);
+     }
+ 
+     const bool onBack = menu.selected() == world.levelCount;
+     const bool backDown = onBack && look.pressed == menu.selected();
+-    box(r, screen, kBack, backDown ? kGoldDown : onBack ? kGold : kPaper);
+-    text(r, kBack.x + kBack.w * 0.5f, kBack.y + 6.f + (backDown ? 1.f : 0.f), "Back");
+-
+-    box(r, screen, {140.f, 276.f, 360.f, 24.f}, kPaper);
+-    text(r, kW * 0.5f, 284.f,
++    if (onBack)
++        r.fillRect({kBack.x - 3.f, kBack.y - 3.f, kBack.w + 6.f, kBack.h + 6.f},
++                   backDown ? pressed : highlight, screen);
++    plate(r, screen, art, kBack, kPaper);
++    text(r, kBack.x + kBack.w * 0.5f, kBack.y + 6.f + (backDown ? 1.f : 0.f), "Back", ink);
++
++    plate(r, screen, art, {140.f, 270.f, 360.f, 26.f}, kPaper);
++    text(r, kW * 0.5f, 279.f,
+          onBack ? "Return to the adventure map"
+-                : levelDetail(world, progress, menu.selected() + 1));
+-    const float width = std::min(kW - 16.f, static_cast<float>(look.footer.size() * 8) + 24.f);
+-    box(r, screen, {(kW - width) * 0.5f, 328.f, width, 22.f}, kPaper);
+-    text(r, kW * 0.5f, 335.f, look.footer);
++                : levelDetail(world, progress, menu.selected() + 1),
++         ink);
++    const float width = std::min(kW - 16.f, static_cast<float>(look.footer.size() * 8) + 32.f);
++    plate(r, screen, art, {(kW - width) * 0.5f, 326.f, width, 24.f}, kPaper);
++    text(r, kW * 0.5f, 334.f, look.footer, ink);
+ }
+ 
+ } // namespace pp::screens
+diff --git a/src/ui/screens/LevelSelectScreen.hpp b/src/ui/screens/LevelSelectScreen.hpp
+index 4a7ec75..d6751eb 100644
+--- a/src/ui/screens/LevelSelectScreen.hpp
++++ b/src/ui/screens/LevelSelectScreen.hpp
+@@ -1,8 +1,9 @@
+ #pragma once
+-// An island's level select: a card per level, the last one styled as the boss. The rows stay a
+-// MenuList (level number minus one, then Back).
++// An island's level select: one card per level, all alike. The rows stay a MenuList (level
++// number minus one, then Back).
+ #include "progress/ProgressState.hpp"
+ #include "render/Renderer.hpp"
++#include "render/Theme.hpp"
+ #include "ui/Menu.hpp"
+ #include "world/WorldDatabase.hpp"
+ 
+@@ -12,6 +13,18 @@
+ 
+ namespace pp::screens {
+ 
++// One island's selection art, loaded from the folder its theme names (written by
++// tools/make_level_select_art.py). Every island uses the same file names.
++struct LevelSelectArt {
++    // Throws if a file is missing.
++    LevelSelectArt(Renderer& renderer, const SelectDef& def, int levelCount);
++
++    SelectDef colors;
++    Texture title, card, cardLocked, select, plate, lock, seal;
++    Texture statusNew, statusDone, statusLocked, statusSoon;
++    std::vector<Texture> pictures, badges; // per level
++};
++
+ // One click area per level, then one for Back: the same order as levelItems().
+ std::vector<SDL_FRect> levelHitRects(int levelCount);
+ std::vector<MenuItem> levelItems(const WorldDef& world, const ProgressState& progress);
+@@ -21,8 +34,8 @@ std::string levelDetail(const WorldDef& world, const ProgressState& progress, in
+ struct LevelSelectLook {
+     std::optional<int> pressed; // held down by the mouse button
+     std::string footer;
+-    SDL_Color accent{120, 160, 80, 255};     // from the island's theme
+-    SDL_Color bossAccent{190, 90, 70, 255};  // from the boss level's theme
++    SDL_Color accent{120, 160, 80, 255};  // for an island without art of its own
++    const LevelSelectArt* art = nullptr;
+ };
+ 
+ // Draws over whatever backdrop is already on screen.
+diff --git a/tests/system/ScreenshotTest.cpp b/tests/system/ScreenshotTest.cpp
+index b2da5be..5249972 100644
+--- a/tests/system/ScreenshotTest.cpp
++++ b/tests/system/ScreenshotTest.cpp
+@@ -99,6 +99,13 @@ TEST(Screenshots, EveryMainScreenIsCaptured) {
+     g.key(SDL_SCANCODE_RETURN);
+     ASSERT_EQ(g.state(), State::LevelSelect);
+     shot("level_select");
++    // Every state of a card at once, then an island with no art of its own yet.
++    for (int n = 1; n <= 2; ++n)
++        g.progress().markLevelComplete("bamboo_forest", n);
++    g.key(SDL_SCANCODE_ESCAPE);
++    g.key(SDL_SCANCODE_RETURN);
++    ASSERT_EQ(g.state(), State::LevelSelect);
++    shot("level_select_progress");
+     g.key(SDL_SCANCODE_RETURN);
+     ASSERT_TRUE(g.inLevel());
+     shot("level");
+@@ -160,3 +167,40 @@ TEST(Screenshots, ThePngHoldsExactlyWhatWasDrawn) {
+     EXPECT_EQ(at(155, 65), (std::vector<int>{200, 100, 50, 255}));
+     stbi_image_free(px);
+ }
++
++TEST(Screenshots, LevelFiveLooksLikeTheOtherCards) {
++    test::TempDir dir;
++    GameTestAccess g{dir / "save.json"};
++    for (int n = 1; n <= 5; ++n)
++        g.progress().markLevelComplete("bamboo_forest", n);
++    g.visit("boat");
++    g.skipAnimation();
++    g.key(SDL_SCANCODE_RETURN);
++    ASSERT_EQ(g.state(), State::LevelSelect);
++    g.key(SDL_SCANCODE_UP); // to Back, so no card carries the selection
++    ASSERT_EQ(g.label(), "Back");
++    g.skipAnimation();
++    g.screenshot(dir / "cards.png");
++
++    int w = 0, h = 0, comp = 0;
++    unsigned char* px = stbi_load((dir / "cards.png").string().c_str(), &w, &h, &comp, 4);
++    ASSERT_NE(px, nullptr);
++    const auto rects = screens::levelHitRects(5);
++    // Left pole and status ribbon: everything that isn't the level's own number and picture.
++    for (const SDL_Rect part : {SDL_Rect{1, 12, 6, 136}, SDL_Rect{20, 132, 68, 14}}) {
++        int different = 0;
++        for (int y = part.y; y < part.y + part.h; ++y) {
++            for (int x = part.x; x < part.x + part.w; ++x) {
++                const auto at = [&](const SDL_FRect& card) {
++                    const int i =
++                        ((static_cast<int>(card.y) + y) * w + static_cast<int>(card.x) + x) * 4;
++                    return std::vector<int>{px[i], px[i + 1], px[i + 2]};
++                };
++                if (at(rects[0]) != at(rects[4]))
++                    ++different;
++            }
++        }
++        EXPECT_EQ(different, 0) << part.x << "," << part.y;
++    }
++    stbi_image_free(px);
++}
+diff --git a/tests/unit/ui/LevelSelectScreenTest.cpp b/tests/unit/ui/LevelSelectScreenTest.cpp
+index 288249a..1b80e4e 100644
+--- a/tests/unit/ui/LevelSelectScreenTest.cpp
++++ b/tests/unit/ui/LevelSelectScreenTest.cpp
+@@ -41,14 +41,18 @@ TEST_F(LevelSelect, TheDetailLineExplainsEachState) {
+     EXPECT_EQ(screens::levelDetail(world(), progress, 1), "Ready to play.");
+     EXPECT_EQ(screens::levelDetail(world(), progress, 2), "Finish Level 01 to unlock.");
+     for (int n = 1; n <= 4; ++n) progress.markLevelComplete(world().id, n);
+-    EXPECT_EQ(screens::levelDetail(world(), progress, 5), "The boss is waiting.");
++    EXPECT_EQ(screens::levelDetail(world(), progress, 5), "Ready to play.");
+     EXPECT_EQ(screens::levelDetail(world(), progress, 1), "Complete. Play it again any time.");
+ }
+ 
+-TEST_F(LevelSelect, TheBossCardIsBiggerAndNothingOverlaps) {
++TEST_F(LevelSelect, EveryCardIsTheSameSizeAndNothingOverlaps) {
+     const auto rects = screens::levelHitRects(5);
+     ASSERT_EQ(rects.size(), 6u);
+-    EXPECT_GT(rects[4].w * rects[4].h, rects[0].w * rects[0].h);
++    for (std::size_t i = 1; i < 5; ++i) {
++        EXPECT_EQ(rects[i].w, rects[0].w) << i;
++        EXPECT_EQ(rects[i].h, rects[0].h) << i;
++        EXPECT_EQ(rects[i].y, rects[0].y) << i;
++    }
+     for (std::size_t i = 0; i < rects.size(); ++i) {
+         const SDL_FRect& a = rects[i];
+         EXPECT_TRUE(a.x >= 0 && a.y >= 0 && a.x + a.w <= 640 && a.y + a.h <= 360) << i;
+@@ -80,3 +84,19 @@ TEST_F(LevelSelect, ArrowsWalkTheCardsAndReachBack) {
+     press(&NavKeys::down);
+     EXPECT_EQ(menu.selected(), 0);
+ }
++
++TEST_F(LevelSelect, TheBambooForestNamesItsArtInData) {
++    const auto themes = ThemeDatabase::load(test::assetPath("data/themes.json"));
++    const ThemeDef* bamboo = themes.find("bamboo_forest");
++    ASSERT_NE(bamboo, nullptr);
++    ASSERT_EQ(bamboo->select.art, "assets/ui/bamboo");
++    std::vector<std::string> names{"title",       "card",          "card_locked", "select",
++                                   "plate",       "lock",          "seal",        "status_new",
++                                   "status_done", "status_locked", "status_soon"};
++    for (int n = 1; n <= world().levelCount; ++n) {
++        names.push_back("level_" + std::to_string(n));
++        names.push_back("badge_" + std::to_string(n));
++    }
++    for (const std::string& name : names)
++        EXPECT_TRUE(std::filesystem::exists(bamboo->select.art + "/" + name + ".png")) << name;
++}
+diff --git a/tools/make_level_select_art.py b/tools/make_level_select_art.py
+new file mode 100644
+index 0000000..07048cf
+--- /dev/null
++++ b/tools/make_level_select_art.py
+@@ -0,0 +1,337 @@
++#!/usr/bin/env python3
++"""Generates the themed level select art for every island that has a painter below.
++
++Run from the project root:  python3 tools/make_level_select_art.py
++Standard library only.
++
++An island's folder holds the same file names whatever its theme, so another island needs a
++painter here and a "select" block in assets/data/themes.json, and no new game code. Sizes must
++match src/ui/screens/LevelSelectScreen.cpp. The title is drawn from the name in worlds.json.
++"""
++import json
++import math
++import os
++import sys
++
++sys.dont_write_bytecode = True
++from make_hub_art import GOLD, INK, Canvas, rnd, shade  # noqa: E402
++from make_sample_content import write_png  # noqa: E402
++
++PAPER, DRY = (245, 236, 208), (208, 202, 184)
++CANE, CANE_DRY = (124, 160, 74), (158, 150, 122)
++LEAF, DEEP = (86, 132, 60), (44, 78, 46)
++CREAM = (255, 248, 226)
++CARD_W, CARD_H = 108, 160
++PIC = 92
++
++# A 5x7 capital alphabet: the game itself only has an 8x8 debug font.
++GLYPHS = {
++    "A": "01110 10001 10001 11111 10001 10001 10001", "B": "11110 10001 10001 11110 10001 10001 11110",
++    "C": "01110 10001 10000 10000 10000 10001 01110", "D": "11110 10001 10001 10001 10001 10001 11110",
++    "E": "11111 10000 10000 11110 10000 10000 11111", "F": "11111 10000 10000 11110 10000 10000 10000",
++    "G": "01110 10001 10000 10111 10001 10001 01110", "H": "10001 10001 10001 11111 10001 10001 10001",
++    "I": "11111 00100 00100 00100 00100 00100 11111", "K": "10001 10010 10100 11000 10100 10010 10001",
++    "L": "10000 10000 10000 10000 10000 10000 11111", "M": "10001 11011 10101 10101 10001 10001 10001",
++    "N": "10001 11001 10101 10011 10001 10001 10001", "O": "01110 10001 10001 10001 10001 10001 01110",
++    "R": "11110 10001 10001 11110 10100 10010 10001", "S": "01111 10000 10000 01110 00001 00001 11110",
++    "T": "11111 00100 00100 00100 00100 00100 00100", "V": "10001 10001 10001 10001 10001 01010 00100",
++    "W": "10001 10001 10001 10101 10101 10101 01010", " ": "000 000 000 000 000 000 000",
++    "0": "01110 10001 10011 10101 11001 10001 01110", "1": "00100 01100 00100 00100 00100 00100 01110",
++    "2": "01110 10001 00001 00010 00100 01000 11111", "3": "11110 00001 00001 01110 00001 00001 11110",
++    "4": "00010 00110 01010 10010 11111 00010 00010", "5": "11111 10000 11110 00001 00001 10001 01110",
++}
++
++
++def text_width(s, k):
++    return sum((len(GLYPHS[c].split()[0]) + 1) * k for c in s) - k
++
++
++def lettering(a, s, cx, y, k, c, shadow=INK):
++    """Capitals centred on cx, k pixels to the dot, with a drop shadow."""
++    x = cx - text_width(s, k) // 2
++    for ch in s:
++        rows = GLYPHS[ch].split()
++        for dx, colour in ((1, shadow), (0, c)):
++            for j, row in enumerate(rows):
++                for i, bit in enumerate(row):
++                    if bit == "1":
++                        a.rect(x + i * k + dx, y + j * k + dx, k, k, colour)
++        x += (len(rows[0]) + 1) * k
++
++
++def cane(a, x, y, length, thick, colour, upright):
++    """One bamboo pole, lit from above or the left, with a node every 26 pixels."""
++    for t in range(length):
++        for u in range(thick):
++            c = shade(colour, (34, 18, 0, 0, -18, -34)[u * 6 // thick])
++            if t % 26 == 13:
++                c = shade(colour, -52)
++            elif t % 26 == 14:
++                c = shade(colour, 40)
++            a.put(x + u if upright else x + t, y + t if upright else y + u, c)
++
++
++def leaf(a, x, y, dx, dy, c):
++    nx, ny = -dy * .22, dx * .22
++    mx, my = x + dx * .45, y + dy * .45
++    a.poly([(x, y), (mx + nx, my + ny), (x + dx, y + dy), (mx - nx, my - ny)], c)
++
++
++def lashing(a, x, y):
++    a.rect(x, y, 10, 10, INK)
++    for i in range(1, 9):
++        for j in range(1, 9):
++            a.put(x + i, y + j, (196, 160, 98) if (i + j) % 3 else (138, 106, 64))
++
++
++def paper(a, x, y, w, h, c):
++    for yy in range(y, y + h):
++        for xx in range(x, x + w):
++            n = rnd(xx, yy, 3)
++            a.put(xx, yy, shade(c, -9 if n > 90 else 6 if n < 7 else 0))
++
++
++def framed(w, h, fill, colour, thick):
++    """A paper sheet held in a lashed bamboo frame."""
++    a = Canvas(w, h)
++    a.rect(0, 0, w, h, INK)
++    paper(a, 1, 1, w - 2, h - 2, fill)
++    cane(a, 1, 1, h - 2, thick, colour, True)
++    cane(a, w - 1 - thick, 1, h - 2, thick, colour, True)
++    cane(a, 1, 1, w - 2, thick, colour, False)
++    cane(a, 1, h - 1 - thick, w - 2, thick, colour, False)
++    return a
++
++
++# --- the card frames ------------------------------------------------------------------------
++def card(fill, colour, sprig):
++    a = framed(CARD_W, CARD_H, fill, colour, 6)
++    for x in (0, CARD_W - 10):
++        for y in (0, CARD_H - 10):
++            lashing(a, x, y)
++    for dx, dy in ((11, -3), (10, 6), (3, 10)):
++        leaf(a, 6, CARD_H - 9, dx, -dy - 4, sprig)
++        leaf(a, CARD_W - 7, CARD_H - 9, -dx, -dy - 4, sprig)
++    return a
++
++
++def select_frame():
++    """White leaves and a rim around a card: the game tints it for each state."""
++    a = Canvas(CARD_W + 12, CARD_H + 12)
++    w, h = a.w, a.h
++    for x, y, rw, rh in ((2, 2, w - 4, 4), (2, h - 6, w - 4, 4), (2, 2, 4, h - 4), (w - 6, 2, 4, h - 4)):
++        a.rect(x, y, rw, rh, (255, 255, 255))
++    for x, sx in ((3, 1), (w - 4, -1)):
++        for y, sy in ((3, 1), (h - 4, -1)):
++            leaf(a, x, y, 22 * sx, 8 * sy, (255, 255, 255))
++            leaf(a, x, y, 8 * sx, 22 * sy, (235, 235, 235))
++    return a
++
++
++# --- the five pictures ----------------------------------------------------------------------
++def grove(seed):
++    """Sky, mist and far stalks behind every picture, in the same daylight."""
++    a = Canvas(PIC, PIC)
++    for y in range(PIC):
++        a.rect(0, y, PIC, 1, (176 + y * 2 // 3, 212 + y // 4, 200 + y // 12))
++    for i in range(7):
++        x = 3 + i * 14 + rnd(i, seed, 1) % 7
++        c = (140, 178, 146) if i % 2 else (158, 192, 160)
++        a.rect(x, 0, 3, PIC, c)
++        for y in range(rnd(i, seed, 2) % 20, PIC, 22):
++            a.rect(x - 1, y, 5, 1, shade(c, -24))
++            leaf(a, x + 3, y, 9, -4, c)
++    return a
++
++
++def ground(a, x, y, w):
++    a.rect(x, y, w, PIC - y, (126, 92, 62))
++    for yy in range(y + 5, PIC):
++        for xx in range(x, x + w):
++            if rnd(xx // 3, yy // 3, 7) > 74:
++                a.put(xx, yy, (104, 74, 52))
++    a.rect(x, y, w, 4, (110, 160, 70))
++    for xx in range(x, x + w, 4):
++        a.rect(xx + 1, y - 2, 1, 2, (110, 160, 70))
++
++
++def stalk(a, x, thick=8):
++    cane(a, x, 0, PIC, thick, CANE, True)
++    for y in (12, 40):
++        leaf(a, x + thick - 1, y, 14, -7, LEAF)
++        leaf(a, x, y + 9, -13, -5, DEEP)
++
++
++def pic_steps():
++    a = grove(1)
++    a.rect(0, 74, PIC, 18, (90, 148, 168))
++    for i in range(10):
++        a.rect(4 + i * 9, 78 + i % 3 * 4, 5, 1, (190, 226, 228))
++    ground(a, 0, 62, 24)
++    ground(a, 68, 54, 24)
++    for x, y in ((31, 68), (48, 63)):
++        a.block(x, y, 11, 6, (170, 166, 156))
++    for t in range(1, 12):  # the way across
++        u = t / 12
++        a.rect(round(16 + 62 * u), round(56 - 6 * u - 80 * u * (1 - u)), 2, 2, CREAM)
++    stalk(a, 3, 6)
++    return a
++
++
++def pic_sword():
++    a = grove(2)
++    ground(a, 0, 72, PIC)
++    a.block(32, 62, 28, 14, (150, 108, 68))  # the stump
++    a.rect(34, 63, 24, 3, (204, 170, 112))
++    a.poly([(42, 26), (50, 26), (50, 60), (46, 66), (42, 60)], (214, 224, 232))
++    a.rect(45, 28, 2, 32, (158, 176, 190))
++    a.block(35, 22, 22, 4, GOLD)
++    a.block(43, 10, 6, 11, (122, 66, 48))
++    a.block(42, 6, 8, 3, GOLD)
++    for x, y in ((26, 30), (66, 22), (62, 46)):
++        a.rect(x, y - 3, 1, 7, CREAM)
++        a.rect(x - 3, y, 7, 1, CREAM)
++    stalk(a, 4)
++    stalk(a, 80)
++    return a
++
++
++def pic_boomerang():
++    a = grove(3)
++    ground(a, 0, 74, PIC)
++    for t in range(0, 40, 3):  # its flight
++        u = t / 40 * math.pi * 1.5
++        a.rect(round(42 + 28 * math.cos(u + 1.4)), round(44 + 24 * math.sin(u + 1.4)), 2, 2, CREAM)
++    a.poly([(30, 18), (64, 26), (72, 56), (62, 54), (55, 35), (31, 28)], INK)
++    a.poly([(32, 20), (62, 28), (69, 53), (64, 52), (57, 33), (33, 26)], (204, 138, 66))
++    a.line(36, 23, 48, 26, (246, 214, 140), 2)
++    a.line(62, 38, 65, 46, (246, 214, 140), 2)
++    a.block(14, 62, 12, 12, (150, 146, 140))  # the lever it can reach
++    a.line(20, 62, 27, 50, (120, 88, 56), 3)
++    a.block(26, 47, 5, 5, (200, 74, 60))
++    stalk(a, 82)
++    return a
++
++
++def pic_boots():
++    a = grove(4)
++    for x, w, top in ((0, 24, 18), (66, 26, 6)):  # walls to kick between
++        ground(a, x, top, w)
++    for x, y in ((28, 74), (44, 62)):
++        a.block(x, y, 16, 4, (176, 140, 92))
++        a.line(x + 5, y + 1, x + 8, y + 4, INK)
++    for x, y in ((31, 36), (47, 30)):
++        a.block(x, y, 8, 11, (176, 82, 62))
++        a.block(x, y + 10, 13, 5, (176, 82, 62))
++        a.rect(x, y + 2, 8, 2, GOLD)
++        a.rect(x, y + 14, 13, 2, (92, 52, 40))
++    for x, y in ((30, 56), (48, 50)):
++        for i in range(3):
++            a.rect(x + i * 4, y + i % 2 * 3, 2, 5, CREAM)
++    return a
++
++
++def pic_gate():
++    a = grove(5)
++    ground(a, 0, 74, PIC)
++    a.rect(30, 40, 32, 36, (58, 94, 66))  # the deeper forest behind the gate
++    for x in (34, 43, 55):
++        a.rect(x, 40, 3, 36, (82, 124, 82))
++    a.poly([(38, 74), (54, 74), (66, 92), (26, 92)], (206, 184, 140))
++    for x in (20, 62):
++        a.block(x, 30, 10, 46, (158, 74, 54))
++        a.block(x - 2, 72, 14, 4, (130, 126, 122))
++    a.block(12, 34, 68, 5, (158, 74, 54))
++    a.poly([(4, 24), (16, 26), (46, 14), (76, 26), (88, 24), (80, 32), (12, 32)], INK)
++    a.poly([(8, 26), (17, 27), (46, 17), (75, 27), (84, 26), (78, 30), (14, 30)], (70, 104, 76))
++    for x in (33, 53):
++        a.rect(x + 2, 39, 1, 5, INK)
++        a.block(x, 44, 6, 8, (244, 190, 90))
++    stalk(a, 1, 6)
++    stalk(a, 85, 6)
++    return a
++
++
++PICTURES = (pic_steps, pic_sword, pic_boomerang, pic_boots, pic_gate)
++
++
++# --- words and small pieces -----------------------------------------------------------------
++def badge(number):
++    a = framed(PIC, 17, DEEP, CANE, 2)
++    lettering(a, "LEVEL %02d" % number, PIC // 2, 5, 1, CREAM)
++    return a
++
++
++def status(word, colour):
++    a = Canvas(PIC, 18)
++    a.poly([(0, 0), (PIC, 0), (PIC - 7, 9), (PIC, 18), (0, 18), (7, 9)], INK)
++    a.poly([(2, 1), (PIC - 2, 1), (PIC - 9, 9), (PIC - 2, 17), (2, 17), (9, 9)], colour)
++    lettering(a, word, PIC // 2, 2, 2, CREAM)
++    return a
++
++
++def lock():
++    a = Canvas(28, 34)
++    a.paint(lambda x, y: INK if 5 <= math.hypot(x - 14, y - 13) <= 11 and y < 15 else None)
++    a.paint(lambda x, y: (186, 178, 150) if 6.5 <= math.hypot(x - 14, y - 13) <= 9.5 and y < 15 else None)
++    a.block(3, 15, 22, 17, (174, 140, 84))
++    a.rect(12, 20, 4, 4, INK)
++    a.rect(13, 23, 2, 5, INK)
++    return a
++
++
++def seal():
++    a = Canvas(24, 24)
++    a.paint(lambda x, y: INK if math.hypot(x - 12, y - 12) <= 11.5 else None)
++    a.paint(lambda x, y: (184, 58, 46) if math.hypot(x - 12, y - 12) <= 10 else None)
++    a.line(6, 12, 10, 16, CREAM, 2)
++    a.line(10, 16, 17, 8, CREAM, 2)
++    return a
++
++
++def title(name):
++    a = framed(400, 48, DEEP, CANE, 5)
++    for x in (0, 390):
++        lashing(a, x, 0)
++        lashing(a, x, 38)
++    words = name.upper()
++    if text_width(words, 2) > 344:
++        raise SystemExit("title too long for its card: " + name)
++    lettering(a, words, 200, 17, 2, CREAM)
++    for x, sx in ((14, 1), (385, -1)):
++        for dx, dy in ((14, -12), (16, 2), (10, 12)):
++            leaf(a, x, 24, dx * sx, dy, (134, 180, 82))
++    return a
++
++
++def plate():
++    """Stretched sideways by the game: its ends stay, only the middle grows."""
++    a = framed(64, 24, PAPER, CANE, 3)
++    for x in (4, 56):
++        a.rect(x, 1, 4, 22, (138, 106, 64))
++        a.rect(x + 1, 1, 2, 22, (196, 160, 98))
++    return a
++
++
++ISLANDS = {"bamboo_forest": ("assets/ui/bamboo", PICTURES)}
++
++
++def main():
++    with open("assets/data/worlds.json") as f:
++        names = {w["id"]: w["name"] for w in json.load(f)["worlds"]}
++    for world, (out, pictures) in ISLANDS.items():
++        os.makedirs(out, exist_ok=True)
++        art = {"title": title(names[world]), "card": card(PAPER, CANE, LEAF),
++               "card_locked": card(DRY, CANE_DRY, (150, 140, 104)), "select": select_frame(),
++               "plate": plate(), "lock": lock(), "seal": seal(),
++               "status_new": status("NEW", (196, 116, 40)), "status_done": status("DONE", (70, 122, 56)),
++               "status_locked": status("LOCKED", (112, 104, 90)), "status_soon": status("SOON", (78, 112, 130))}
++        for n, paint in enumerate(pictures, 1):
++            art["level_%d" % n] = paint()
++            art["badge_%d" % n] = badge(n)
++        for name, canvas in art.items():
++            write_png(os.path.join(out, name + ".png"), canvas.w, canvas.h, canvas.px)
++
++
++if __name__ == "__main__":
++    main()

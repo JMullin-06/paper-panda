@@ -57,6 +57,24 @@ WorldDatabase WorldDatabase::load(const std::filesystem::path& file) {
                              file.string().c_str(), def.id.c_str(), def.levelCount,
                              kLevelsPerWorld);
             }
+            // "map": { "cell": [col, row] }. Without it, islands ring the HUB clockwise from the
+            // west, where its port is. ("theme" beside it is read by tools/make_map_art.py.)
+            static constexpr int kRing[8][2] = {{0, 1}, {0, 0}, {1, 0}, {2, 0},
+                                                {2, 1}, {2, 2}, {1, 2}, {0, 2}};
+            const std::size_t n = db.worlds_.size() % 8;
+            def.mapCol = kRing[n][0];
+            def.mapRow = kRing[n][1];
+            if (w.contains("map")) {
+                const json& cell = w.at("map").at("cell");
+                def.mapCol = cell.at(0).get<int>();
+                def.mapRow = cell.at(1).get<int>();
+                const bool inGrid =
+                    def.mapCol >= 0 && def.mapCol <= 2 && def.mapRow >= 0 && def.mapRow <= 2;
+                if (!inGrid || (def.mapCol == 1 && def.mapRow == 1)) {
+                    throw std::runtime_error(file.string() + ": world '" + def.id +
+                                             "' needs a map cell around the HUB");
+                }
+            }
             db.worlds_.push_back(std::move(def));
         }
     } catch (const json::exception& e) {

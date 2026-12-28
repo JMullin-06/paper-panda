@@ -17,7 +17,7 @@ struct SaveData {
 
 class SaveFile {
 public:
-  static constexpr int kVersion = 2;
+  static constexpr int kVersion = 3;  // 3 added relicsSpent
 
   enum class LoadStatus { Missing, Loaded, Recovered, Unreadable };
   struct LoadResult {

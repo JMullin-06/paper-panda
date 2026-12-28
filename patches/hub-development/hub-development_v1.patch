@@ -1,0 +1,829 @@
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index aab4ec4..47330fd 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -50,14 +50,6 @@ enum SettingsRow {
+ };
+ 
+ std::string bindingName(const Binding& b) {
+-  if (b.device == Binding::Device::Mouse) {
+-    switch (b.code) {
+-      case 1: return "Left Click";
+-      case 2: return "Middle Click";
+-      case 3: return "Right Click";
+-      default: return "Mouse " + std::to_string(b.code);
+-    }
+-  }
+   const char* n = SDL_GetScancodeName(static_cast<SDL_Scancode>(b.code));
+   return (n && *n) ? n : "?";
+ }
+@@ -151,11 +143,7 @@ Game::Game() {
+       loaded.status == SaveFile::LoadStatus::Recovered) {
+     progress_ = loaded.data.progress;
+     settings_ = loaded.data.settings;
+-    for (std::size_t i = 0; i < kActionCount; ++i) {
+-      if (!loaded.data.bindings[i].empty()) {
+-        input_.setBindings(static_cast<Action>(i), loaded.data.bindings[i]);
+-      }
+-    }
++    input_.applySavedBindings(loaded.data.bindings);
+   }
+   if (!loaded.message.empty()) {
+     menuMessage_ = loaded.message;
+@@ -438,10 +426,12 @@ std::string Game::keyName(Action a) const {
+ // How-to text for an ability, built from the player's CURRENT key bindings.
+ std::vector<std::string> Game::abilityDetail(const std::string& id) const {
+   const auto keys = [&](Action a) { return bindingList(input_.bindings(a)); };
++  const auto bound = [&](Action a) { return !input_.bindings(a).empty(); };
+   if (id == "sword") {
+     return {"Strike any of 8 ways: " + keys(Action::AttackUp) + ", " + keys(Action::AttackDown) + ", " +
+                 keys(Action::AttackLeft) + ", " + keys(Action::AttackRight) + ".",
+-            "Or " + keys(Action::SwordAttack) + " to strike ahead. Chain 3 hits.",
++            bound(Action::SwordAttack) ? "Or " + keys(Action::SwordAttack) + " to strike ahead. Chain 3 hits."
++                                       : std::string("Chain up to 3 hits."),
+             "A down-strike on an enemy or spikes bounces you up."};
+   }
+   if (id == "doubleJump") {
+@@ -450,8 +440,10 @@ std::vector<std::string> Game::abilityDetail(const std::string& id) const {
+             "The extra jump comes back when you land or bounce off something."};
+   }
+   if (id == "boomerang") {
+-    return {"Throw 8 ways: press " + keys(Action::WeaponRanged) + ", then the arrows,",
+-            "or " + keys(Action::BoomerangThrow) + ". It flies straight back to you.",
++    return {"Throw 8 ways: press " + keys(Action::WeaponRanged) + ", then the arrows.",
++            bound(Action::BoomerangThrow)
++                ? "Or " + keys(Action::BoomerangThrow) + " throws straight ahead."
++                : std::string("It flies straight back to you."),
+             "It hits on the way out and on the way back.",
+             "Throw again once it returns. It also trips switches."};
+   }
+@@ -539,35 +531,14 @@ void Game::finishCapture(const Binding* binding) {
+   enterMenu(State::Controls, static_cast<int>(captureAction_));
+ }
+ 
+-void Game::rebind(Action action, const Binding& nb) {
+-  const std::vector<Binding> old = input_.bindings(action);
+-  const bool hadOld = !old.empty();
+-
+-  // If another action already uses this input, that action takes over our old
+-  // primary binding (a swap), so nothing is ever left unbound.
+-  for (std::size_t i = 0; i < kActionCount; ++i) {
+-    const Action other = static_cast<Action>(i);
+-    if (other == action) continue;
+-    std::vector<Binding> list = input_.bindings(other);
+-    bool had = false;
+-    for (Binding& b : list) {
+-      if (b == nb) {
+-        had = true;
+-        if (hadOld) b = old.front();
+-      }
+-    }
+-    if (!had) continue;
+-    std::vector<Binding> unique;  // drop duplicates the swap may have created
+-    for (const Binding& b : list) {
+-      if (std::find(unique.begin(), unique.end(), b) == unique.end()) unique.push_back(b);
+-    }
+-    input_.setBindings(other, unique);
+-    menuMessage_ = std::string("Swapped with \"") + kActionLabels[i] + "\"";
++void Game::rebind(Action action, const Binding& key) {
++  const RebindResult result = input_.rebind(action, key);
++  if (result.conflict) {
++    const char* other = kActionLabels[static_cast<std::size_t>(*result.conflict)];
++    menuMessage_ = std::string(result.applied ? "Swapped with \"" : "That key is needed by \"") + other + "\"";
+     messageTime_ = 3.f;
+   }
+-
+-  input_.setBindings(action, {nb});
+-  saveDirty_ = true;
++  if (result.applied) saveDirty_ = true;
+ }
+ 
+ void Game::clearHitStop() {
+@@ -955,7 +926,7 @@ void Game::handleEvents() {
+   while (SDL_PollEvent(&e)) {
+     if (e.type == SDL_EVENT_QUIT) running_ = false;
+ 
+-    if (capturing_) {  // waiting for the player to press the new key or button
++    if (capturing_) {  // waiting for the player to press the new key
+       if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+         if (e.key.scancode == SDL_SCANCODE_ESCAPE) {
+           finishCapture(nullptr);
+@@ -963,11 +934,7 @@ void Game::handleEvents() {
+           const Binding b = Binding::key(e.key.scancode);
+           finishCapture(&b);
+         }
+-      } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button <= 5) {
+-        const Binding b = Binding::mouse(e.button.button);
+-        finishCapture(&b);
+-      } else if (e.type == SDL_EVENT_KEY_UP || e.type == SDL_EVENT_MOUSE_BUTTON_UP ||
+-                 e.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
++      } else if (e.type == SDL_EVENT_KEY_UP || e.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+         input_.processEvent(e);  // releases must still arrive, or keys would get stuck
+       }
+       continue;
+@@ -1283,7 +1250,7 @@ void Game::renderMenu(Renderer& r) {
+       break;
+     case State::Controls:
+       title = "CONTROLS";
+-      footer = capturing_ ? "Press a key or mouse button...   Esc: cancel" : keyName(Action::Interact) + ": rebind   Esc: back";
++      footer = capturing_ ? "Press a key...   Esc: cancel" : keyName(Action::Interact) + ": rebind   Esc: back";
+       break;
+     case State::Inventory:
+       title = "INVENTORY";
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index b215cbc..8556d33 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -135,7 +135,7 @@ class Game {
+     std::string menuMessage_;
+     State state_ = State::MainMenu;
+     State settingsReturn_ = State::MainMenu; // where Back from Settings goes
+-    bool capturing_ = false;                 // waiting for a key or mouse button to bind
++    bool capturing_ = false;                 // waiting for a key to bind
+     Action captureAction_ = Action::Jump;
+     std::size_t worldIndex_ = 0;
+     int levelNumber_ = 1;
+diff --git a/src/gameplay/AbilityInfo.hpp b/src/gameplay/AbilityInfo.hpp
+index 7ee0d5a..98c964e 100644
+--- a/src/gameplay/AbilityInfo.hpp
++++ b/src/gameplay/AbilityInfo.hpp
+@@ -17,7 +17,7 @@ inline const AbilityInfo* findAbilityInfo(std::string_view id) {
+     static constexpr AbilityInfo kInfo[] = {
+         {"sword",
+          "SWORD",
+-         {"Left click to swing. Chain up to 3 hits.",
++         {"Arrow keys swing. Chain up to 3 hits.",
+           "Hold W to strike up, or S in midair to strike down.",
+           "Try it on the training dummies."}},
+         {"doubleJump",
+@@ -27,7 +27,7 @@ inline const AbilityInfo* findAbilityInfo(std::string_view id) {
+           "Reach ledges that were too high before."}},
+         {"boomerang",
+          "BOOMERANG",
+-         {"Right click to throw it. It curves back to you.",
++         {"Press 2, then an arrow. It flies back.",
+           "It hurts enemies on the way out and on the way back.",
+           "You can't throw again until it returns."}},
+     };
+diff --git a/src/gameplay/Player.cpp b/src/gameplay/Player.cpp
+index 045cab7..3d9e151 100644
+--- a/src/gameplay/Player.cpp
++++ b/src/gameplay/Player.cpp
+@@ -360,9 +360,9 @@ void Player::updateSword(const InputManager& in, float dt, float& vx) {
+ 
+   const int lastStep = static_cast<int>(cfg.steps.size()) - 1;
+ 
+-  // Arrows swing only while the melee slot is in hand; the mouse button always swings.
++  // Arrows swing only while the melee slot is in hand; a bound SwordAttack key always swings.
+   const bool arrowPressed = attackInput_.pressed().any() && activeSlot() == WeaponSlot::Melee;
+-  const bool clicked = in.pressed(Action::SwordAttack);
++  const bool ahead = in.pressed(Action::SwordAttack);
+   const Aim arrows = arrowPressed ? attackInput_.aim() : Aim{};
+   constexpr float kChordTime = 0.06f;  // presses this close together are one diagonal
+   queuedAge_ += dt;
+@@ -371,7 +371,7 @@ void Player::updateSword(const InputManager& in, float dt, float& vx) {
+     Aim aim = attackAim_;
+     aim.merge(attackInput_.pressed());
+     aimAttack(aim);
+-  } else if (clicked || arrowPressed) {
++  } else if (ahead || arrowPressed) {
+     if (attacking()) {
+       if (attackStep_ < lastStep) {  // chain when this step ends
+         if (arrowPressed && attackQueued_ && queuedAim_.any() && queuedAge_ <= kChordTime) {
+@@ -632,15 +632,15 @@ void Player::updateBoomerang(const InputManager& in, float dt, bool stunned) {
+ 
+   if (stunned || !abilities_.boomerang) return;
+   const bool arrows = attackInput_.pressed().any() && activeSlot() == WeaponSlot::Ranged;
+-  const bool clicked = in.pressed(Action::BoomerangThrow);
+-  if (!arrows && !clicked) return;
++  const bool ahead = in.pressed(Action::BoomerangThrow);
++  if (!arrows && !ahead) return;
+   if (boomerangBusy_ || throwCooldown_ > 0.f || attacking()) return;
+ 
+   if (arrows) {
+     throwAim_ = attackInput_.aim();
+     throwAimTime_ = kChordTime;
+   } else {
+-    // Mouse: toward a held direction, otherwise the way we face. W / S tilt it ~30 degrees.
++    // Throw-ahead key: toward a held direction, otherwise the way we face. W / S tilt it ~30 degrees.
+     const float axisX = in.axisX();
+     if (axisX != 0.f) facingLeft_ = axisX < 0.f;
+     const int facing = facingLeft_ ? -1 : 1;
+diff --git a/src/gameplay/Player.hpp b/src/gameplay/Player.hpp
+index 6ab7120..6216581 100644
+--- a/src/gameplay/Player.hpp
++++ b/src/gameplay/Player.hpp
+@@ -156,7 +156,7 @@ private:
+ 
+   void updateWeaponSwitch(const InputManager& input);
+   void updateSword(const InputManager& input, float dt, float& vx);
+-  // `arrows` empty: a mouse attack, aimed by facing and the move keys as before.
++  // `arrows` empty: an attack-ahead key press, aimed by facing and the move keys.
+   void startAttack(int step, const InputManager& input, Aim arrows, float& vx);
+   void aimAttack(Aim aim);
+   // Arrow attacks may still be re-aimed until the hitbox goes live.
+@@ -197,14 +197,14 @@ private:
+   // Sword state. attackStep_ == -1 means not swinging.
+   int attackStep_ = -1;
+   float attackTime_ = 0.f;
+-  bool attackQueued_ = false;  // a click arrived mid-swing; chain when the step ends
+-  int nextComboStep_ = 0;      // step a click within comboTimer_ will start
++  bool attackQueued_ = false;  // a press arrived mid-swing; chain when the step ends
++  int nextComboStep_ = 0;      // step a press within comboTimer_ will start
+   float comboTimer_ = 0.f;
+   float swordCooldown_ = 0.f;
+   Aim attackAim_{1, 0};
+   bool aimingWithArrows_ = false;
+   AttackInput attackInput_;
+-  Aim queuedAim_;           // arrows for the queued combo step (empty: it was a mouse click)
++  Aim queuedAim_;           // arrows for the queued combo step (empty: an attack-ahead press)
+   float queuedAge_ = 0.f;
+   int attackFacing_ = 1;
+   std::uint32_t attackId_ = 0;
+diff --git a/src/gameplay/SwordConfig.hpp b/src/gameplay/SwordConfig.hpp
+index e075302..50b118e 100644
+--- a/src/gameplay/SwordConfig.hpp
++++ b/src/gameplay/SwordConfig.hpp
+@@ -25,7 +25,7 @@ struct SwordStep {
+ 
+ struct SwordConfig {
+     std::vector<SwordStep> steps;
+-    float comboWindow = 0.30f;     // time after a step ends in which a click continues the combo
++    float comboWindow = 0.30f;     // time after a step ends in which a press continues the combo
+     float cooldown = 0.35f;        // delay after the final step before a new combo can begin
+     float groundMoveScale = 0.25f; // top-speed multiplier while swinging on the ground
+     float attackDecel = 500.f;     // ground deceleration while swinging (px/s^2)
+diff --git a/src/input/InputManager.cpp b/src/input/InputManager.cpp
+index bb736f4..0d2c8fa 100644
+--- a/src/input/InputManager.cpp
++++ b/src/input/InputManager.cpp
+@@ -1,30 +1,97 @@
+ #include "input/InputManager.hpp"
+ 
++#include <algorithm>
++
+ namespace pp {
+ 
+ InputManager::InputManager() {
+     resetToDefaults();
+ }
+ 
+-void InputManager::resetToDefaults() {
++BindingTable InputManager::defaultBindings() {
+     using B = Binding;
+-    bindings_[idx(Action::MoveLeft)] = {B::key(SDL_SCANCODE_A)};
+-    bindings_[idx(Action::MoveRight)] = {B::key(SDL_SCANCODE_D)};
+-    bindings_[idx(Action::MoveUp)] = {B::key(SDL_SCANCODE_W)};
+-    bindings_[idx(Action::MoveDown)] = {B::key(SDL_SCANCODE_S)};
+-    bindings_[idx(Action::Jump)] = {B::key(SDL_SCANCODE_SPACE)};
+-    bindings_[idx(Action::Sprint)] = {B::key(SDL_SCANCODE_LSHIFT), B::key(SDL_SCANCODE_RSHIFT)};
+-    bindings_[idx(Action::SwordAttack)] = {B::mouse(SDL_BUTTON_LEFT)};
+-    bindings_[idx(Action::BoomerangThrow)] = {B::mouse(SDL_BUTTON_RIGHT)};
+-    bindings_[idx(Action::Interact)] = {B::key(SDL_SCANCODE_E)};
+-    bindings_[idx(Action::Pause)] = {B::key(SDL_SCANCODE_ESCAPE)};
+-    bindings_[idx(Action::AttackUp)] = {B::key(SDL_SCANCODE_UP)};
+-    bindings_[idx(Action::AttackDown)] = {B::key(SDL_SCANCODE_DOWN)};
+-    bindings_[idx(Action::AttackLeft)] = {B::key(SDL_SCANCODE_LEFT)};
+-    bindings_[idx(Action::AttackRight)] = {B::key(SDL_SCANCODE_RIGHT)};
+-    bindings_[idx(Action::WeaponMelee)] = {B::key(SDL_SCANCODE_1)};
+-    bindings_[idx(Action::WeaponRanged)] = {B::key(SDL_SCANCODE_2)};
+-    bindings_[idx(Action::WeaponMagic)] = {B::key(SDL_SCANCODE_3)};
++    BindingTable t;
++    t[idx(Action::MoveLeft)] = {B::key(SDL_SCANCODE_A)};
++    t[idx(Action::MoveRight)] = {B::key(SDL_SCANCODE_D)};
++    t[idx(Action::MoveUp)] = {B::key(SDL_SCANCODE_W)};
++    t[idx(Action::MoveDown)] = {B::key(SDL_SCANCODE_S)};
++    t[idx(Action::Jump)] = {B::key(SDL_SCANCODE_SPACE)};
++    t[idx(Action::Sprint)] = {B::key(SDL_SCANCODE_LSHIFT), B::key(SDL_SCANCODE_RSHIFT)};
++    // SwordAttack and BoomerangThrow ("attack straight ahead") start unbound: the arrow
++    // keys already attack. Players may give them a key in the Controls menu.
++    t[idx(Action::Interact)] = {B::key(SDL_SCANCODE_E)};
++    t[idx(Action::Pause)] = {B::key(SDL_SCANCODE_ESCAPE)};
++    t[idx(Action::AttackUp)] = {B::key(SDL_SCANCODE_UP)};
++    t[idx(Action::AttackDown)] = {B::key(SDL_SCANCODE_DOWN)};
++    t[idx(Action::AttackLeft)] = {B::key(SDL_SCANCODE_LEFT)};
++    t[idx(Action::AttackRight)] = {B::key(SDL_SCANCODE_RIGHT)};
++    t[idx(Action::WeaponMelee)] = {B::key(SDL_SCANCODE_1)};
++    t[idx(Action::WeaponRanged)] = {B::key(SDL_SCANCODE_2)};
++    t[idx(Action::WeaponMagic)] = {B::key(SDL_SCANCODE_3)};
++    return t;
++}
++
++void InputManager::resetToDefaults() {
++    bindings_ = defaultBindings();
++}
++
++RebindResult InputManager::rebind(Action action, const Binding& key) {
++    const BindingTable defaults = defaultBindings();
++    const std::vector<Binding> old = bindings_[idx(action)];
++    const auto uses = [&](std::size_t i) {
++        return i != idx(action) &&
++               std::find(bindings_[i].begin(), bindings_[i].end(), key) != bindings_[i].end();
++    };
++
++    if (old.empty()) { // nothing to swap back, so check nobody would be stranded
++        for (std::size_t i = 0; i < kActionCount; ++i) {
++            if (uses(i) && bindings_[i].size() == 1 && !defaults[i].empty())
++                return {false, static_cast<Action>(i)};
++        }
++    }
++
++    RebindResult result;
++    for (std::size_t i = 0; i < kActionCount; ++i) {
++        if (!uses(i))
++            continue;
++        std::vector<Binding> list;
++        for (Binding b : bindings_[i]) {
++            if (b == key) {
++                if (old.empty())
++                    continue;
++                b = old.front();
++            }
++            if (std::find(list.begin(), list.end(), b) == list.end())
++                list.push_back(b);
++        }
++        bindings_[i] = std::move(list);
++        result.conflict = static_cast<Action>(i);
++    }
++    bindings_[idx(action)] = {key};
++    return result;
++}
++
++void InputManager::applySavedBindings(const BindingTable& saved) {
++    const BindingTable defaults = defaultBindings();
++    bindings_ = defaults;
++    for (std::size_t i = 0; i < kActionCount; ++i) {
++        if (!saved[i].empty())
++            bindings_[i] = saved[i];
++    }
++    for (std::size_t i = 0; i < kActionCount; ++i) {
++        if (!saved[i].empty())
++            continue;
++        for (std::size_t j = 0; j < kActionCount; ++j) {
++            if (saved[j].empty())
++                continue;
++            for (const Binding& claimed : defaults[i])
++                std::erase(bindings_[j], claimed);
++        }
++    }
++    for (std::size_t i = 0; i < kActionCount; ++i) {
++        if (bindings_[i].empty())
++            bindings_[i] = defaults[i];
++    }
+ }
+ 
+ void InputManager::setBindings(Action a, std::vector<Binding> bindings) {
+@@ -36,10 +103,7 @@ const std::vector<Binding>& InputManager::bindings(Action a) const {
+ }
+ 
+ bool InputManager::isDown(const Binding& b) const {
+-    if (b.device == Binding::Device::Key) {
+-        return b.code >= 0 && b.code < SDL_SCANCODE_COUNT && keys_[b.code];
+-    }
+-    return b.code >= 0 && b.code < static_cast<int>(mouse_.size()) && mouse_[b.code];
++    return b.code >= 0 && b.code < SDL_SCANCODE_COUNT && keys_[b.code];
+ }
+ 
+ void InputManager::dispatch(const Binding& b, bool isPress) {
+@@ -74,24 +138,9 @@ void InputManager::processEvent(const SDL_Event& e) {
+         dispatch(Binding::key(e.key.scancode), false);
+         break;
+     }
+-    case SDL_EVENT_MOUSE_BUTTON_DOWN: {
+-        if (e.button.button >= mouse_.size())
+-            break;
+-        mouse_[e.button.button] = true;
+-        dispatch(Binding::mouse(e.button.button), true);
+-        break;
+-    }
+-    case SDL_EVENT_MOUSE_BUTTON_UP: {
+-        if (e.button.button >= mouse_.size())
+-            break;
+-        mouse_[e.button.button] = false;
+-        dispatch(Binding::mouse(e.button.button), false);
+-        break;
+-    }
+     case SDL_EVENT_WINDOW_FOCUS_LOST:
+         // Avoid "stuck" keys when the window loses focus mid-press.
+         keys_.fill(false);
+-        mouse_.fill(false);
+         break;
+     default:
+         break;
+diff --git a/src/input/InputManager.hpp b/src/input/InputManager.hpp
+index 4c35f35..436ba50 100644
+--- a/src/input/InputManager.hpp
++++ b/src/input/InputManager.hpp
+@@ -2,6 +2,7 @@
+ #include <SDL3/SDL.h>
+ #include <array>
+ #include <cstddef>
++#include <optional>
+ #include <vector>
+ 
+ namespace pp {
+@@ -35,21 +36,25 @@ inline constexpr std::array<const char*, kActionCount> kActionIds = {
+     "attackUp", "attackDown", "attackLeft", "attackRight",
+     "weaponMelee", "weaponRanged", "weaponMagic"};
+ 
+-// A single physical input: a keyboard scancode or a mouse button.
++// A keyboard key bound to an action. Mouse buttons can't be bound: they are reserved for
++// the interface, so no click can ever reach a gameplay action.
+ struct Binding {
+-    enum class Device { Key, Mouse };
+-    Device device = Device::Key;
+-    int code = 0;
++    int code = 0; // SDL_Scancode
+ 
+     static Binding key(SDL_Scancode sc) {
+-        return {Device::Key, static_cast<int>(sc)};
+-    }
+-    static Binding mouse(int button) {
+-        return {Device::Mouse, button};
++        return {static_cast<int>(sc)};
+     }
+     bool operator==(const Binding&) const = default;
+ };
+ 
++// One list per action, as stored in the save file.
++using BindingTable = std::array<std::vector<Binding>, kActionCount>;
++
++struct RebindResult {
++    bool applied = true;
++    std::optional<Action> conflict; // the other action that was using the key
++};
++
+ class InputManager {
+   public:
+     InputManager();
+@@ -81,18 +86,26 @@ class InputManager {
+     const std::vector<Binding>& bindings(Action a) const;
+     void resetToDefaults();
+ 
++    // Gives `a` the single key `key`. An action already using it takes over `a`'s old key,
++    // or just gives the key up if `a` had none. Refused (nothing changes) when that would
++    // leave an action that needs a key without one.
++    RebindResult rebind(Action a, const Binding& key);
++    // Applies bindings from a save. An empty list means "use the default", and that default
++    // key is taken away from any other action, so old saves can't end up with clashes.
++    void applySavedBindings(const BindingTable& saved);
++
+   private:
+     static constexpr std::size_t idx(Action a) {
+         return static_cast<std::size_t>(a);
+     }
+     bool isDown(const Binding& b) const;
+     void dispatch(const Binding& b, bool isPress);
++    static BindingTable defaultBindings();
+ 
+-    std::array<std::vector<Binding>, kActionCount> bindings_;
++    BindingTable bindings_;
+     std::array<bool, SDL_SCANCODE_COUNT> keys_{};
+     std::array<bool, SDL_SCANCODE_COUNT> keyEdges_{};
+     bool holdEdges_ = false;
+-    std::array<bool, 8> mouse_{};
+     std::array<bool, kActionCount> pressed_{};
+     std::array<bool, kActionCount> released_{};
+ };
+diff --git a/src/save/SaveFile.cpp b/src/save/SaveFile.cpp
+index 3ce651f..cee1873 100644
+--- a/src/save/SaveFile.cpp
++++ b/src/save/SaveFile.cpp
+@@ -77,14 +77,10 @@ json toJson(const SaveData& d) {
+   for (std::size_t i = 0; i < kActionCount; ++i) {
+     json list = json::array();
+     for (const Binding& b : d.bindings[i]) {
++      const char* name = SDL_GetScancodeName(static_cast<SDL_Scancode>(b.code));
++      if (!name || !*name) continue;
+       json entry = json::object();
+-      if (b.device == Binding::Device::Key) {
+-        const char* name = SDL_GetScancodeName(static_cast<SDL_Scancode>(b.code));
+-        if (!name || !*name) continue;
+-        entry["key"] = name;
+-      } else {
+-        entry["mouse"] = b.code;
+-      }
++      entry["key"] = name;
+       list.push_back(entry);
+     }
+     bindings[kActionIds[i]] = list;
+@@ -184,10 +180,9 @@ SaveData fromJson(const json& root) {
+           } else {
+             list.push_back(Binding::key(sc));
+           }
+-        } else if (b.contains("mouse")) {
+-          const int button = b["mouse"].get<int>();
+-          if (button >= 1 && button <= 5) list.push_back(Binding::mouse(button));
+         }
++        // Older saves may hold {"mouse": n} entries. Mouse buttons no longer drive any
++        // action, so they are dropped here and disappear at the next save.
+       }
+       d.bindings[i] = std::move(list);  // an empty list keeps the default binding
+     }
+diff --git a/tests/integration/gameplay/BoomerangBreakableTest.cpp b/tests/integration/gameplay/BoomerangBreakableTest.cpp
+index ef72a6c..ce39039 100644
+--- a/tests/integration/gameplay/BoomerangBreakableTest.cpp
++++ b/tests/integration/gameplay/BoomerangBreakableTest.cpp
+@@ -44,8 +44,9 @@ class BoomerangVsBreakable : public test::HeadlessTest {
+         keys.release(SDL_SCANCODE_D);
+         ticks(20);
+         session->takeSfx();
+-        keys.click(SDL_BUTTON_RIGHT, true);
+-        keys.click(SDL_BUTTON_RIGHT, false);
++        keys.manager().setBindings(Action::BoomerangThrow, {Binding::key(SDL_SCANCODE_K)});
++        keys.press(SDL_SCANCODE_K);
++        keys.release(SDL_SCANCODE_K);
+         int cues = 0;
+         for (int i = 0; i < 240; ++i) {
+             tick();
+diff --git a/tests/integration/gameplay/DirectionalSwordTest.cpp b/tests/integration/gameplay/DirectionalSwordTest.cpp
+index 6afcf40..c951a1e 100644
+--- a/tests/integration/gameplay/DirectionalSwordTest.cpp
++++ b/tests/integration/gameplay/DirectionalSwordTest.cpp
+@@ -123,14 +123,15 @@ TEST_F(DirectionalSword, HoldingAnArrowSwingsOnlyOnce) {
+     EXPECT_FALSE(player().attacking());
+ }
+ 
+-TEST_F(DirectionalSword, ArrowsDoNothingWhileTheBoomerangIsInHandButTheMouseStillSwings) {
++TEST_F(DirectionalSword, ArrowsDoNothingWhileTheBoomerangIsInHandButABoundAttackKeyStillSwings) {
+     open();
+     keys.press(SDL_SCANCODE_2);
+     tick();
+     press({1, 0});
+     wait(2);
+     EXPECT_FALSE(player().attacking());
+-    keys.click(SDL_BUTTON_LEFT, true);
++    keys.manager().setBindings(Action::SwordAttack, {Binding::key(SDL_SCANCODE_J)});
++    keys.press(SDL_SCANCODE_J);
+     tick();
+     EXPECT_TRUE(player().attacking());
+ }
+diff --git a/tests/integration/gameplay/MapPieceRewardTest.cpp b/tests/integration/gameplay/MapPieceRewardTest.cpp
+index 03a6324..680199e 100644
+--- a/tests/integration/gameplay/MapPieceRewardTest.cpp
++++ b/tests/integration/gameplay/MapPieceRewardTest.cpp
+@@ -53,9 +53,9 @@ class MapPieceReward : public test::HeadlessTest {
+         wait(150);  // intro: it cannot be hurt yet
+         stand(kBossX - 55.f);
+         for (int i = 0; i < 40 && stings == 0; ++i) {
+-            keys.click(SDL_BUTTON_LEFT, true);
++            keys.press(SDL_SCANCODE_RIGHT);
+             tick();
+-            keys.click(SDL_BUTTON_LEFT, false);
++            keys.release(SDL_SCANCODE_RIGHT);
+             wait(20);
+         }
+     }
+diff --git a/tests/integration/gameplay/MouseCombatTest.cpp b/tests/integration/gameplay/MouseCombatTest.cpp
+new file mode 100644
+index 0000000..bd4385c
+--- /dev/null
++++ b/tests/integration/gameplay/MouseCombatTest.cpp
+@@ -0,0 +1,76 @@
++// Integration: in a real level, clicking does nothing, with fresh bindings and with the
++// bindings an old save (mouse attacks) would produce. The keyboard still attacks.
++#include "world/LevelSession.hpp"
++
++#include "GameData.hpp"
++#include "Headless.hpp"
++#include "TestLevels.hpp"
++
++using namespace pp;
++using test::kDt;
++
++class MouseInLevel : public test::HeadlessTest {
++  protected:
++    void SetUp() override {
++        const auto map = test::derivedLevel(dir, "levels/bamboo_forest/level_03.tmj", {}, {"PlayerSpawn"});
++        Loadout loadout;
++        loadout.abilities.sword = loadout.abilities.boomerang = true;
++        session = std::make_unique<LevelSession>(renderer(), map, data.player, data.enemies, data.bosses, loadout,
++                                                 LevelRecord{});
++        wait(30);
++    }
++    void TearDown() override { session.reset(); }  // before the renderer (suite teardown)
++
++    void tick() {
++        session->update(keys.input(), kDt);
++        keys.endTick();
++    }
++    void wait(int ticks) {
++        for (int i = 0; i < ticks; ++i) tick();
++    }
++    void expectClicksDoNothing() {
++        for (const Uint8 button : {SDL_BUTTON_LEFT, SDL_BUTTON_RIGHT}) {
++            for (const SDL_Scancode slot : {SDL_SCANCODE_1, SDL_SCANCODE_2}) {
++                keys.press(slot);
++                tick();
++                keys.release(slot);
++                keys.click(button, true);
++                for (int i = 0; i < 10; ++i) {
++                    tick();
++                    EXPECT_FALSE(session->player().attacking()) << int(button);
++                    EXPECT_FALSE(session->player().boomerangInFlight()) << int(button);
++                }
++                keys.click(button, false);
++            }
++        }
++    }
++
++    test::TempDir dir;
++    test::GameData data;
++    test::ScriptedInput keys;
++    std::unique_ptr<LevelSession> session;
++};
++
++TEST_F(MouseInLevel, ClicksNeverAttack) {
++    expectClicksDoNothing();
++}
++
++TEST_F(MouseInLevel, ClicksNeverAttackAfterLoadingAnOldSave) {
++    keys.manager().applySavedBindings(BindingTable{});  // what mouse-only entries load as
++    expectClicksDoNothing();
++}
++
++TEST_F(MouseInLevel, ArrowKeysStillSwingAndThrow) {
++    keys.press(SDL_SCANCODE_RIGHT);
++    tick();
++    EXPECT_TRUE(session->player().attacking());
++    keys.release(SDL_SCANCODE_RIGHT);
++    wait(60);
++
++    keys.press(SDL_SCANCODE_2);
++    tick();
++    keys.release(SDL_SCANCODE_2);
++    keys.press(SDL_SCANCODE_RIGHT);
++    wait(10);
++    EXPECT_TRUE(session->player().boomerangInFlight());
++}
+diff --git a/tests/integration/gameplay/WeaponSwitchTest.cpp b/tests/integration/gameplay/WeaponSwitchTest.cpp
+index bc8d361..092394c 100644
+--- a/tests/integration/gameplay/WeaponSwitchTest.cpp
++++ b/tests/integration/gameplay/WeaponSwitchTest.cpp
+@@ -56,9 +56,8 @@ TEST_F(WeaponSwitch, SwitchingDoesNotInterruptAThrowOrMovement) {
+     open(true, true);
+     keys.press(SDL_SCANCODE_D);
+     wait(10);
+-    keys.click(SDL_BUTTON_RIGHT, true);
+-    tick();
+-    keys.click(SDL_BUTTON_RIGHT, false);
++    keys.manager().setBindings(Action::BoomerangThrow, {Binding::key(SDL_SCANCODE_K)});
++    tap(SDL_SCANCODE_K);
+     ASSERT_TRUE(session->player().boomerangInFlight());
+     const float x = session->player().feet().x;
+     tap(SDL_SCANCODE_2);
+diff --git a/tests/unit/input/MouseCombatTest.cpp b/tests/unit/input/MouseCombatTest.cpp
+new file mode 100644
+index 0000000..62d6980
+--- /dev/null
++++ b/tests/unit/input/MouseCombatTest.cpp
+@@ -0,0 +1,105 @@
++// Unit: mouse buttons never reach gameplay actions, and the rules that keep keyboard
++// bindings sane now that two actions start unbound.
++#include "input/InputManager.hpp"
++
++#include <gtest/gtest.h>
++
++using namespace pp;
++
++namespace {
++
++Binding key(SDL_Scancode sc) {
++    return Binding::key(sc);
++}
++using Keys = std::vector<Binding>;
++
++std::size_t at(Action a) {
++    return static_cast<std::size_t>(a);
++}
++
++void sendKey(InputManager& in, SDL_Scancode sc) {
++    SDL_Event e{};
++    e.type = SDL_EVENT_KEY_DOWN;
++    e.key.scancode = sc;
++    in.processEvent(e);
++}
++
++} // namespace
++
++TEST(MouseCombat, NoMouseButtonTriggersAnyAction) {
++    InputManager in;
++    for (Uint8 button = 1; button <= 5; ++button) {
++        for (const auto type : {SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP}) {
++            SDL_Event e{};
++            e.type = type;
++            e.button.button = button;
++            in.processEvent(e);
++            for (std::size_t i = 0; i < kActionCount; ++i) {
++                const auto a = static_cast<Action>(i);
++                EXPECT_FALSE(in.pressed(a)) << kActionIds[i] << " button " << int(button);
++                EXPECT_FALSE(in.released(a)) << kActionIds[i] << " button " << int(button);
++                EXPECT_FALSE(in.down(a)) << kActionIds[i] << " button " << int(button);
++            }
++        }
++    }
++}
++
++TEST(MouseCombat, AttackAheadActionsStartUnboundAndArrowsStillAttack) {
++    InputManager in;
++    EXPECT_TRUE(in.bindings(Action::SwordAttack).empty());
++    EXPECT_TRUE(in.bindings(Action::BoomerangThrow).empty());
++    sendKey(in, SDL_SCANCODE_LEFT);
++    EXPECT_TRUE(in.pressed(Action::AttackLeft));
++}
++
++TEST(Rebinding, AnUnboundActionTakesAKeyFromAnotherOptionalAction) {
++    InputManager in;
++    in.rebind(Action::SwordAttack, key(SDL_SCANCODE_J));
++    const auto r = in.rebind(Action::BoomerangThrow, key(SDL_SCANCODE_J));
++    EXPECT_TRUE(r.applied);
++    EXPECT_EQ(r.conflict, Action::SwordAttack);
++    EXPECT_TRUE(in.bindings(Action::SwordAttack).empty());
++    EXPECT_EQ(in.bindings(Action::BoomerangThrow), Keys{key(SDL_SCANCODE_J)});
++}
++
++TEST(Rebinding, AnUnboundActionCannotStrandAnActionThatNeedsItsKey) {
++    InputManager in;
++    const auto r = in.rebind(Action::SwordAttack, key(SDL_SCANCODE_SPACE));
++    EXPECT_FALSE(r.applied);
++    EXPECT_EQ(r.conflict, Action::Jump);
++    EXPECT_TRUE(in.bindings(Action::SwordAttack).empty());
++    EXPECT_EQ(in.bindings(Action::Jump), Keys{key(SDL_SCANCODE_SPACE)});
++}
++
++TEST(Rebinding, AnActionWithASpareKeyGivesOneUp) {
++    InputManager in;
++    EXPECT_TRUE(in.rebind(Action::SwordAttack, key(SDL_SCANCODE_LSHIFT)).applied);
++    EXPECT_EQ(in.bindings(Action::Sprint), Keys{key(SDL_SCANCODE_RSHIFT)});
++}
++
++TEST(Rebinding, BoundActionsStillSwapKeys) {
++    InputManager in;
++    EXPECT_TRUE(in.rebind(Action::Jump, key(SDL_SCANCODE_E)).applied);
++    EXPECT_EQ(in.bindings(Action::Jump), Keys{key(SDL_SCANCODE_E)});
++    EXPECT_EQ(in.bindings(Action::Interact), Keys{key(SDL_SCANCODE_SPACE)});
++}
++
++TEST(SavedBindings, AnActionFallingBackToItsDefaultReclaimsThatKey) {
++    // An old save where Jump was on left click and the sword had taken Space in the swap.
++    InputManager in;
++    BindingTable saved;
++    saved[at(Action::SwordAttack)] = {key(SDL_SCANCODE_SPACE)};
++    in.applySavedBindings(saved);
++    EXPECT_EQ(in.bindings(Action::Jump), Keys{key(SDL_SCANCODE_SPACE)});
++    EXPECT_TRUE(in.bindings(Action::SwordAttack).empty());
++}
++
++TEST(SavedBindings, CustomKeyboardAttackKeysSurvive) {
++    InputManager in;
++    BindingTable saved;
++    saved[at(Action::SwordAttack)] = {key(SDL_SCANCODE_J)};
++    saved[at(Action::Jump)] = {key(SDL_SCANCODE_K)};
++    in.applySavedBindings(saved);
++    EXPECT_EQ(in.bindings(Action::SwordAttack), Keys{key(SDL_SCANCODE_J)});
++    EXPECT_EQ(in.bindings(Action::Jump), Keys{key(SDL_SCANCODE_K)});
++}
+diff --git a/tests/unit/save/SaveFileTest.cpp b/tests/unit/save/SaveFileTest.cpp
+index 1b58a99..11d7c30 100644
+--- a/tests/unit/save/SaveFileTest.cpp
++++ b/tests/unit/save/SaveFileTest.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include "TestSupport.hpp"
+ 
++#include <fstream>
+ #include <SDL3/SDL.h>
+ #include <gtest/gtest.h>
+ #include <nlohmann/json.hpp>
+@@ -35,7 +36,7 @@ SaveData richData() {
+     d.settings.windowWidth = 1920;
+     d.settings.windowHeight = 1080;
+     d.settings.vsync = false;
+-    d.bindings[0] = {Binding::key(SDL_SCANCODE_Q), Binding::mouse(3)};
++    d.bindings[0] = {Binding::key(SDL_SCANCODE_Q), Binding::key(SDL_SCANCODE_K)};
+     return d;
+ }
+ 
+@@ -214,7 +215,20 @@ TEST_F(SaveFileTest, UnknownKeysAndMouseButtonsInBindingsAreDropped) {
+         if (std::string(kActionIds[i]) == "jump") jump = i;
+     ASSERT_LT(jump, kActionCount) << "action id 'jump' no longer exists; update this test";
+     EXPECT_EQ(r.data.bindings[jump],
+-              (std::vector<Binding>{Binding::key(SDL_SCANCODE_SPACE), Binding::mouse(2)}));
++              (std::vector<Binding>{Binding::key(SDL_SCANCODE_SPACE)}));
++}
++
++TEST_F(SaveFileTest, LegacyMouseAttackBindingsLoadEmptyAndAreNotWrittenBack) {
++    dir.write("save.json", R"({"version":2,"bindings":{
++        "swordAttack":[{"mouse":1}], "boomerangThrow":[{"mouse":3}]}})");
++    const auto r = file.load();
++    ASSERT_EQ(r.status, LoadStatus::Loaded);
++    for (const auto& list : r.data.bindings) EXPECT_TRUE(list.empty());
++
++    file.save(r.data);
++    std::ifstream in(dir / "save.json");
++    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
++    EXPECT_EQ(text.find("\"mouse\""), std::string::npos) << text;
+ }
+ 
+ TEST_F(SaveFileTest, UnknownTopLevelFieldsAreIgnoredForForwardCompatibility) {
+    

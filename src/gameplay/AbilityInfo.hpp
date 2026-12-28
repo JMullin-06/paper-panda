@@ -17,7 +17,7 @@ inline const AbilityInfo* findAbilityInfo(std::string_view id) {
     static constexpr AbilityInfo kInfo[] = {
         {"sword",
          "SWORD",
-         {"Left click to swing. Chain up to 3 hits.",
+         {"Arrow keys swing. Chain up to 3 hits.",
           "Hold W to strike up, or S in midair to strike down.",
           "Try it on the training dummies."}},
         {"doubleJump",
@@ -27,7 +27,7 @@ inline const AbilityInfo* findAbilityInfo(std::string_view id) {
           "Reach ledges that were too high before."}},
         {"boomerang",
          "BOOMERANG",
-         {"Right click to throw it. It curves back to you.",
+         {"Press 2, then an arrow. It flies back.",
           "It hurts enemies on the way out and on the way back.",
           "You can't throw again until it returns."}},
     };

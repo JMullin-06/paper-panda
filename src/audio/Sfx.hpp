@@ -10,7 +10,7 @@ enum class Sfx : std::size_t {
   Jump, DoubleJump, Land, SwordSwing, Hit, Clink, EnemyDie, EnemyShoot, ProjectileBreak,
   Throw, Catch, Hurt, Death, Coin, AbilityUnlock, Checkpoint, SwitchOn, GateOpen,
   WallBreak, SecretFound, BossRoar, BossLand, BossWallHit, BossSpike, BossDeath,
-  BossDefeated, LevelComplete, MenuMove, MenuSelect, MenuBack,
+  BossDefeated, LevelComplete, MenuMove, MenuSelect, MenuBack, Step, Sail, Equip,
   Count
 };
 inline constexpr std::size_t kSfxCount = static_cast<std::size_t>(Sfx::Count);
@@ -23,6 +23,7 @@ inline constexpr std::array<const char*, kSfxCount> kSfxIds = {
     "abilityUnlock", "checkpoint", "switchOn", "gateOpen",
     "wallBreak",  "secretFound", "bossRoar",   "bossLand",     "bossWallHit",
     "bossSpike",  "bossDeath",  "bossDefeated", "levelComplete",
-    "menuMove",   "menuSelect", "menuBack"};
+    "menuMove",   "menuSelect", "menuBack",   "step",         "sail",
+    "equip"};
 
 }  // namespace pp

@@ -31,11 +31,15 @@ void drawBossBar(Renderer& r, int logicalW, const std::string& name, float fract
     }
 }
 
-void drawCounters(Renderer& r, int coins, int relicsFound, int relicsTotal, int logicalW) {
+std::string counterText(int count) {
+    return std::to_string(count);
+}
+
+void drawCounters(Renderer& r, int coins, int relicsFound, int logicalW) {
     const Camera screen{static_cast<float>(logicalW), 360.f};
     constexpr float kPad = 8.f;
-    const std::string coinText = std::to_string(coins);
-    const std::string relicText = std::to_string(relicsFound) + "/" + std::to_string(relicsTotal);
+    const std::string coinText = counterText(coins);
+    const std::string relicText = counterText(relicsFound);
     // Both rows share a left edge for their icons, so they line up as the numbers grow.
     const float textW = static_cast<float>(std::max(coinText.size(), relicText.size()) * 8);
     const float x = static_cast<float>(logicalW) - kPad - textW;

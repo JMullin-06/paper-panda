@@ -38,6 +38,7 @@ struct SpriteSheet {
     Texture texture;
     int frameW = 0;
     int frameH = 0;
+    SDL_FRect content{}; // the opaque part of frame 0, within the frame
 
     int columns() const {
         return frameW > 0 ? static_cast<int>(texture.width()) / frameW : 0;

@@ -2,6 +2,7 @@
 
 #include "TestSupport.hpp"
 
+#include <fstream>
 #include <SDL3/SDL.h>
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
@@ -35,7 +36,7 @@ SaveData richData() {
     d.settings.windowWidth = 1920;
     d.settings.windowHeight = 1080;
     d.settings.vsync = false;
-    d.bindings[0] = {Binding::key(SDL_SCANCODE_Q), Binding::mouse(3)};
+    d.bindings[0] = {Binding::key(SDL_SCANCODE_Q), Binding::key(SDL_SCANCODE_K)};
     return d;
 }
 
@@ -171,7 +172,7 @@ TEST_P(BadSaveDocuments, AreRejectedAsUnreadableWithoutThrowing) {
 INSTANTIATE_TEST_SUITE_P(
     Cases, BadSaveDocuments,
     ::testing::Values("", "null", "[]", "42", "\"str\"", "{}",                    // wrong shape / no version
-                      R"({"version":0})", R"({"version":3})", R"({"version":-1})", // version outside [1,kVersion]
+                      R"({"version":0})", R"({"version":4})", R"({"version":-1})", // version outside [1,kVersion]
                       R"({"version":"1"})",                                        // wrong type for version
                       R"({"version":1,"progress":{"levels":{"w/01":{"coins":["x"]}}}})",
                       R"({"version":1,"progress":{"relics":[1,2]}})",
@@ -214,7 +215,20 @@ TEST_F(SaveFileTest, UnknownKeysAndMouseButtonsInBindingsAreDropped) {
         if (std::string(kActionIds[i]) == "jump") jump = i;
     ASSERT_LT(jump, kActionCount) << "action id 'jump' no longer exists; update this test";
     EXPECT_EQ(r.data.bindings[jump],
-              (std::vector<Binding>{Binding::key(SDL_SCANCODE_SPACE), Binding::mouse(2)}));
+              (std::vector<Binding>{Binding::key(SDL_SCANCODE_SPACE)}));
+}
+
+TEST_F(SaveFileTest, LegacyMouseAttackBindingsLoadEmptyAndAreNotWrittenBack) {
+    dir.write("save.json", R"({"version":2,"bindings":{
+        "swordAttack":[{"mouse":1}], "boomerangThrow":[{"mouse":3}]}})");
+    const auto r = file.load();
+    ASSERT_EQ(r.status, LoadStatus::Loaded);
+    for (const auto& list : r.data.bindings) EXPECT_TRUE(list.empty());
+
+    file.save(r.data);
+    std::ifstream in(dir / "save.json");
+    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    EXPECT_EQ(text.find("\"mouse\""), std::string::npos) << text;
 }
 
 TEST_F(SaveFileTest, UnknownTopLevelFieldsAreIgnoredForForwardCompatibility) {

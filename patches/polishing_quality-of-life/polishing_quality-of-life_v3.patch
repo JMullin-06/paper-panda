@@ -1,0 +1,1488 @@
+diff --git a/assets/hub/hub.tmj b/assets/hub/hub.tmj
+index 568df40..d4f23e8 100644
+--- a/assets/hub/hub.tmj
++++ b/assets/hub/hub.tmj
+@@ -1516,7 +1516,14 @@
+      "width": 352,
+      "height": 128,
+      "rotation": 0,
+-     "visible": true
++     "visible": true,
++     "properties": [
++      {
++       "name": "faces",
++       "type": "string",
++       "value": "south"
++      }
++     ]
+     },
+     {
+      "id": 4,
+@@ -1527,7 +1534,14 @@
+      "width": 96,
+      "height": 128,
+      "rotation": 0,
+-     "visible": true
++     "visible": true,
++     "properties": [
++      {
++       "name": "faces",
++       "type": "string",
++       "value": "west"
++      }
++     ]
+     },
+     {
+      "id": 5,
+@@ -1538,7 +1552,14 @@
+      "width": 160,
+      "height": 96,
+      "rotation": 0,
+-     "visible": true
++     "visible": true,
++     "properties": [
++      {
++       "name": "faces",
++       "type": "string",
++       "value": "north"
++      }
++     ]
+     },
+     {
+      "id": 6,
+@@ -1549,7 +1570,14 @@
+      "width": 96,
+      "height": 64,
+      "rotation": 0,
+-     "visible": true
++     "visible": true,
++     "properties": [
++      {
++       "name": "faces",
++       "type": "string",
++       "value": "east"
++      }
++     ]
+     }
+    ]
+   }
+diff --git a/assets/sprites/hub/ancient.png b/assets/sprites/hub/ancient.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..79e575fe662da58cee2270775df13453e1b5800d
+GIT binary patch
+literal 2288
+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
+KMNUMnLSTY`MJxvZ
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/boat.png b/assets/sprites/hub/boat.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..b0e2e3db17a0c27fa084ca2982a24531825d0c2e
+GIT binary patch
+literal 1235
+zcmV;^1T6cBP)<h;3K|Lk000e1NJLTq003|R004Xl1^@s6u_81u000D<Nkl<Zc%1Fs
+zJ8KkC7zSWV3$aWo5-cP?KvIMdEG$AQ5wQ?SC015e7Lvk3tgNi_10)FEMPt<UZZ2ww
+z<{r&GDr&q`!pK>2mXmSL?Ck8hecyRsc&lWt&z_mHlV!7GM+9kW-JfLD_kJODqJsls
+zVA0_Wb+*@f?nL*t0?<Q>K<RqsNLSLecUP?dw3ud~0O&c*LIKcYY~caWVN72-0T@6`
+zpaL+kG>Qs90?9)Kpy3pGN@B7)Kv(sBzKup4(D9DA$_f#H#1j+XM5Uh}pon^Z__HyV
+z+41KC+Ml^t=J)z&@@s7*`MElrY_7acek{LAzAwE@zAe6}F7x%{v*gRd)8zB~lVoGA
+zlB~}@PS$1~C9Bg9la;BV>ahtxc6e$y11?WK03db1r4NI=5dla%u>gLWxECKHH$brr
+zOGNH~i|_AO5dp{maAEu|Kg8Go=ilAog%~5?+}qoH5MuxolNf;rKt_PGZ*K8G1R(Lm
+z3^+4(lRjeXfYYNlcp`EG6w3%i00J<)#11$$a-B9J02u(LKa495xY18wQ&>hIX8jz1
+zM3&J3l12m|0Ld%^z<@9SxRsay^AO1bilh;#U;uC{0Av8j{f)eQm@NR)Z{#P3uK|z>
+zpm-7^5ZOG55dk0o0q8R^1CqxRi49OpVgw=p0T@PN1!RFIqap&3U;s!wF#*aid0>SI
+zK;nr7P=W!FAfSo`Kw^MdP^=IENIaYYbwB_l0GNm446w`>ot7;pz<MxF0A1p70xXJR
+z9Z{axk)A_N$^ozu3}=9qgB{ggY1?P5mv-;0)zpag^_|(#0Q&xBUEg1|48TAe%qX;d
+zsquZH*#o8#2l|dyd-+tSv7YT|t=04kB=mcr6F|8Umw=}Bm%@K;0btJlQUDZjb{Per
+zop=TOJ9j>_X(-+A0T6)N{RN=10RY+y05$td1yIB)A^`0NfEoK6Jz)9?gDXH&b@?R5
+z#JM&KC{}c}?{KZI-Uq7NY^FLuQ|r&#o{4jA3=x3kw%N?dHx78Qx1&~9fa*4zsSeQ8
+z`s-~w2tbTLx1$k&0RgJ}0YJiljgH28h=p;p?tw09@;+p9{kHCnIzYMq;xGP%@O-^m
+zxwqbEOarQLvUTxJckZdy_rY>*-X&53rr`<$UO3iXt?z^6UfpPvh`J9=6$bQqzlf<S
+zqHfd`{=}R3h0RJgYM^CCV;)?g87KhlRbJU-)!DJB&zWw!grenJ6f_U6)SG&B7K)l{
+z7GS+mR~pdwt2c(~099c1?F0Y=tPU=#4Lw5hePHPS_fP;5tU61@C6ri8|49k6&@kE*
+zpsmY5Ua74o$kAsDu*eLH+IoV-10Vo%PgrmN;I@`M@gb}yNIU@g12lps0Zq@QikvWN
+z>j`4UsRKNDpv72=o-k_bF@26m0Om~^sI4bRJOH`{G>&Hrut=$`CrCV7h^S*giRk-z
+zAlF*QQxSc?Qn}R`9uS!T0+Bc#5E<YBkpZ3zW~YJ9I2#E@V*L>(>)T2jAQD7N2Z$~7
+x(9($!k>qI0OALtY(9$XTl%HySpI?Mg{sA~*!GUlCHRk{T002ovPDHLkV1k@ABa{FD
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/colosseum.png b/assets/sprites/hub/colosseum.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..b02b4184280c7be04c68494d33fd3656ead8dc11
+GIT binary patch
+literal 10802
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/monument.png b/assets/sprites/hub/monument.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..26617cd82211246dfce4da3e0480d346a49e798d
+GIT binary patch
+literal 585
+zcmV-P0=E5$P)<h;3K|Lk000e1NJLTq002+`003AB1^@s6VnT4h0006INkl<Zc%1Fp
+zF-rnr9LI5ANK;cZIyw0QnjD&Z0U;qFjuA}`644;y5DpO`4Iv>74Gt0^5e?C+aPAEl
+z9r$$U-96X+&wHNd?)!u9;!t;=Iy1deNwEFhy=5Mf7!)4Q7~<+1kIw2&XB=?Yu6cFp
+z6=!NxcT@lZ2q1tGz`T?>U=ZSRG4@(~4y^0r=~QI}UJ#^ffTrEl02B^D;Q$m4K;d+N
+zgL+v7V88$rj!RfL0EJ5enDu21Ab?!Lp#xAj0EJ5naGTGI00Nl2DA-xG;-z~WKn<WD
+zE9kL81M2dF1>pf0<F_&j4?qC9gd=AXkUt_R0qPzHP#Ay!0vHPCDxg(27P+1=K-2d)
+zbB}b<Z?FUqK(l~(DRaOu#Od?I>+a^-n!25Hl{I+la}Ch6*Tw)8&h&Gb6VG|Ntsmt3
+zeC9P7-)G*Scd2p$&p%rMO}oS%fWiSNTpYkwvzclD0{Axoh5Iky_v=BT00c02T*ATu
+zC>(&o@j_ZS0EGik0~0sf0FAz9`1=Kq`?Zbo0vL8~TL+xKOan{v-QzS0JI>XyZWU1X
+zQ!@RTM;f1#L|t8}0e<yb8|4Ks?A%fXeCr;0^$*Lcya0xs8-M@;Xk`Gp0_cA&1)u;A
+zKmp+6!^rr55+)M^j&6ruR~Mb!*FI^e00a;~=K>Hw0G$p%00DG50Br;;dWiu+)Z_gC
+XIriuDmYC!H00000NkvXXu0mjfT<Pv5
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/shop.png b/assets/sprites/hub/shop.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..9ca0040f50dbe298a27e618920c30f8c3868f227
+GIT binary patch
+literal 2334
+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
+Hf4S;!+|11S
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub_landmarks.png b/assets/sprites/hub_landmarks.png
+deleted file mode 100644
+index fab67e851f2d3b058b8126c9f4ad99f6a2f59e1b..0000000000000000000000000000000000000000
+GIT binary patch
+literal 0
+HcmV?d00001
+
+literal 4178
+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
+
+diff --git a/assets/tilesets/hub_tiles.png b/assets/tilesets/hub_tiles.png
+index a921fef5ee944433c6add5abb0798d3f0b0401e5..78057ef36f0b4e15173a967eece74f759f509336 100644
+GIT binary patch
+delta 1128
+zcmV-u1eg262>l3<B!5InL_t(|ob8>zYZO5g$M0{kwiXLX6@rzBgcNdE1PMp5NMU6a
+z!VyBSl5my96;@Uuq_DKKN?~z@e}RRS*hgmN9ed-<&igg9vwN@jLT-P|Z1er>d-L8-
+zCe!o1`*)wF_s3Vy8@azjN}Uf0#^zijeI9qNYks)@?sl%C<$uNNwJ6um&rZd<x&F-7
+z)A_Pj%?^(mO%JAx;J2?_=l35y=v61P!(KI!8V+M}j<C-o1xO75kQmqiAUl6^_M%rg
+z6Mncn?M)Mm8QUfU<8UGZE@&{2;XV)6;9owTG@=3^cAo)Y696fJfm24O0$?%Q`A@UG
+zhr#1cm#-d^6n`5BGzb8Mj8+l=oN<3HmZ<x%Z|)QTxcAitfW@~JN?3!Z#xVd43;;ur
+zGe1ZR05M}@H535U8Ub)YkrEhj=gDp{0JP^a0Aw^j1_B0vVF6&Z`mv$w+pinq0$^(+
+z0BJ}clg4;|etl<+Pl*6h#@1RSjE!pmpoRD;08mp01AjoJ0C469amL540T=*=0|4Lr
+zAprOgFaQu!0IYGfuZx)<l<T>)jLp4H0{{}$0szdS9R~oZMZg;R0ICE)s`Mr?B&MwA
+zM*x}taPyA|0DVLNlF9%F03q|o0ML~R_{XgefM_J_acqZS3Ig2c0h6b$*9!4dMjsmh
+zv=lRD`+s=M{9OQuMFN-<fD`Jwv|$t}0L5^j1|e>wz>OrNpfUi|4}it{^R*71?Kgto
+zZ;#(Jg5&Vp$pDZ602(29j(Ku-0#ZYM0{|@rh%VB#%pX$Q@F5VSQjAb-J~sdc(Fb4v
+zFaT^504xG1WH@a}pG&*kM+L>U1E8zy*A@E50DlmYr2qy10{{{LrN0HhzWF5p=z@R&
+zfN3=C<D~%MAJ;ZMRkj~MBs5Qi{#pR2p%0*n{QwLA{Q;n+2%rW4V9iefKnwzX_W|U7
+z!>1w)^2b22`ntBkyXyPgaYAjyS|L3*l`sHwm;F+y02Kg!%AwubOOZ<(sssRLD=qGM
+z?0+_4+8~L2TVMdF3jnD%z61bH1^{6MfHAyen=lRI`v3`jTR;VX)ad^GAOirt<ktlR
+zZX^K4cD4CZ0DwM#(E^~<c)#ynqQ{X$0PQ^k3;_R><6D3}0bmipz~syi!rsGO1K@5N
+zVkrO~037pkQUHHJ&;U?@nI-0@LcjoE0Dmw5v;dHM)m}?5K8S06e;n-`pE{212XGW@
+z@Sy^Ln+o*Z2VekT8W$n~={REmz>p(=SchK;061A6Kqez&%Z1qaq~*t$qz0CPVA}zZ
+zD)Z$^0oL;{!gh`DA5x0Z0KhN(l?FhnL5T_gt-OC|04V(}fB~Q~08mU`S~=#|0$~7k
+zBaoq&0dqwFr4|7}er>)40NOnV)d3)<$tC|RG}rtF00V$U00HIt{5Lgjsd-WW;D-2J
+uA%6%e27s~v@D~dW00sa9fB|4@0q_@v*U1h#7Z|(%0000<MNUMnLSTY{K-@Y2
+
+delta 1070
+zcmV+}1kwBb2*U`FB!3D?L_t(|ob8>zYZO5g$L}w(7XJnjE3py_Ng-EA2;m48DXdZj
+zIf6(kk*iW%VPzF0g{7rc3X3cJ3oNX}KC&xw><u&f-n{o_cJ}sLd?B|#X14i$_WNdL
+zC$ss*le@D|^ShIe&s#NrheVwZ$+a!HM*BR?xxW70{kJzu6MwDW9c`6z{qpU(T3@a|
+zi}iH59#o6N<5u&7c`NtZSFZD~9^W5Sr;EcuHPaf7V{(bO&!YuM4FJ#>7y!_nUo9RD
+zs>XyL-k%Sq8OMxWlR4u^5`h#n9LPwYhimY!SEsE~0T8<n0N4cpC1+sD=m0<l0ECQI
+z5&)8Rf34Q6`+vA^ZVCX>`)UKg>idQzuED8x0DzGJU<_)^?_>pln6bGU3jk_O08&s;
+zaz=dk;9fD)cl!bWGMb+Q0RUiJ0N8AP?&$jF+m56Fm}~;jM*5g6+WY(ahp7FO1V9<v
+zYLGD2E&z}g@hJeLmJR?wr2uHm?<8rTI|cv%j0XU|`F}$I@F4&IB$fbN<62)AGrv==
+z=dv=k^g0UwXjBUTID>W)08oQ~HLL@u5&+cHo5qlwX+1vySOTEwf1dy_L;}#v3`hVF
+zGJgyJeWd^r0098XNZjMx6^0Z9q|f6_PF-&m@hPM48vv{nGiLXA%=~=-h$R64zz_hT
+z1wzuKAb(8~T2KK1^#fpad9l^Ovlp%0?>8r}Te;)zcOw8G0{|={c#eK@uLMku`~W~&
+z2@s9w9rK6OHGBvJREgn?h;;w}001yy03ZPrGMu%v&t*N`mkNrh1E6o(uP^$?01y&N
+z00000U;?1@w*cHXzXkw(5C8y#MzcO%3K0HrYk%XX3i|;>qB#-$tpHHNI)Ezn0{{Sq
+z13*m)pauYN&7T5*7zBn+0J-1rRKiI97$`QsZf)?s`F&|Sp=HHZkzQI#008~depD%t
+z3IM<4001H;ml~Wp&)p`>8YHoA3jlz+06@L*H2`P?04Ngx$MBkM!YqvM10?iqK`H>W
+zMt}G3cLD(TQ+|CwkR}0V#G%#!>?Ht7wfE=tCA%F>0_g4;008_~j&A{m1OO7i$kdqM
+ziF=Q93_!YR2uc7x03_y@lmPyKAOKK-nKkB5g#Z8m0000T0OTIEw~}k$Nosz-9qSrD
+zwH@pSa2#CVlL`Q7DKPXp002N}+%sYfV1G&g7;^%Mt?(-WfJT!~0J)6Joi60|r=5O`
+zNo!y&2&N7IYML)s39#)40I)HVKlN7{0Mr7dQ~+4j{bK__>2Co5fXV=nV)D|;(Z3Y{
+zQa1t_`!ry#1W;-a&@Tb74xoU^HUBI$SN{M20DuG#P_EB^sdh{CLjgb<@%tiw2q!84
+oKv@9zgM|P9000000Fwp4KQB(ziaFuGJpcdz07*qoM6N<$f_Emm!vFvP
+
+diff --git a/src/hub/HubSession.cpp b/src/hub/HubSession.cpp
+index 7e887c2..d4a0ab5 100644
+--- a/src/hub/HubSession.cpp
++++ b/src/hub/HubSession.cpp
+@@ -4,34 +4,20 @@
+ 
+ #include <algorithm>
+ #include <cmath>
+-#include <iterator>
+ #include <stdexcept>
++#include <utility>
+ 
+ namespace pp::hub {
+ 
+-namespace {
+-
+-// assets/sprites/hub_landmarks.png: one frame per landmark, in this order, standing on the
+-// bottom edge and centred. Written by tools/make_hub_art.py.
+-constexpr int kArtW = 208, kArtH = 128;
+-constexpr const char* kArtNames[] = {"colosseum", "shop", "ancient", "boat", "monument"};
+-
+-int artFrame(const std::string& name) {
+-    for (int i = 0; i < static_cast<int>(std::size(kArtNames)); ++i)
+-        if (name == kArtNames[i])
+-            return i;
+-    return static_cast<int>(std::size(kArtNames)) - 1;
+-}
+-
+-} // namespace
+-
+ HubSession::HubSession(Renderer& renderer, const std::filesystem::path& mapFile)
+-    : level_(physics_, renderer, mapFile), walker_(level_.spawnFeet()),
+-      art_(renderer.loadSpriteSheet(
+-          (mapFile.parent_path().parent_path() / "sprites" / "hub_landmarks.png").string(), kArtW,
+-          kArtH)) {
+-    for (const TiledObject* o : level_.objectsOfType("Landmark"))
+-        landmarks_.push_back({o->name, o->bounds});
++    : level_(physics_, renderer, mapFile), walker_(level_.spawnFeet()) {
++    // Written by tools/make_hub_art.py.
++    const auto artDir = mapFile.parent_path().parent_path() / "sprites" / "hub";
++    for (const TiledObject* o : level_.objectsOfType("Landmark")) {
++        Texture image = renderer.loadImage((artDir / (o->name + ".png")).string());
++        const int w = static_cast<int>(image.width()), h = static_cast<int>(image.height());
++        landmarks_.push_back({o->name, o->bounds, {std::move(image), w, h}});
++    }
+     std::sort(landmarks_.begin(), landmarks_.end(), [](const Landmark& a, const Landmark& b) {
+         return a.footprint.y + a.footprint.h < b.footprint.y + b.footprint.h;
+     });
+@@ -64,28 +50,48 @@ void HubSession::update(const InputManager& in, float dt) {
+     time_ += dt;
+ }
+ 
++SDL_FRect HubSession::Landmark::artRect() const {
++    const float w = static_cast<float>(art.frameW), h = static_cast<float>(art.frameH);
++    return {footprint.x + (footprint.w - w) * 0.5f, footprint.y + footprint.h - h, w, h};
++}
++
++Uint8 HubSession::alphaOf(const Landmark& l) const {
++    const SDL_FPoint feet = walker_.feet();
++    const SDL_FRect panda{feet.x - 16.f, feet.y - 30.f, 32.f, 32.f};
++    const SDL_FRect picture = l.artRect();
++    const bool hides =
++        drawnOverPanda(feet, l.footprint) && SDL_HasRectIntersectionFloat(&panda, &picture);
++    return hides ? kSeeThrough : 255;
++}
++
+ void HubSession::render(Renderer& r, const Camera& cam, const SpriteSheet& walker) const {
+     level_.render(r, cam);
+     const SDL_FPoint feet = walker_.feet();
+     const auto drawLandmark = [&](const Landmark& l) {
+-        const float cx = l.footprint.x + l.footprint.w * 0.5f;
+-        const float base = l.footprint.y + l.footprint.h;
++        const SDL_FRect at = l.artRect();
+         // The boat rides the water.
+         const float bob = l.name == "boat" ? std::round(std::sin(time_ * 2.f) * 1.5f) : 0.f;
+-        r.drawSprite(art_, artFrame(l.name), cx - kArtW * 0.5f, base - kArtH + bob, false, cam);
+-        if (l.name == "ancient") { // the rune breathes
+-            const auto alpha = static_cast<Uint8>(60.f + 50.f * std::sin(time_ * 2.5f));
+-            r.fillRect({cx - 7.f, base - 58.f, 14.f, 22.f}, {190, 150, 255, alpha}, cam);
++        const Uint8 alpha = alphaOf(l);
++        r.drawSprite(l.art, 0, at.x, at.y + bob, false, cam, 1.f, 1.f, alpha);
++        if (l.name == "ancient") { // the crystal over the altar breathes
++            const float glow = 70.f + 55.f * std::sin(time_ * 2.5f);
++            const SDL_Color c{214, 190, 255, static_cast<Uint8>(glow * alpha / 255.f)};
++            const float cx = at.x + at.w * 0.5f, cy = at.y + at.h - 58.f; // see art_ancient
++            for (int i = 0; i < 4; ++i) {                                 // a soft diamond
++                const float halfW = 16.f - 4.f * static_cast<float>(i);
++                const float halfH = 5.f + 5.f * static_cast<float>(i);
++                r.fillRect({cx - halfW, cy - halfH, 2.f * halfW, 2.f * halfH},
++                           {c.r, c.g, c.b, static_cast<Uint8>(c.a / 4)}, cam);
++            }
+         }
+     };
+-    // Whatever stands further up the screen than the panda is drawn behind it.
+     for (const Landmark& l : landmarks_)
+-        if (l.footprint.y + l.footprint.h <= feet.y)
++        if (!drawnOverPanda(feet, l.footprint))
+             drawLandmark(l);
+     r.fillRect({feet.x - 10.f, feet.y - 4.f, 20.f, 5.f}, {0, 0, 0, 70}, cam); // shadow
+     r.drawSprite(walker, walker_.frame(), feet.x - 16.f, feet.y - 30.f, walker_.flipped(), cam);
+     for (const Landmark& l : landmarks_)
+-        if (l.footprint.y + l.footprint.h > feet.y)
++        if (drawnOverPanda(feet, l.footprint))
+             drawLandmark(l);
+ }
+ 
+@@ -93,11 +99,26 @@ std::optional<Place> HubSession::placeInReach() const {
+     return hub::placeInReach(walker_.feet(), places_);
+ }
+ 
+-std::optional<SDL_FRect> HubSession::landmark(std::string_view name) const {
++const HubSession::Landmark* HubSession::find(std::string_view name) const {
+     for (const Landmark& l : landmarks_)
+         if (l.name == name)
+-            return l.footprint;
+-    return std::nullopt;
++            return &l;
++    return nullptr;
++}
++
++std::optional<SDL_FRect> HubSession::landmark(std::string_view name) const {
++    const Landmark* l = find(name);
++    return l ? std::optional{l->footprint} : std::nullopt;
++}
++
++std::optional<SDL_FRect> HubSession::artRect(std::string_view name) const {
++    const Landmark* l = find(name);
++    return l ? std::optional{l->artRect()} : std::nullopt;
++}
++
++std::optional<Uint8> HubSession::landmarkAlpha(std::string_view name) const {
++    const Landmark* l = find(name);
++    return l ? std::optional{alphaOf(*l)} : std::nullopt;
+ }
+ 
+ } // namespace pp::hub
+diff --git a/src/hub/HubSession.hpp b/src/hub/HubSession.hpp
+index 70e7d9c..9fecafa 100644
+--- a/src/hub/HubSession.hpp
++++ b/src/hub/HubSession.hpp
+@@ -20,6 +20,7 @@ namespace pp::hub {
+ class HubSession {
+   public:
+     static constexpr int kSpriteFrames = 9; // see TopDownWalker::frame
++    static constexpr Uint8 kSeeThrough = 110; // alpha of a landmark the panda is behind
+ 
+     HubSession(Renderer& renderer, const std::filesystem::path& mapFile);
+ 
+@@ -43,6 +44,15 @@ class HubSession {
+     }
+     // The solid rectangle of a landmark in the map, by name.
+     std::optional<SDL_FRect> landmark(std::string_view name) const;
++    // Where a landmark's picture is drawn (the boat also bobs a pixel or two).
++    std::optional<SDL_FRect> artRect(std::string_view name) const;
++    // Alpha a landmark is drawn with: see-through while it would hide the panda.
++    std::optional<Uint8> landmarkAlpha(std::string_view name) const;
++    // Whether a landmark is drawn over the panda. Only one wholly further down the screen is:
++    // a panda beside a building stands in front of anything that overhangs from it.
++    static bool drawnOverPanda(SDL_FPoint feet, const SDL_FRect& footprint) {
++        return feet.y <= footprint.y;
++    }
+     // The place the panda is close enough to use.
+     std::optional<Place> placeInReach() const;
+ 
+@@ -50,12 +60,18 @@ class HubSession {
+     struct Landmark {
+         std::string name;
+         SDL_FRect footprint;
++        SpriteSheet art; // one frame, assets/sprites/hub/<name>.png
++
++        // Centred on the footprint, standing on its bottom edge.
++        SDL_FRect artRect() const;
+     };
+ 
++    const Landmark* find(std::string_view name) const;
++    Uint8 alphaOf(const Landmark& l) const;
++
+     PhysicsWorld physics_; // Level builds colliders in it; the HUB itself does not simulate
+     Level level_;
+     TopDownWalker walker_;
+-    SpriteSheet art_;   // one frame per landmark, see HubSession.cpp
+     float time_ = 0.f;  // drives the small animations; stands still while the game is paused
+     std::vector<Landmark> landmarks_; // sorted back to front
+     std::vector<PlaceArea> places_;
+diff --git a/src/render/Renderer.cpp b/src/render/Renderer.cpp
+index 58415b8..6293e22 100644
+--- a/src/render/Renderer.cpp
++++ b/src/render/Renderer.cpp
+@@ -115,7 +115,7 @@ SpriteSheet Renderer::createPlaceholderSheet(int frames, int frameW, int frameH,
+ }
+ 
+ void Renderer::drawSprite(const SpriteSheet& sheet, int frame, float wx, float wy, bool flipX,
+-                          const Camera& cam, float scaleX, float scaleY) {
++                          const Camera& cam, float scaleX, float scaleY, Uint8 alpha) {
+     const int cols = sheet.columns();
+     if (cols <= 0)
+         return;
+@@ -128,6 +128,7 @@ void Renderer::drawSprite(const SpriteSheet& sheet, int frame, float wx, float w
+     const float dh = std::round(fh * scaleY);
+     const SDL_FPoint p = cam.toScreen(wx + (fw - dw) * 0.5f, wy + (fh - dh));
+     const SDL_FRect dst{p.x, p.y, dw, dh};
++    SDL_SetTextureAlphaMod(sheet.texture.get(), alpha); // always set: the sheet is shared
+     SDL_RenderTextureRotated(renderer_.get(), sheet.texture.get(), &src, &dst, 0.0, nullptr,
+                              flipX ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
+ }
+diff --git a/src/render/Renderer.hpp b/src/render/Renderer.hpp
+index 2b9ca12..2bf747e 100644
+--- a/src/render/Renderer.hpp
++++ b/src/render/Renderer.hpp
+@@ -31,7 +31,7 @@ class Renderer {
+     SpriteSheet createPlaceholderSheet(int frames, int frameW, int frameH, SDL_Color body);
+ 
+     void drawSprite(const SpriteSheet& sheet, int frame, float worldX, float worldY, bool flipX,
+-                    const Camera& cam, float scaleX = 1.f, float scaleY = 1.f);
++                    const Camera& cam, float scaleX = 1.f, float scaleY = 1.f, Uint8 alpha = 255);
+     // Screen-space image (backgrounds, overlays). `tint` multiplies color and alpha.
+     void drawImage(const Texture& tex, const SDL_FRect& dst,
+                    SDL_Color tint = SDL_Color{255, 255, 255, 255});
+diff --git a/tests/integration/hub/HubArtTest.cpp b/tests/integration/hub/HubArtTest.cpp
+new file mode 100644
+index 0000000..37b957c
+--- /dev/null
++++ b/tests/integration/hub/HubArtTest.cpp
+@@ -0,0 +1,162 @@
++// The shipped landmark art: sized to its footprint, each building facing the middle of town,
++// and never hiding the panda behind it.
++#include "Headless.hpp"
++#include "TestSupport.hpp"
++#include "hub/HubSession.hpp"
++#include "world/TiledMap.hpp"
++
++#include <cmath>
++#include <gtest/gtest.h>
++#include <memory>
++#include <stb_image.h>
++#include <string>
++#include <vector>
++
++namespace pp::hub {
++namespace {
++
++constexpr const char* kNames[] = {"colosseum", "shop", "ancient", "boat", "monument"};
++
++struct Image {
++    int w = 0, h = 0;
++    std::vector<unsigned char> rgba;
++    bool opaque(int x, int y) const {
++        return rgba[static_cast<std::size_t>(y * w + x) * 4 + 3] != 0;
++    }
++    // Where the pixels of exactly this colour are, on average.
++    SDL_FPoint middleOf(int r, int g, int b) const {
++        float sx = 0.f, sy = 0.f, n = 0.f;
++        for (int y = 0; y < h; ++y)
++            for (int x = 0; x < w; ++x) {
++                const unsigned char* p = &rgba[static_cast<std::size_t>(y * w + x) * 4];
++                if (p[0] == r && p[1] == g && p[2] == b && p[3] == 255) {
++                    sx += static_cast<float>(x), sy += static_cast<float>(y), ++n;
++                }
++            }
++        EXPECT_GT(n, 0.f) << "colour not in the picture";
++        return {sx / std::max(n, 1.f), sy / std::max(n, 1.f)};
++    }
++};
++
++Image load(const std::string& name) {
++    Image out;
++    int comp = 0;
++    const auto path = test::assetPath("sprites/hub/" + name + ".png");
++    unsigned char* px = stbi_load(path.string().c_str(), &out.w, &out.h, &comp, 4);
++    EXPECT_NE(px, nullptr) << path;
++    if (px) {
++        out.rgba.assign(px, px + out.w * out.h * 4);
++        stbi_image_free(px);
++    }
++    return out;
++}
++
++class HubArt : public test::HeadlessTest {
++  protected:
++    void SetUp() override {
++        std::filesystem::current_path(test::assetPath("").parent_path().parent_path());
++        hub = std::make_unique<HubSession>(renderer(), "assets/hub/hub.tmj");
++    }
++    void TearDown() override {
++        hub.reset(); // before the renderer
++    }
++    std::unique_ptr<HubSession> hub;
++};
++
++TEST_F(HubArt, EachPictureFitsItsFootprint) {
++    for (const char* name : kNames) {
++        const SDL_FRect base = *hub->landmark(name);
++        const SDL_FRect art = *hub->artRect(name);
++        EXPECT_GE(art.w, base.w) << name;
++        EXPECT_LE(art.w, base.w + 32.f) << name;
++        EXPECT_GE(art.h, base.h) << name;
++        EXPECT_FLOAT_EQ(art.x + art.w * 0.5f, base.x + base.w * 0.5f) << name;
++        EXPECT_FLOAT_EQ(art.y + art.h, base.y + base.h) << name;
++        const Image image = load(name);
++        EXPECT_EQ(image.w, static_cast<int>(art.w)) << name;
++        EXPECT_EQ(image.h, static_cast<int>(art.h)) << name;
++    }
++}
++
++TEST_F(HubArt, TheColosseumIsByFarTheBiggestPicture) {
++    const auto area = [&](const char* name) {
++        const SDL_FRect a = *hub->artRect(name);
++        return a.w * a.h;
++    };
++    for (const char* other : {"shop", "ancient", "boat", "monument"})
++        EXPECT_GT(area("colosseum"), 2.5f * area(other)) << other;
++}
++
++TEST_F(HubArt, EveryBuildingFacesTheMiddleOfTown) {
++    const TiledMap map = TiledMap::load(test::assetPath("hub/hub.tmj"));
++    const SDL_FRect m = *hub->landmark("monument");
++    int checked = 0;
++    for (const TiledObject& o : map.objects) {
++        const std::string faces = o.properties.getString("faces");
++        if (faces.empty())
++            continue;
++        ++checked;
++        const float dx = m.x + m.w * 0.5f - (o.bounds.x + o.bounds.w * 0.5f);
++        const float dy = m.y + m.h * 0.5f - (o.bounds.y + o.bounds.h * 0.5f);
++        const std::string towards =
++            std::abs(dx) > std::abs(dy) ? (dx > 0 ? "east" : "west") : (dy > 0 ? "south" : "north");
++        EXPECT_EQ(faces, towards) << o.name;
++    }
++    EXPECT_EQ(checked, 4);
++}
++
++// The metadata above is only worth something if the pictures agree with it.
++TEST_F(HubArt, TheShopDoorIsOnItsWesternSide) {
++    const Image shop = load("shop");
++    EXPECT_LT(shop.middleOf(58, 36, 44).x, static_cast<float>(shop.w) * 0.35f);
++}
++
++TEST_F(HubArt, TheColosseumGateIsInTheMiddleOfItsSouthFace) {
++    const Image colosseum = load("colosseum");
++    const SDL_FPoint gate = colosseum.middleOf(58, 36, 44);
++    EXPECT_NEAR(gate.x, static_cast<float>(colosseum.w) * 0.5f, 4.f);
++    EXPECT_GT(gate.y, static_cast<float>(colosseum.h) * 0.7f);
++}
++
++TEST_F(HubArt, TheShrineIsOpenAtItsNorthAndWalledAtItsSouth) {
++    const Image shrine = load("ancient");
++    const int middle = shrine.w / 2;
++    // Between the gate posts, under the lintel, you can see straight through.
++    EXPECT_FALSE(shrine.opaque(middle - 24, shrine.h - 108));
++    EXPECT_TRUE(shrine.opaque(56, shrine.h - 108)) << "gate post";
++    // The southern wall runs unbroken from corner to corner.
++    for (int x = 8; x < 168; ++x)
++        EXPECT_TRUE(shrine.opaque(x, shrine.h - 12)) << x;
++}
++
++TEST_F(HubArt, ABuildingCoversOnlyAPandaBehindIt) {
++    for (const char* name : {"colosseum", "shop", "ancient", "monument"}) {
++        const SDL_FRect a = *hub->landmark(name);
++        const float cx = a.x + a.w * 0.5f, cy = a.y + a.h * 0.5f;
++        const float south = a.y + a.h + TopDownWalker::kDepth;
++        const auto side = TopDownWalker::kHalfWidth + 1.f;
++        for (const SDL_FPoint p : {SDL_FPoint{cx, south}, SDL_FPoint{a.x - side, cy},
++                                   SDL_FPoint{a.x + a.w + side, cy}}) {
++            EXPECT_FALSE(HubSession::drawnOverPanda(p, a)) << name;
++            hub->walker().teleport(p);
++            EXPECT_EQ(hub->landmarkAlpha(name), 255) << name;
++        }
++        const SDL_FPoint north{cx, a.y - 2.f};
++        EXPECT_TRUE(HubSession::drawnOverPanda(north, a)) << name;
++        hub->walker().teleport(north);
++        EXPECT_EQ(hub->landmarkAlpha(name), HubSession::kSeeThrough) << name;
++    }
++}
++
++TEST_F(HubArt, NothingIsSeeThroughAtTheSpawn) {
++    for (const char* name : kNames)
++        EXPECT_EQ(hub->landmarkAlpha(name), 255) << name;
++}
++
++TEST_F(HubArt, ABuildingFarBelowThePandaStaysSolid) {
++    hub->walker().teleport({600.f, 90.f}); // north of everything, nowhere near the shrine
++    EXPECT_EQ(hub->landmarkAlpha("ancient"), 255);
++}
++
++} // namespace
++} // namespace pp::hub
+diff --git a/tests/system/ScreenshotTest.cpp b/tests/system/ScreenshotTest.cpp
+index 0edb271..e16bcfd 100644
+--- a/tests/system/ScreenshotTest.cpp
++++ b/tests/system/ScreenshotTest.cpp
+@@ -47,6 +47,22 @@ TEST(Screenshots, EveryMainScreenIsCaptured) {
+ 
+     shot("hub");
+     g.screenshotHubMap(out / "hub_map.png");
++    // The panda at each side of each building: orientation and draw order.
++    const SDL_FPoint spawn = g.hubFeet();
++    for (const char* place : {"colosseum", "shop", "ancient", "boat"}) {
++        const SDL_FRect r = g.landmark(place);
++        const float cx = r.x + r.w * 0.5f, cy = r.y + r.h * 0.5f;
++        for (const auto& [side, at] : {std::pair{"north", SDL_FPoint{cx, r.y - 2.f}},
++                                       {"south", SDL_FPoint{cx, r.y + r.h + 12.f}},
++                                       {"west", SDL_FPoint{r.x - 11.f, cy}},
++                                       {"east", SDL_FPoint{r.x + r.w + 11.f, cy}}}) {
++            if (std::string(place) == "boat" && std::string(side) == "west")
++                continue; // open water
++            g.standAt(at);
++            shot((std::string("hub_") + place + "_" + side).c_str());
++        }
++    }
++    g.standAt(spawn);
+     for (const auto& [place, name] : {std::pair{"colosseum", "colosseum"},
+                                       {"shop", "item_shop"},
+                                       {"ancient", "ancient_shrine"},
+diff --git a/tools/make_hub_art.py b/tools/make_hub_art.py
+index 9c91b35..33e9935 100644
+--- a/tools/make_hub_art.py
++++ b/tools/make_hub_art.py
+@@ -5,6 +5,7 @@ Run from the project root:  python3 tools/make_hub_art.py
+ (tools/make_sample_content.py also runs it.) Standard library only.
+ """
+ import json
++import math
+ import os
+ import sys
+ 
+@@ -60,9 +61,15 @@ def write_hub_tiles():
+                         elif n > 88:
+                             c = (86, 78, 84)
+                 elif kind == DOCK:
+-                    c = (150, 104, 62) if y % 8 else (96, 64, 40)
++                    c = (150, 104, 62) if rnd(x // 6, y // 8, 5) > 40 else (138, 94, 56)
++                    if y % 8 == 0:  # the gap between two planks, and the lit edge below it
++                        c = (84, 54, 34)
++                    elif y % 8 == 1:
++                        c = (178, 130, 82)
++                    elif x == (y // 8 * 13 + 5) % TILE:  # where two boards meet
++                        c = (104, 70, 44)
+                     if x in (2, 29) and y % 8 == 4:
+-                        c = (60, 42, 30)
++                        c = (62, 60, 68)
+                 elif kind == FOUNDATION:  # dressed stone under a building
+                     c = (146, 138, 128) if y % 16 and (x + 8 * (y // 16)) % 32 else (112, 104, 98)
+                 row.append(c + (255,))
+@@ -80,122 +87,381 @@ def write_hub_tiles():
+ 
+ 
+ # --- HUB landmark art -------------------------------------------------------------------------
+-ART_W, ART_H = 208, 128
++# One image per landmark in assets/sprites/hub/, sized for that landmark. Each image stands on
++# the bottom edge of the landmark's footprint, centred on it (see HubSession.cpp). The camera
++# looks north from above, so a building shows its front on the side of the HUB it faces.
++ART_DIR = "assets/sprites/hub"
+ INK = (42, 34, 40, 255)
++# Every doorway uses this colour and nothing else does, so a test can tell which way a
++# building faces.
++DOOR = (58, 36, 44)
++GOLD = (242, 196, 74)
++RED, CREAM = (192, 62, 56), (246, 234, 208)
++
++
++def shade(c, d):
++    return tuple(max(0, min(255, v + d)) for v in c[:3])
+ 
+ 
+ class Canvas:
+-    """One landmark frame. Coordinates are centred on x and measured up from the bottom edge."""
++    def __init__(self, w, h):
++        self.w, self.h = w, h
++        self.px = [[(0, 0, 0, 0)] * w for _ in range(h)]
+ 
+-    def __init__(self):
+-        self.px = [[(0, 0, 0, 0)] * ART_W for _ in range(ART_H)]
++    def put(self, x, y, c):
++        if 0 <= x < self.w and 0 <= y < self.h:
++            self.px[y][x] = c if len(c) == 4 else c + (255,)
+ 
+-    def rect(self, x, up, w, h, c):
+-        x0, y0 = ART_W // 2 + x, ART_H - up - h
+-        for yy in range(max(0, y0), min(ART_H, y0 + h)):
+-            for xx in range(max(0, x0), min(ART_W, x0 + w)):
+-                self.px[yy][xx] = c + (255,) if len(c) == 3 else c
++    def rect(self, x, y, w, h, c):
++        for yy in range(y, y + h):
++            for xx in range(x, x + w):
++                self.put(xx, yy, c)
+ 
+-    def block(self, x, up, w, h, c):
++    def block(self, x, y, w, h, c):
+         """A filled block with a dark outline, lit from the left."""
+-        self.rect(x - 2, up - 2, w + 4, h + 4, INK)
+-        self.rect(x, up, w, h, c)
+-        self.rect(x, up, 3, h, tuple(min(255, v + 24) for v in c))
+-        self.rect(x + w - 4, up, 4, h, tuple(max(0, v - 28) for v in c))
++        self.rect(x - 1, y - 1, w + 2, h + 2, INK)
++        self.rect(x, y, w, h, c)
++        self.rect(x, y, 2, h, shade(c, 24))
++        self.rect(x + w - 3, y, 3, h, shade(c, -28))
++        self.rect(x, y, w, 1, shade(c, 34))
++
++    def paint(self, fn):
++        """fn(x, y) gives a colour for the pixel, or None to leave it alone."""
++        for y in range(self.h):
++            for x in range(self.w):
++                c = fn(x + .5, y + .5)
++                if c:
++                    self.put(x, y, c)
++
++    def poly(self, pts, c):
++        """Fills a polygon; c is a colour or a function of (x, y)."""
++        def inside(x, y):
++            hit = False
++            for (ax, ay), (bx, by) in zip(pts, pts[1:] + pts[:1]):
++                if (ay > y) != (by > y) and x < ax + (y - ay) * (bx - ax) / (by - ay):
++                    hit = not hit
++            return hit
++        self.paint(lambda x, y: (c(x, y) if callable(c) else c) if inside(x, y) else None)
++
++    def line(self, x0, y0, x1, y1, c, t=1):
++        n = max(abs(x1 - x0), abs(y1 - y0), 1)
++        for i in range(n + 1):
++            self.rect(round(x0 + (x1 - x0) * i / n), round(y0 + (y1 - y0) * i / n), t, t, c)
++
++    def trim_top(self):
++        """Drops the empty rows above the picture, so its size is what it can hide."""
++        while not any(p[3] for p in self.px[0]):
++            del self.px[0]
++            self.h -= 1
++
++    def outline(self):
++        """A one pixel ink line around the whole silhouette."""
++        edge = [(x, y) for y in range(self.h) for x in range(self.w) if not self.px[y][x][3]
++                and any(0 <= x + dx < self.w and 0 <= y + dy < self.h
++                        and self.px[y + dy][x + dx][3]
++                        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))]
++        for x, y in edge:
++            self.put(x, y, INK)
+ 
+ 
+ def art_colosseum():
+-    a = Canvas()
+-    a.block(-96, 2, 192, 74, (196, 168, 128))
+-    a.block(-100, 76, 200, 8, (170, 140, 104))
+-    a.block(-84, 88, 168, 18, (184, 156, 118))
+-    for x in range(-76, 70, 24):  # upper windows
+-        a.rect(x, 92, 10, 10, (74, 56, 52))
+-    for x in range(-84, 70, 34):  # ground arches and the gallery above them
+-        a.block(x, 2, 22, 30, (74, 56, 52))
+-        a.rect(x + 3, 32, 16, 5, (74, 56, 52))
+-        a.block(x + 4, 46, 14, 20, (74, 56, 52))
+-    for x in (-98, 94):  # banners on poles
+-        a.rect(x, 84, 3, 36, INK)
+-        a.rect(x - 8 if x > 0 else x + 3, 106, 8, 12, (200, 70, 60))
++    """An amphitheatre seen from the south: three tiers of arches and the great gate."""
++    a = Canvas(368, 216)
++    cx, cy, rx, ry = 184.0, 68.0, 176.0, 42.0
++    stone, trim = (204, 176, 134), (228, 206, 166)
++
++    def arc(x):
++        return math.sqrt(max(0.0, 1.0 - ((x - cx) / rx) ** 2))
++
++    def bowl(x, y):  # the rim, the seating rings and the sand
++        d = math.hypot((x - cx) / rx, (y - cy) / ry)
++        if d > 1.0:
++            return None
++        if d > .90:
++            joint = int(math.degrees(math.atan2(y - cy, (x - cx) * ry / rx)) % 9) == 0
++            return shade(trim, -40) if joint else trim
++        if d > .46:
++            ring = int((d - .46) / .088)
++            c = (168, 140, 108) if ring % 2 else (138, 112, 92)
++            angle = math.degrees(math.atan2(y - cy, x - cx)) % 30
++            return shade(c, 36) if angle < 2.5 else shade(c, -18 if y < cy else 0)  # aisles
++        if d > .42:
++            return (96, 74, 66)
++        grain = (int(x) * 7 + int(y) * 13) % 23 == 0
++        return (196, 160, 104) if grain else (220, 188, 128)
++
++    a.paint(bowl)
++
++    def wall(x, y):  # the curved outer wall under the front half of the rim
++        if abs(x - cx) > rx:
++            return None
++        top, bottom = cy + ry * arc(x), 198.0 + 16.0 * arc(x)
++        if not top <= y <= bottom:
++            return None
++        light = int(18 - 42 * (x - cx + rx) / (2 * rx))
++        v = (y - top) / (bottom - top)
++        for edge in (0.0, .30, .60):  # a cornice over each tier
++            if edge <= v < edge + .05:
++                return shade(trim, light)
++            if edge + .05 <= v < edge + .075:
++                return shade(stone, light - 50)
++        if v > .95:
++            return shade((150, 128, 104), light)
++        theta = math.degrees(math.acos(max(-1.0, min(1.0, (cx - x) / rx))))
++        u = (theta % 12.0) / 12.0  # equal angles: arches narrow towards the edges
++        for t0, t1, half in ((.095, .28, .24), (.40, .575, .28), (.70, .95, .33)):
++            spring = t0 + (t1 - t0) * .4
++            if t0 <= v <= t1:
++                du = abs(u - .5) / half
++                lift = 0.0 if v >= spring else (spring - v) / (spring - t0)
++                if du <= 1 and du * du + lift * lift <= 1:
++                    return shade((92, 66, 62), light // 2)
++                if du <= 1.3 and (du / 1.3) ** 2 + lift * lift / 1.5 <= 1:
++                    return shade(trim, light - 8)
++        if u < .10 or u > .90:  # pilasters between the arches
++            return shade(stone, light + 14)
++        course = int(y - top) % 9 == 0
++        return shade(stone, light - (16 if course else 0))
++
++    a.paint(wall)
++
++    # Banners hang between the arches; pennants fly from the rim.
++    for x in (62, 114, 246, 298):
++        top = int(cy + ry * arc(x)) + 8
++        a.block(x - 6, top, 12, 46, RED)
++        a.rect(x - 6, top, 12, 3, GOLD)
++        a.rect(x - 2, top + 16, 4, 8, GOLD)
++        a.poly([(x - 6, top + 46), (x, top + 40), (x + 6, top + 46), (x + 6, top + 52),
++                (x, top + 46), (x - 6, top + 52)], shade(RED, -20))
++    for x in (16, 68, 130, 238, 300, 352):
++        base = int(cy - ry * arc(x)) + 2
++        a.rect(x, base - 24, 2, 26, INK)
++        d = 1 if x > cx else -1
++        a.poly([(x + 1, base - 24), (x + 1 + 15 * d, base - 19), (x + 1, base - 14)], RED)
++
++    # The great gate, standing proud of the wall in the middle of the south face.
++    gx = int(cx)
++    a.block(gx - 42, 108, 84, 107, shade(stone, 10))
++    for y in range(120, 214, 10):
++        a.rect(gx - 41, y, 82, 1, shade(stone, -24))
++    a.poly([(gx - 50, 108), (gx, 80), (gx + 50, 108)], trim)
++    a.poly([(gx - 34, 104), (gx, 86), (gx + 34, 104)], (170, 140, 108))
++    for dy in range(-6, 7):  # a gold laurel boss
++        half = int(math.sqrt(36 - dy * dy))
++        a.rect(gx - half, 97 + dy, 2 * half + 1, 1, GOLD)
++    a.rect(gx - 2, 94, 5, 7, shade(GOLD, -60))
++    a.block(gx - 48, 108, 96, 7, trim)
++    a.paint(lambda x, y: trim if 126 <= y <= 156 and 27 < math.hypot(x - cx, y - 156) <= 33
++            else None)
++    a.paint(lambda x, y: DOOR if (abs(x - cx) < 27 and
++            (156 <= y <= 214 or (y < 156 and math.hypot(x - cx, y - 156) <= 27))) else None)
++    for x in range(gx - 20, gx + 24, 10):  # raised portcullis
++        a.rect(x, 134, 2, 30, (168, 140, 88))
++        a.rect(x, 164, 2, 3, GOLD)
++    a.rect(gx - 25, 146, 50, 2, (168, 140, 88))
++    a.block(gx - 4, 122, 8, 10, GOLD)  # keystone
++    for x in (gx - 40, gx + 30):  # columns beside the gate
++        a.block(x, 122, 10, 90, trim)
++        a.rect(x + 3, 126, 1, 82, shade(trim, -40))
++        a.rect(x + 6, 126, 1, 82, shade(trim, -40))
++        a.block(x - 2, 116, 14, 6, trim)
++        a.block(x - 2, 208, 14, 6, trim)
++    a.outline()
+     return a
+ 
+ 
+ def art_shop():
+-    a = Canvas()
+-    a.block(-44, 2, 88, 52, (176, 124, 78))
+-    for up in (14, 28, 42):  # planks
+-        a.rect(-44, up, 88, 1, (132, 90, 56))
+-    a.block(-34, 2, 22, 32, (96, 62, 40))
+-    a.rect(-18, 16, 3, 3, (242, 206, 90))
+-    a.block(-2, 18, 38, 18, (250, 220, 130))
+-    a.rect(16, 18, 2, 18, INK)
+-    for i, x in enumerate(range(-52, 52, 13)):  # striped, scalloped awning
+-        c = (200, 70, 60) if i % 2 == 0 else (246, 236, 212)
+-        a.block(x, 54, 13, 20, c)
+-        a.rect(x + 3, 49, 7, 5, c)
+-    a.block(-40, 76, 80, 8, (132, 90, 56))
+-    a.block(-14, 86, 28, 16, (246, 236, 212))  # coin sign
+-    a.rect(-5, 89, 10, 10, (242, 190, 60))
+-    a.rect(-2, 91, 4, 6, (176, 124, 40))
++    """The Item Shop faces west: its door, window, awning and sign are all on that side."""
++    a = Canvas(128, 192)
++    wood = (176, 124, 78)
++    # The west wall runs up the screen. v is how far up the wall (ground to eaves) and u how
++    # far along it from the north end to the south.
++    base_x, rise_x, rise_y, north, run = 16.0, 46.0, 18.0, 82.0, 106.0
++
++    def wall_point(u, v):
++        return (base_x + rise_x * v, north + run * u - rise_y * v)
++
++    def quad(u0, u1, v0, v1, c):
++        a.poly([wall_point(u0, v0), wall_point(u1, v0), wall_point(u1, v1),
++                wall_point(u0, v1)], c)
++
++    quad(0, 1, 0, 1, lambda x, y: shade(wood, 14 if int(x) % 7 else -30))
++    quad(0, 1, 0, .07, (132, 128, 122))  # stone footing
++    quad(.42, .70, 0, .66, shade(wood, -74))  # door frame
++    quad(.45, .67, 0, .60, DOOR)
++    quad(.63, .65, .26, .34, GOLD)
++    for u0, u1 in ((.10, .34), (.77, .95)):  # lit windows
++        quad(u0, u1, .18, .60, shade(wood, -74))
++        quad(u0 + .025, u1 - .025, .23, .55, (252, 222, 132))
++        quad((u0 + u1) / 2 - .01, (u0 + u1) / 2 + .01, .23, .55, shade(wood, -74))
++        quad(u0, u1, .12, .18, (106, 148, 80))  # window box
++
++    # South gable end: plain planks, so it does not read as a second shop front.
++    a.poly([wall_point(1, 0), (112, 188), (112, 160), wall_point(1, 1)],
++           lambda x, y: shade(wood, -30 if int(y) % 7 else -58))
++    a.block(82, 170, 12, 10, shade(wood, -74))  # shutters
++    a.rect(87, 170, 2, 10, shade(wood, -30))
++    a.block(100, 174, 10, 14, (150, 104, 62))  # barrel
++    a.rect(100, 178, 10, 2, (80, 76, 80))
++
++    # Tiled roof with a ridge running north to south, and the gable under it.
++    tile = (158, 72, 62)
++    a.poly([(88, 142), (116, 164), (62, 170)], shade(wood, -8))
++    a.poly([(58, 64), (88, 38), (88, 142), (58, 170)],
++           lambda x, y: shade(tile, 16 if int(y + (x - 58) * .8) % 9 > 1 else -30))
++    a.poly([(88, 38), (120, 64), (120, 168), (88, 142)],
++           lambda x, y: shade(tile, -20 if int(y - (x - 88) * .8) % 9 > 1 else -55))
++    a.line(58, 170, 88, 142, CREAM, 3)
++    a.line(88, 142, 118, 166, CREAM, 3)
++    a.rect(86, 38, 4, 104, shade(tile, 46))
++    a.block(100, 48, 12, 22, (150, 140, 134))  # chimney
++    a.block(98, 44, 16, 5, (116, 106, 108))
++    a.rect(84, 154, 8, 8, GOLD)
++
++    # Striped awning above the door, then the hanging coin sign.
++    for i in range(10):
++        u0, u1 = .36 + i * .04, .36 + (i + 1) * .04
++        c = RED if i % 2 == 0 else CREAM
++        (x0, y0), (x1, y1) = wall_point(u0, 1.0), wall_point(u1, 1.0)
++        (x2, y2), (x3, y3) = wall_point(u1, .70), wall_point(u0, .70)
++        a.poly([(x0, y0), (x1, y1), (x2, y2 + 4), (x3, y3 + 4)], c)
++        a.poly([(x3, y3 + 4), (x2, y2 + 4), (x2, y2 + 8), (x3, y3 + 8)], shade(c, -50))
++    a.rect(4, 62, 30, 3, INK)  # bracket
++    a.rect(8, 65, 1, 6, INK)
++    a.rect(23, 65, 1, 6, INK)
++    a.block(3, 71, 27, 24, shade(wood, -20))
++    for dy in range(-8, 9):
++        half = int(math.sqrt(72 - dy * dy)) if dy * dy <= 72 else 0
++        a.rect(16 - half, 83 + dy, 2 * half + 1, 1, GOLD)
++    a.rect(14, 79, 4, 9, (176, 124, 40))
++    a.outline()
+     return a
+ 
+ 
+ def art_ancient():
+-    a = Canvas()
+-    a.block(-40, 2, 80, 10, (120, 118, 126))
+-    a.block(-30, 14, 60, 6, (134, 132, 142))
+-    a.block(-18, 22, 36, 60, (142, 140, 150))
+-    a.block(-26, 82, 52, 10, (112, 110, 120))
+-    a.block(-12, 94, 24, 8, (112, 110, 120))
+-    for i in range(9):  # a hollow diamond rune
+-        half = (i if i < 5 else 8 - i) * 3
+-        for x in (-half - 2, half - 2):
+-            a.rect(x, 62 - i * 4, 4, 4, (170, 130, 255))
+-    for x in (-38, 30):  # stone lanterns
+-        a.block(x, 14, 8, 16, (120, 118, 126))
+-        a.rect(x + 2, 20, 4, 6, (242, 206, 90))
+-    for x, up in ((-16, 24), (8, 70), (-10, 76)):  # moss
+-        a.rect(x, up, 9, 4, (106, 148, 80))
++    """The open-air Ancient Shrine: a walled platform entered from the north, the far side of
++    the picture, through an open gate."""
++    a = Canvas(176, 160)
++    stone, dark, rune = (132, 132, 156), (88, 86, 112), (174, 134, 255)
++
++    def floor(x, y):
++        if not (8 <= x <= 168 and 68 <= y <= 158):
++            return None
++        d = math.hypot((x - 88) / 58.0, (y - 112) / 34.0)
++        if .90 < d <= 1.0 or .62 < d <= .68:
++            return rune
++        if d <= .62 and (abs((x - 88) / 36 + (y - 112) / 21) % 1 < .07
++                         or abs((x - 88) / 36 - (y - 112) / 21) % 1 < .07):
++            return (148, 122, 214)
++        joint = int(y) % 15 == 0 or int(x + 12 * (int(y) // 15)) % 24 == 0
++        return (104, 104, 128) if joint else (156, 156, 180)
++
++    a.paint(floor)
++    for i, c in enumerate(((190, 190, 208), (170, 170, 192), (150, 150, 174))):  # steps
++        a.block(62 + i * 4, 62 + i * 7, 52 - i * 8, 6, c)
++
++    # The gate: two posts and a lintel with nothing under it, so you see straight in.
++    for x in (50, 116):
++        a.block(x, 40, 10, 36, dark)
++        a.rect(x + 3, 50, 4, 4, rune)
++        a.rect(x + 3, 60, 4, 4, rune)
++    a.block(42, 34, 92, 7, stone)
++    a.block(52, 27, 72, 4, dark)
++    a.rect(84, 29, 8, 14, rune)
++
++    # Side walls and the closed southern wall.
++    for x in (8, 160):
++        a.block(x, 70, 8, 78, stone)
++        for y in range(82, 140, 16):
++            a.rect(x + 1, y, 6, 2, dark)
++        a.block(x - 2, 56, 12, 16, dark)  # lamp posts at the northern corners
++        a.rect(x + 1, 60, 6, 6, (150, 210, 255))
++    a.block(8, 140, 160, 18, stone)
++    for x in range(28, 156, 22):
++        a.rect(x, 141, 2, 16, dark)
++    a.rect(8, 147, 160, 2, shade(stone, 30))
++
++    for x in (2, 156):  # obelisks
++        a.block(x + 2, 92, 14, 62, dark)
++        a.poly([(x + 2, 92), (x + 9, 74), (x + 16, 92)], stone)
++        a.block(x, 152, 18, 6, stone)
++        for y in (104, 120, 136):
++            a.rect(x + 7, y, 4, 7, rune)
++
++    # Altar and the floating crystal; HubSession makes the crystal breathe.
++    a.block(70, 130, 36, 12, dark)
++    a.block(76, 122, 24, 8, stone)
++    a.poly([(88, 86), (99, 102), (88, 118), (77, 102)], rune)
++    a.poly([(88, 86), (88, 118), (77, 102)], (208, 182, 255))
++    a.rect(84, 95, 3, 8, (244, 236, 255))
++    a.outline()
+     return a
+ 
+ 
+ def art_boat():
+-    a = Canvas()
+-    a.rect(-2, 26, 8, 80, INK)
+-    a.rect(0, 28, 4, 76, (92, 60, 40))  # mast
+-    for i in range(16):  # sail, widening downwards
+-        w = 6 + i * 3
+-        a.rect(-4 - w, 94 - i * 4, w + 2, 4, INK)
+-        a.rect(-2 - w, 94 - i * 4, w, 4, (246, 236, 212) if i % 5 != 4 else (214, 196, 160))
+-    a.rect(4, 94, 20, 12, INK)
+-    a.rect(4, 96, 18, 8, (200, 70, 60))  # pennant
+-    a.block(-56, 14, 112, 16, (128, 80, 48))
+-    a.block(-44, 2, 88, 12, (100, 62, 38))
+-    a.rect(-56, 22, 112, 2, (160, 108, 68))
+-    for x in (-30, -6, 18):
+-        a.block(x, 16, 8, 8, (70, 96, 110))  # portholes
++    """A sailing boat moored at the end of the pier, her bow towards the town."""
++    a = Canvas(112, 128)
++    hull = (128, 80, 48)
++    a.poly([(8, 90), (86, 90), (108, 98), (92, 120), (76, 126), (22, 126), (8, 112)],
++           lambda x, y: shade(hull, -18 if int(y) % 6 == 0 else (8 if y < 108 else -26)))
++    a.poly([(10, 82), (84, 82), (102, 94), (10, 94)],
++           lambda x, y: (176, 128, 82) if int(y) % 4 else (138, 96, 60))  # deck
++    a.line(8, 93, 86, 93, GOLD, 2)
++    a.line(86, 93, 107, 98, GOLD, 2)
++    a.block(14, 70, 24, 18, (150, 104, 62))  # cabin
++    a.rect(19, 75, 6, 7, (252, 222, 132))
++    a.rect(29, 75, 6, 7, (252, 222, 132))
++    a.block(12, 66, 28, 4, shade(RED, -20))
++    for x in (28, 46, 64):
++        a.rect(x - 1, 103, 10, 10, INK)
++        a.rect(x, 104, 8, 8, GOLD)
++        a.rect(x + 2, 106, 4, 4, (96, 160, 190))
++    a.block(58, 6, 4, 82, (92, 60, 40))  # mast
++    a.rect(30, 16, 60, 3, (92, 60, 40))
++    a.rect(34, 68, 54, 3, (92, 60, 40))
++    a.paint(lambda x, y: (shade(CREAM, -34) if int(x) % 13 == 0 else
++                          RED if 38 <= y <= 46 else shade(CREAM, -int(max(0, x - 70))))
++            if 19 <= y <= 67 and 33 + (y - 19) * .1 <= x <=
++            87 + 13 * math.sin((y - 19) / 48 * math.pi) else None)
++    a.poly([(58, 6), (34, 10), (58, 15)], RED)  # pennant
++    a.line(88, 18, 106, 97, (214, 196, 160))  # forestay
++    a.line(98, 96, 111, 88, (92, 60, 40), 3)  # bowsprit
++    a.outline()
+     return a
+ 
+ 
+ def art_monument():
+-    a = Canvas()
+-    a.block(-32, 2, 64, 16, (146, 142, 138))
+-    a.block(-24, 20, 48, 20, (176, 172, 164))
+-    a.rect(-10, 26, 20, 8, (132, 130, 128))  # plaque
+-    a.block(-20, 44, 40, 30, (232, 208, 150))  # the first map piece
+-    for x, up in ((-14, 66), (-8, 62), (-4, 56), (2, 54)):
+-        a.rect(x, up, 5, 3, (150, 90, 50))
++    """The town's centrepiece: the first map piece on a stepped plinth."""
++    a = Canvas(80, 96)
++    stone = (164, 160, 154)
++    a.block(9, 82, 62, 12, shade(stone, -22))
++    a.block(15, 72, 50, 10, stone)
++    a.block(23, 54, 34, 18, shade(stone, 14))
++    a.rect(30, 59, 20, 8, (112, 108, 108))
++    a.rect(33, 62, 14, 2, GOLD)
++    a.block(20, 50, 40, 4, stone)
++    a.block(19, 14, 42, 34, (232, 208, 150))  # the parchment tablet
++    a.block(16, 10, 48, 5, (132, 90, 56))
++    a.block(16, 46, 48, 4, (132, 90, 56))
++    for x, y in ((25, 22), (30, 26), (35, 31), (41, 33), (46, 36)):
++        a.rect(x, y, 3, 2, (150, 90, 50))
+     for d in range(-3, 4):  # X marks the spot
+-        a.rect(10 + d, 52 + d, 3, 3, (200, 60, 50))
+-        a.rect(10 + d, 52 - d, 3, 3, (200, 60, 50))
++        a.rect(51 + d, 36 + d, 2, 2, RED)
++        a.rect(51 + d, 36 - d, 2, 2, RED)
++    for x in (11, 66):  # little urns on the steps
++        a.block(x, 74, 5, 8, (176, 112, 78))
++        a.rect(x, 71, 5, 3, (106, 148, 80))
++    a.outline()
+     return a
+ 
+ 
+ def write_hub_art():
+-    frames = [art_colosseum(), art_shop(), art_ancient(), art_boat(), art_monument()]
+-    write_png("assets/sprites/hub_landmarks.png", ART_W * len(frames), ART_H,
+-              [[p for f in frames for p in f.px[y]] for y in range(ART_H)])
++    os.makedirs(ART_DIR, exist_ok=True)
++    for name, art in (("colosseum", art_colosseum()), ("shop", art_shop()),
++                      ("ancient", art_ancient()), ("boat", art_boat()),
++                      ("monument", art_monument())):
++        art.trim_top()
++        write_png(f"{ART_DIR}/{name}.png", art.w, art.h, art.px)
+ 
+ 
+ def write_hub():
+@@ -255,8 +521,11 @@ def write_hub():
+     landmarks = (("monument", 17.5, 10, 2, 2), ("colosseum", 13, 3, 11, 4),
+                  ("shop", 25, 9, 3, 4), ("ancient", 16, 15, 5, 3),
+                  ("boat", 1, 10, 3, 2))
++    # Which way each building's front looks: always in towards the middle of the town.
++    faces = {"colosseum": "south", "shop": "west", "ancient": "north", "boat": "east"}
+     for name, x, y, w, h in landmarks:
+-        add(rect_obj(0, name, "Landmark", px(x), px(y), px(w), px(h)))
++        props = {"faces": faces[name]} if name in faces else None
++        add(rect_obj(0, name, "Landmark", px(x), px(y), px(w), px(h), props))
+         if name not in ("boat", "monument"):  # show the ground a building stands on
+             for r in range(HUB_H):
+                 for c in range(HUB_W):
+                 

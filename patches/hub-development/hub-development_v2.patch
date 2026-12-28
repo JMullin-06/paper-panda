@@ -1,0 +1,1705 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5a7ff8d..3e02ba1 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -128,6 +128,7 @@ add_library(paperpanda_core STATIC
+   src/gameplay/Coin.cpp
+   src/ui/Menu.cpp
+   src/ui/SelectMenus.cpp
++  src/ui/Navigator.cpp
+   src/gameplay/BossDef.cpp
+   src/gameplay/Boss.cpp
+   src/gameplay/Projectile.cpp
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index 47330fd..a16d276 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -32,6 +32,7 @@ constexpr float kIntroPanelDelay = 0.6f;  // the tutorial panel appears after th
+ constexpr float kShakeDuration = 0.12f;
+ constexpr float kRespawnDelay = 0.8f;     // death screen shows its prompt after this
+ constexpr float kDeathFadeTime = 0.6f;
++constexpr float kCompleteDelay = 0.4f;    // stray attack keys don't pick a level-complete button
+ 
+ // Order must match the Action enum.
+ constexpr std::array<const char*, kActionCount> kActionLabels = {
+@@ -98,7 +99,7 @@ float hitStopFor(Sfx s) {
+ }
+ }  // namespace
+ 
+-Game::Game() {
++Game::Game(std::filesystem::path savePath) {
+   if (!SDL_Init(SDL_INIT_VIDEO)) {
+     throw std::runtime_error(std::string("SDL_Init failed: ") + SDL_GetError());
+   }
+@@ -136,7 +137,7 @@ Game::Game() {
+ 
+   worlds_ = WorldDatabase::load(kWorldsPath);
+ 
+-  save_ = SaveFile(SaveFile::defaultPath());
++  save_ = SaveFile(savePath.empty() ? SaveFile::defaultPath() : std::move(savePath));
+   std::fprintf(stderr, "Save file: %s\n", save_.path().string().c_str());
+   const SaveFile::LoadResult loaded = save_.load();
+   if (loaded.status == SaveFile::LoadStatus::Loaded ||
+@@ -567,6 +568,7 @@ int Game::firstOpenLevel(std::size_t worldIndex) const {
+ 
+ void Game::enterMenu(State menuState, int selected) {
+   if (!isMenu(menuState) && menuState != State::Paused) return;
++  const int scroll = menuState == state_ ? menu_.first() : 0;  // a rebuilt screen stays put
+   state_ = menuState;
+   if (menuState != State::Paused) SDL_SetWindowTitle(window_.get(), "Paper Panda");
+ 
+@@ -655,33 +657,31 @@ void Game::enterMenu(State menuState, int selected) {
+ 
+     case State::WorldSelect:
+       items = worldSelectItems(worlds_, progress_);
++      items.push_back({"Back", "", true});
+       break;
+ 
+     case State::LevelSelect:
+       items = levelSelectItems(worlds_.worlds()[worldIndex_], progress_);
++      items.push_back({"Back", "", true});
+       break;
+     default:
+       break;
+   }
+   menu_.setItems(std::move(items), selected);
++  menu_.setFirst(scroll);
++  menu_.showSelected(layoutMenu(menu_, menuFrame()).capacity);
++  nav_.reset();
+ }
+ 
+ void Game::updateMenu() {
+   if (capturing_) return;  // handleEvents owns the keyboard while we wait for a key
+ 
+   // Arrow keys, Enter and Esc always work, so rebinding can never lock you out of the menus.
+-  auto edge = [&](Action a, SDL_Scancode alt) { return input_.pressed(a) || input_.keyPressed(alt); };
+-  const int before = menu_.selected();
+-  if (edge(Action::MoveUp, SDL_SCANCODE_UP)) menu_.move(-1);
+-  if (edge(Action::MoveDown, SDL_SCANCODE_DOWN)) menu_.move(1);
+-  if (menu_.selected() != before) audio_.play(Sfx::MenuMove);
+-  const int dir = (edge(Action::MoveRight, SDL_SCANCODE_RIGHT) ? 1 : 0) -
+-                  (edge(Action::MoveLeft, SDL_SCANCODE_LEFT) ? 1 : 0);
+-  const bool confirm = input_.pressed(Action::Interact) || input_.pressed(Action::Jump) ||
+-                       input_.keyPressed(SDL_SCANCODE_RETURN) || input_.keyPressed(SDL_SCANCODE_KP_ENTER);
+   const bool back = input_.pressed(Action::Pause) || input_.keyPressed(SDL_SCANCODE_ESCAPE);
++  NavResult nav;
+   if (back) audio_.play(Sfx::MenuBack);
+-  else if (confirm && state_ != State::Settings) audio_.play(Sfx::MenuSelect);
++  else nav = navigate(true);
++  const bool confirm = nav.activated;
+ 
+   switch (state_) {
+     case State::MainMenu:
+@@ -721,7 +721,7 @@ void Game::updateMenu() {
+       break;
+ 
+     case State::WorldSelect:
+-      if (back) {
++      if (back || (confirm && menu_.selected() == static_cast<int>(menu_.items().size()) - 1)) {
+         enterMenu(State::MainMenu);
+       } else if (confirm) {
+         worldIndex_ = static_cast<std::size_t>(menu_.selected());
+@@ -730,8 +730,11 @@ void Game::updateMenu() {
+       break;
+ 
+     case State::LevelSelect:
+-      if (back) enterMenu(State::WorldSelect, static_cast<int>(worldIndex_));
+-      else if (confirm) startLevel(worldIndex_, menu_.selected() + 1);
++      if (back || (confirm && menu_.selected() == static_cast<int>(menu_.items().size()) - 1)) {
++        enterMenu(State::WorldSelect, static_cast<int>(worldIndex_));
++      } else if (confirm) {
++        startLevel(worldIndex_, menu_.selected() + 1);
++      }
+       break;
+ 
+     case State::Paused:
+@@ -789,7 +792,9 @@ void Game::updateMenu() {
+ 
+     case State::Settings:
+       if (back) leaveSettings();
+-      else if (dir != 0 || confirm) adjustSetting(menu_.selected(), dir, confirm);
++      else if (const int dir = nav.clicked ? nav.valueSide : nav.direction; dir != 0 || confirm) {
++        adjustSetting(menu_.selected(), dir, confirm);
++      }
+       break;
+ 
+     case State::Controls:
+@@ -816,6 +821,79 @@ void Game::updateMenu() {
+   }
+ }
+ 
++// ---------------------------------------------------------------------------
++// Navigation shared by menus and overlays
++// ---------------------------------------------------------------------------
++
++NavResult Game::navigate(bool jumpConfirms) {
++  const auto edge = [&](Action a, SDL_Scancode alt) { return input_.pressed(a) || input_.keyPressed(alt); };
++  NavKeys keys;
++  keys.up = edge(Action::MoveUp, SDL_SCANCODE_UP);
++  keys.down = edge(Action::MoveDown, SDL_SCANCODE_DOWN);
++  keys.left = edge(Action::MoveLeft, SDL_SCANCODE_LEFT);
++  keys.right = edge(Action::MoveRight, SDL_SCANCODE_RIGHT);
++  keys.confirm = input_.pressed(Action::Interact) || (jumpConfirms && input_.pressed(Action::Jump)) ||
++                 input_.keyPressed(SDL_SCANCODE_RETURN) || input_.keyPressed(SDL_SCANCODE_KP_ENTER);
++
++  const NavResult result = nav_.update(menu_, menuFrame(), keys, input_.pointer());
++  if (result.moved) audio_.play(Sfx::MenuMove);
++  if (result.blocked) audio_.play(Sfx::MenuBack);
++  if (result.activated && state_ != State::Settings) audio_.play(Sfx::MenuSelect);
++  return result;
++}
++
++MenuFrame Game::menuFrame() const {
++  MenuFrame frame;
++  frame.width = kLogicalW;
++  frame.height = kLogicalH;
++  if (state_ == State::Paused) frame.style = MenuStyle::Panel;
++  if (isOverlay(state_)) {
++    frame.style = MenuStyle::Panel;
++    frame.header = overlayLines();
++    frame.footer = false;
++  }
++  return frame;
++}
++
++void Game::openOverlay(State overlay) {
++  state_ = overlay;
++  std::vector<MenuItem> items;
++  if (overlay == State::Dead) {
++    items = {{"Respawn", "", true}, {"Level select", "", true}};
++  } else if (overlay == State::LevelComplete) {
++    if (hasNextLevel()) items.push_back({"Next level", "", true});
++    items.push_back({"Level select", "", true});
++  } else {
++    items = {{"Continue", "", true}};
++  }
++  menu_.setItems(std::move(items));
++  nav_.reset();
++}
++
++bool Game::overlayReady() const {
++  switch (state_) {
++    case State::Dead: return deadTime_ >= kRespawnDelay;
++    case State::LevelComplete: return introTime_ >= kCompleteDelay;
++    default: return introTime_ >= kIntroPanelDelay;
++  }
++}
++
++void Game::updateOverlay() {
++  if (!overlayReady() || !navigate(false).activated) return;  // Jump never confirms here
++  switch (state_) {
++    case State::Dead:
++      if (menu_.selected() == 0) restartFromCheckpoint();
++      else leaveLevel();
++      break;
++    case State::LevelComplete:
++      if (!hasNextLevel() || menu_.selected() != 0 || !startLevel(worldIndex_, levelNumber_ + 1)) leaveLevel();
++      break;
++    default:
++      state_ = State::Playing;
++      break;
++  }
++}
++
+ // ---------------------------------------------------------------------------
+ // Levels
+ // ---------------------------------------------------------------------------
+@@ -924,6 +1002,7 @@ void Game::run() {
+ void Game::handleEvents() {
+   SDL_Event e;
+   while (SDL_PollEvent(&e)) {
++    renderer_->toLogical(e);  // mouse positions in the same space the menus are drawn in
+     if (e.type == SDL_EVENT_QUIT) running_ = false;
+ 
+     if (capturing_) {  // waiting for the player to press the new key
+@@ -934,6 +1013,8 @@ void Game::handleEvents() {
+           const Binding b = Binding::key(e.key.scancode);
+           finishCapture(&b);
+         }
++      } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT) {
++        finishCapture(nullptr);  // clicking cancels; the press itself activates nothing
+       } else if (e.type == SDL_EVENT_KEY_UP || e.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+         input_.processEvent(e);  // releases must still arrive, or keys would get stuck
+       }
+@@ -1000,35 +1081,16 @@ void Game::update(float dt) {
+ 
+   switch (state_) {
+     case State::LevelComplete:
+-      session_->updateEffects(dt);
+-      if (input_.pressed(Action::Interact)) {
+-        if (!hasNextLevel() || !startLevel(worldIndex_, levelNumber_ + 1)) leaveLevel();
+-      }
+-      return;
+     case State::AbilityIntro:
+-      introTime_ += dt;
+-      session_->updateEffects(dt);
+-      if (introTime_ >= kIntroPanelDelay && input_.pressed(Action::Interact)) {
+-        state_ = State::Playing;
+-      }
+-      return;
+     case State::MapPieceReward:
+       introTime_ += dt;
+       session_->updateEffects(dt);
+-      if (introTime_ >= kIntroPanelDelay && input_.pressed(Action::Interact)) {
+-        state_ = State::Playing;
+-      }
++      updateOverlay();
+       return;
+     case State::Dead:
+       deadTime_ += dt;
+       session_->updateEffects(dt);
+-      if (deadTime_ >= kRespawnDelay && input_.pressed(Action::Interact)) {
+-        session_->respawnPlayer();
+-        camera_.setBoundsRect(session_->cameraBounds());
+-        const SDL_FPoint c = session_->player().renderCenter(0.f);
+-        camera_.snapTo(c.x, c.y);
+-        state_ = State::Playing;
+-      }
++      updateOverlay();
+       return;
+     case State::Playing:
+       break;
+@@ -1084,7 +1146,8 @@ void Game::update(float dt) {
+     case LevelSession::Event::ReachedExit:
+       audio_.play(Sfx::LevelComplete);
+       progress_.markLevelComplete(world.id, levelNumber_);
+-      state_ = State::LevelComplete;
++      introTime_ = 0.f;
++      openOverlay(State::LevelComplete);
+       saveGame();
+       break;
+     case LevelSession::Event::ItemFound:
+@@ -1095,14 +1158,14 @@ void Game::update(float dt) {
+     case LevelSession::Event::AbilityUnlocked:
+       if (session_->lastUnlocked()) {
+         progress_.abilities().unlock(session_->lastUnlocked()->id);  // permanent
+-        state_ = State::AbilityIntro;
+         introTime_ = 0.f;
++        openOverlay(State::AbilityIntro);
+       }
+       saveGame();
+       break;
+     case LevelSession::Event::PlayerDied:
+-      state_ = State::Dead;
+       deadTime_ = 0.f;
++      openOverlay(State::Dead);
+       break;
+     case LevelSession::Event::CheckpointReached:
+       toastMessage_ = "CHECKPOINT REACHED";
+@@ -1117,8 +1180,8 @@ void Game::update(float dt) {
+       break;
+     case LevelSession::Event::MapPieceCollected:
+       progress_.claimMapPiece(world.id, levelNumber_, session_->mapPieceId());  // permanent
+-      state_ = State::MapPieceReward;
+       introTime_ = 0.f;
++      openOverlay(State::MapPieceReward);
+       toastTime_ = 0.f;
+       saveGame();
+       break;
+@@ -1149,78 +1212,68 @@ void Game::updateCamera(float alpha, float frameDt) {
+ // Rendering
+ // ---------------------------------------------------------------------------
+ 
+-void Game::drawPanel(Renderer& r, const std::vector<std::string>& lines) {
+-  // A camera at (0,0) makes world-space draw calls behave as screen space.
+-  const Camera screen{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
+-  constexpr float kLineH = 12.f;
+-
+-  std::size_t longest = 0;
+-  for (const std::string& l : lines) longest = std::max(longest, l.size());
+-
+-  const float w = static_cast<float>(longest * 8) + 32.f;
+-  const float h = static_cast<float>(lines.size()) * kLineH + 24.f;
+-  const float x = (static_cast<float>(kLogicalW) - w) * 0.5f;
+-  const float y = (static_cast<float>(kLogicalH) - h) * 0.5f;
+-  r.fillRect({x - 2.f, y - 2.f, w + 4.f, h + 4.f}, {60, 45, 35, 255}, screen);
+-  r.fillRect({x, y, w, h}, {245, 235, 210, 255}, screen);
+-
+-  for (std::size_t i = 0; i < lines.size(); ++i) {
+-    if (lines[i].empty()) continue;
+-    const float tx = x + (w - static_cast<float>(lines[i].size() * 8)) * 0.5f;
+-    r.drawDebugText(tx, y + 12.f + static_cast<float>(i) * kLineH, lines[i]);
++std::string Game::overlayTitle() const {
++  switch (state_) {
++    case State::Dead: return "YOU DIED";
++    case State::LevelComplete: return "LEVEL COMPLETE";
++    case State::MapPieceReward: return "MAP PIECE FOUND!";
++    case State::AbilityIntro:
++      if (const AbilityInfo* info = session_->lastUnlocked()) return std::string(info->name) + " ACQUIRED!";
++      break;
++    default: break;
+   }
++  return "";
+ }
+ 
+-void Game::drawAbilityIntro(Renderer& r, float alpha) {
+-  const AbilityInfo* info = session_->lastUnlocked();
+-  if (!info) return;
+-
+-  // The icon floats up above the panda's head (world space, so it follows the camera).
+-  const SDL_FPoint c = session_->player().renderCenter(alpha);
+-  const float rise = std::min(introTime_ / kIntroRiseTime, 1.f);
+-  drawAbilityIcon(r, camera_, info->id, {c.x, c.y - 30.f - rise * 22.f}, introTime_);
+-
+-  if (introTime_ < kIntroPanelDelay) return;
++std::vector<std::string> Game::overlayLines() const {
+   std::vector<std::string> lines;
+-  lines.push_back(std::string(info->name) + " ACQUIRED!");
+-  lines.emplace_back();
+-  for (const std::string& line : abilityDetail(std::string(info->id))) lines.push_back(line);
+-  lines.emplace_back();
+-  lines.emplace_back("Press " + keyName(Action::Interact) + " to continue");
+-  drawPanel(r, lines);
+-}
+-
+-void Game::drawMapPieceReward(Renderer& r, float alpha) {
+-  const SDL_FPoint c = session_->player().renderCenter(alpha);
+-  const float rise = std::min(introTime_ / kIntroRiseTime, 1.f);
+-  drawMapPieceIcon(r, camera_, {c.x, c.y - 30.f - rise * 22.f}, introTime_);
+-  if (introTime_ < kIntroPanelDelay) return;
+-
+-  std::vector<std::string> lines{"MAP PIECE FOUND!", ""};
+-  if (const MapPieceDef* piece = items_.mapPiece(session_->mapPieceId())) {
+-    lines.push_back(piece->name);
+-    for (const std::string& line : wrapText(piece->description, 56)) lines.push_back(line);
+-    lines.emplace_back();
+-  }
+-  lines.emplace_back("Island complete!");
+-  if (worldIndex_ + 1 < worlds_.worlds().size()) {
+-    const WorldDef& next = worlds_.worlds()[worldIndex_ + 1];
+-    lines.push_back(std::filesystem::exists(next.levelPath(1)) ? next.name + " is now open."
+-                                                                : "Next island unlocked: coming soon.");
+-  }
+-  lines.emplace_back();
+-  lines.emplace_back("Press " + keyName(Action::Interact) + " to continue");
+-  drawPanel(r, lines);
++  if (state_ == State::AbilityIntro) {
++    if (const AbilityInfo* info = session_->lastUnlocked()) lines = abilityDetail(std::string(info->id));
++  } else if (state_ == State::MapPieceReward) {
++    if (const MapPieceDef* piece = items_.mapPiece(session_->mapPieceId())) {
++      lines.push_back(piece->name);
++      for (const std::string& line : wrapText(piece->description, 56)) lines.push_back(line);
++      lines.emplace_back();
++    }
++    lines.emplace_back("Island complete!");
++    if (worldIndex_ + 1 < worlds_.worlds().size()) {
++      const WorldDef& next = worlds_.worlds()[worldIndex_ + 1];
++      lines.push_back(std::filesystem::exists(next.levelPath(1)) ? next.name + " is now open."
++                                                                  : "Next island unlocked: coming soon.");
++    }
++  } else if (state_ == State::LevelComplete) {
++    const WorldDef& world = worlds_.worlds()[worldIndex_];
++    lines.push_back("Coins: " + std::to_string(session_->coinsFound()) + "/" +
++                    std::to_string(session_->coinsTotal()));
++    if (levelNumber_ == world.levelCount) {
++      lines.push_back(worldIndex_ + 1 < worlds_.worlds().size() ? "World complete! Next world unlocked."
++                                                                 : "World complete!");
++    }
++  }
++  return lines;
+ }
+ 
+-void Game::drawDeathScreen(Renderer& r) {
+-  const Camera screen{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
+-  const float fade = std::min(deadTime_ / kDeathFadeTime, 1.f);
+-  r.fillRect({0.f, 0.f, static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)},
+-             {25, 10, 10, static_cast<Uint8>(fade * 150.f)}, screen);
+-  if (deadTime_ >= kRespawnDelay) {
+-    drawPanel(r, {"YOU DIED", "", "Press " + keyName(Action::Interact) + " to respawn   Esc: level select"});
++void Game::drawOverlay(Renderer& r, float alpha) {
++  // The found item floats up above the panda's head (world space, so it follows the camera).
++  if (state_ == State::AbilityIntro || state_ == State::MapPieceReward) {
++    const SDL_FPoint c = session_->player().renderCenter(alpha);
++    const float rise = std::min(introTime_ / kIntroRiseTime, 1.f);
++    const SDL_FPoint at{c.x, c.y - 30.f - rise * 22.f};
++    if (state_ == State::MapPieceReward) drawMapPieceIcon(r, camera_, at, introTime_);
++    else if (const AbilityInfo* info = session_->lastUnlocked()) drawAbilityIcon(r, camera_, info->id, at, introTime_);
+   }
++  if (state_ == State::Dead) {
++    const Camera screen{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
++    const float fade = std::min(deadTime_ / kDeathFadeTime, 1.f);
++    r.fillRect({0.f, 0.f, static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)},
++               {25, 10, 10, static_cast<Uint8>(fade * 150.f)}, screen);
++  }
++  // Level complete shows at once; the others wait for their animation.
++  if (state_ != State::LevelComplete && !overlayReady()) return;
++  MenuLook look;
++  look.pressed = nav_.pressed();
++  look.dim = {0, 0, 0, 0};
++  drawMenu(r, menuFrame(), overlayTitle(), menu_, "", look);
+ }
+ 
+ void Game::renderMenu(Renderer& r) {
+@@ -1228,8 +1281,7 @@ void Game::renderMenu(Renderer& r) {
+   switch (state_) {
+     case State::MainMenu:
+       title = "PAPER PANDA";
+-      footer = keyName(Action::MoveUp) + "/" + keyName(Action::MoveDown) + ": move   " +
+-               keyName(Action::Interact) + " or " + keyName(Action::Jump) + ": select   Esc: quit";
++      footer = "Arrows or mouse: move   Enter or click: select   Esc: quit";
+       break;
+     case State::WorldSelect:
+       title = "SELECT WORLD";
+@@ -1245,31 +1297,33 @@ void Game::renderMenu(Renderer& r) {
+       break;
+     case State::Settings:
+       title = "SETTINGS";
+-      footer = keyName(Action::MoveLeft) + "/" + keyName(Action::MoveRight) + ": change   " +
+-               keyName(Action::Interact) + ": select   Esc: back";
++      footer = "Left/Right or click < >: change   Esc: back";
+       break;
+     case State::Controls:
+       title = "CONTROLS";
+-      footer = capturing_ ? "Press a key...   Esc: cancel" : keyName(Action::Interact) + ": rebind   Esc: back";
++      footer = capturing_ ? "Press a key...   Esc or click: cancel" : "Enter or click: rebind   Esc: back";
+       break;
+     case State::Inventory:
+       title = "INVENTORY";
+-      footer = keyName(Action::Interact) + ": open   Esc: back";
++      footer = "Enter or click: open   Esc: back";
+       break;
+     case State::Shop:
+       title = "COIN SHOP";
+-      footer = keyName(Action::Interact) + ": buy   Esc: back";
++      footer = "Enter or click: buy   Esc: back";
+       break;
+     case State::Cosmetics:
+       title = "COSMETICS";
+-      footer = keyName(Action::Interact) + ": equip   Esc: back";
++      footer = "Enter or click: equip   Esc: back";
+       break;
+     default:
+       break;
+   }
+   if (progress_.debugUnlockAll) footer += "  [UNLOCK-ALL]";
+   if (messageTime_ > 0.f) footer = menuMessage_;
+-  drawMenu(r, kLogicalW, kLogicalH, title, menu_, footer, MenuStyle::Page, detailLines());
++  MenuLook look;
++  look.pressed = nav_.pressed();
++  look.detail = detailLines();
++  drawMenu(r, menuFrame(), title, menu_, footer, look);
+   if (state_ == State::Cosmetics) {  // preview the highlighted fur next to the list
+     const Camera screen{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
+     const CosmeticDef* c = cosmeticAtRow(menu_.selected());
+@@ -1339,25 +1393,11 @@ void Game::render(float alpha) {
+     r.drawLabel(6.f, kTop + 36.f, line);
+   }
+ 
+-  if (state_ == State::AbilityIntro) drawAbilityIntro(r, alpha);
+-  if (state_ == State::MapPieceReward) drawMapPieceReward(r, alpha);
+-  if (state_ == State::Dead) drawDeathScreen(r);
++  if (isOverlay(state_)) drawOverlay(r, alpha);
+   if (state_ == State::Paused) {
+-    drawMenu(r, kLogicalW, kLogicalH, "PAUSED", menu_, "Esc: resume", MenuStyle::Panel);
+-  }
+-  if (state_ == State::LevelComplete) {
+-    const WorldDef& world = worlds_.worlds()[worldIndex_];
+-    std::vector<std::string> lines{"LEVEL COMPLETE", ""};
+-    lines.push_back("Coins: " + std::to_string(session_->coinsFound()) + "/" +
+-                    std::to_string(session_->coinsTotal()));
+-    if (levelNumber_ == world.levelCount) {
+-      lines.push_back(worldIndex_ + 1 < worlds_.worlds().size() ? "World complete! Next world unlocked."
+-                                                                 : "World complete!");
+-    }
+-    lines.emplace_back();
+-    const std::string key = keyName(Action::Interact);
+-    lines.emplace_back(hasNextLevel() ? key + ": next level   Esc: level select" : key + ": level select");
+-    drawPanel(r, lines);
++    MenuLook look;
++    look.pressed = nav_.pressed();
++    drawMenu(r, menuFrame(), "PAUSED", menu_, "Esc: resume", look);
+   }
+   renderCounters(r);  // last, so no overlay covers them
+   r.endFrame();
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index 8556d33..707f936 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -15,10 +15,12 @@
+ #include "save/SaveFile.hpp"
+ #include "settings/Settings.hpp"
+ #include "ui/Menu.hpp"
++#include "ui/Navigator.hpp"
+ #include "world/LevelSession.hpp"
+ #include "world/WorldDatabase.hpp"
+ 
+ #include <cstddef>
++#include <filesystem>
+ #include <memory>
+ #include <string>
+ #include <vector>
+@@ -31,7 +33,8 @@ class Game {
+     static constexpr int kLogicalH = 360;
+     static constexpr double kDt = 1.0 / 60.0; // fixed update step (seconds)
+ 
+-    Game();
++    // `savePath` empty: the per-user save file. Tests pass their own so it is never touched.
++    explicit Game(std::filesystem::path savePath = {});
+     ~Game();
+     Game(const Game&) = delete;
+     Game& operator=(const Game&) = delete;
+@@ -39,6 +42,8 @@ class Game {
+     void run();
+ 
+   private:
++    friend struct GameTestAccess; // tests/system drives the real screens through this
++
+     enum class State {
+         // Full-screen menus (no level needed). Keep these first: isMenu() relies on the order.
+         MainMenu,
+@@ -58,6 +63,11 @@ class Game {
+         LevelComplete,
+         Dead
+     };
++    // Level screens that show buttons over the game.
++    static bool isOverlay(State s) {
++        return s == State::AbilityIntro || s == State::MapPieceReward || s == State::LevelComplete ||
++               s == State::Dead;
++    }
+     static bool isMenu(State s) {
+         return static_cast<int>(s) <= static_cast<int>(State::Cosmetics);
+     }
+@@ -69,10 +79,16 @@ class Game {
+     void render(float alpha);
+     void renderMenu(Renderer& r);
+     void renderCounters(Renderer& r);
+-    void drawPanel(Renderer& r, const std::vector<std::string>& lines);
+-    void drawAbilityIntro(Renderer& r, float alpha);
+-    void drawDeathScreen(Renderer& r);
+-    void drawMapPieceReward(Renderer& r, float alpha);
++    void drawOverlay(Renderer& r, float alpha);
++
++    // Navigation shared by menus and overlays.
++    NavResult navigate(bool jumpConfirms);
++    MenuFrame menuFrame() const;
++    void openOverlay(State overlay);
++    bool overlayReady() const; // false while its opening animation still ignores input
++    void updateOverlay();
++    std::string overlayTitle() const;
++    std::vector<std::string> overlayLines() const;
+ 
+     // Menus
+     void enterMenu(State menuState, int selected = 0);
+@@ -132,6 +148,7 @@ class Game {
+     InputManager input_;
+     Camera camera_{static_cast<float>(kLogicalW), static_cast<float>(kLogicalH)};
+     MenuList menu_;
++    Navigator nav_;
+     std::string menuMessage_;
+     State state_ = State::MainMenu;
+     State settingsReturn_ = State::MainMenu; // where Back from Settings goes
+diff --git a/src/input/InputManager.cpp b/src/input/InputManager.cpp
+index 0d2c8fa..102ea1c 100644
+--- a/src/input/InputManager.cpp
++++ b/src/input/InputManager.cpp
+@@ -138,9 +138,38 @@ void InputManager::processEvent(const SDL_Event& e) {
+         dispatch(Binding::key(e.key.scancode), false);
+         break;
+     }
++    case SDL_EVENT_MOUSE_MOTION:
++        if (e.motion.x != pointer_.x || e.motion.y != pointer_.y) {
++            pointer_.x = e.motion.x;
++            pointer_.y = e.motion.y;
++            pointer_.moved = true;
++        }
++        break;
++    case SDL_EVENT_MOUSE_BUTTON_DOWN:
++        if (e.button.button != SDL_BUTTON_LEFT)
++            break;
++        pointer_.pressed = true;
++        pointer_.x = pointer_.pressX = e.button.x;
++        pointer_.y = pointer_.pressY = e.button.y;
++        break;
++    case SDL_EVENT_MOUSE_BUTTON_UP:
++        if (e.button.button != SDL_BUTTON_LEFT)
++            break;
++        pointer_.released = true;
++        pointer_.x = pointer_.releaseX = e.button.x;
++        pointer_.y = pointer_.releaseY = e.button.y;
++        break;
++    case SDL_EVENT_MOUSE_WHEEL: {
++        wheelRemainder_ += e.wheel.y;
++        const int steps = static_cast<int>(wheelRemainder_); // toward zero
++        wheelRemainder_ -= static_cast<float>(steps);
++        pointer_.wheel += steps;
++        break;
++    }
+     case SDL_EVENT_WINDOW_FOCUS_LOST:
+         // Avoid "stuck" keys when the window loses focus mid-press.
+         keys_.fill(false);
++        pointer_.pressed = pointer_.released = false;
+         break;
+     default:
+         break;
+@@ -148,6 +177,9 @@ void InputManager::processEvent(const SDL_Event& e) {
+ }
+ 
+ void InputManager::endTick() {
++    // Clicks are never held over a hit-stop: a click during play must not reach a later menu.
++    pointer_.moved = pointer_.pressed = pointer_.released = false;
++    pointer_.wheel = 0;
+     if (holdEdges_)
+         return;
+     pressed_.fill(false);
+diff --git a/src/input/InputManager.hpp b/src/input/InputManager.hpp
+index 436ba50..ad7f134 100644
+--- a/src/input/InputManager.hpp
++++ b/src/input/InputManager.hpp
+@@ -50,6 +50,18 @@ struct Binding {
+ // One list per action, as stored in the save file.
+ using BindingTable = std::array<std::vector<Binding>, kActionCount>;
+ 
++// The mouse / trackpad, used only by menus (never bound to an action). Positions are in
++// logical (640x360) coordinates; the flags cover one update step.
++struct Pointer {
++    float x = -1.f, y = -1.f;
++    bool moved = false;                  // the cursor actually changed position
++    bool pressed = false;                // left button went down ...
++    float pressX = -1.f, pressY = -1.f;  // ... here
++    bool released = false;               // left button came up ...
++    float releaseX = -1.f, releaseY = -1.f;
++    int wheel = 0; // whole scroll steps, positive = up
++};
++
+ struct RebindResult {
+     bool applied = true;
+     std::optional<Action> conflict; // the other action that was using the key
+@@ -68,6 +80,10 @@ class InputManager {
+     bool pressed(Action a) const;  // went down since the last endTick()
+     bool released(Action a) const; // went up since the last endTick()
+ 
++    const Pointer& pointer() const {
++        return pointer_;
++    }
++
+     // While true, endTick() keeps the press/release edges instead of clearing them.
+     // Hit-stop uses this so inputs made during a freeze are delivered afterwards.
+     void setHoldEdges(bool hold) {
+@@ -108,6 +124,8 @@ class InputManager {
+     bool holdEdges_ = false;
+     std::array<bool, kActionCount> pressed_{};
+     std::array<bool, kActionCount> released_{};
++    Pointer pointer_;
++    float wheelRemainder_ = 0.f; // trackpads scroll in fractions of a step
+ };
+ 
+ } // namespace pp
+\ No newline at end of file
+diff --git a/src/render/Renderer.cpp b/src/render/Renderer.cpp
+index 96af91f..58415b8 100644
+--- a/src/render/Renderer.cpp
++++ b/src/render/Renderer.cpp
+@@ -36,6 +36,10 @@ void Renderer::setIntegerScaling(bool on) {
+                                         : SDL_LOGICAL_PRESENTATION_LETTERBOX);
+ }
+ 
++void Renderer::toLogical(SDL_Event& e) {
++    SDL_ConvertEventToRenderCoordinates(renderer_.get(), &e);
++}
++
+ void Renderer::beginFrame(SDL_Color c) {
+     SDL_SetRenderDrawColor(renderer_.get(), c.r, c.g, c.b, c.a);
+     SDL_RenderClear(renderer_.get());
+diff --git a/src/render/Renderer.hpp b/src/render/Renderer.hpp
+index 41824dc..2b9ca12 100644
+--- a/src/render/Renderer.hpp
++++ b/src/render/Renderer.hpp
+@@ -18,6 +18,9 @@ class Renderer {
+     // true: whole-number scales only (pixel-perfect, borders); false: scale to fit.
+     void setIntegerScaling(bool on);
+ 
++    // Rewrites a mouse event's window coordinates into logical ones (letterbox and scaling).
++    void toLogical(SDL_Event& e);
++
+     void beginFrame(SDL_Color clear);
+     void endFrame();
+ 
+diff --git a/src/ui/Menu.cpp b/src/ui/Menu.cpp
+index 11206b3..ad822f2 100644
+--- a/src/ui/Menu.cpp
++++ b/src/ui/Menu.cpp
+@@ -6,11 +6,22 @@
+ 
+ namespace pp {
+ 
++namespace {
++constexpr float kColumnW = 352.f; // fits the longest island name plus its status
++constexpr float kRow = 16.f;
++constexpr float kLine = 12.f;
++
++bool inside(const SDL_FRect& r, float x, float y) {
++    return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
++}
++} // namespace
++
+ void MenuList::setItems(std::vector<MenuItem> items, int selected) {
+     items_ = std::move(items);
++    first_ = 0;
+     const int n = static_cast<int>(items_.size());
+     selected_ = n == 0 ? 0 : std::clamp(selected, 0, n - 1);
+-    if (n > 0 && !items_[static_cast<std::size_t>(selected_)].enabled) {
++    if (n > 0 && !selectedEnabled()) {
+         for (int step = 1; step < n; ++step) {
+             const int i = (selected_ + step) % n;
+             if (items_[static_cast<std::size_t>(i)].enabled) {
+@@ -35,78 +46,164 @@ void MenuList::move(int delta) {
+     }
+ }
+ 
+-int firstVisibleRow(int count, int selected, int capacity) {
+-    if (capacity <= 0 || count <= capacity)
+-        return 0;
+-    return std::clamp(selected - capacity / 2, 0, count - capacity);
++void MenuList::select(int index) {
++    if (index >= 0 && index < static_cast<int>(items_.size()))
++        selected_ = index;
++}
++
++bool MenuList::selectedEnabled() const {
++    return selected_ < static_cast<int>(items_.size()) &&
++           items_[static_cast<std::size_t>(selected_)].enabled;
++}
++
++void MenuList::setFirst(int first) {
++    first_ = std::clamp(first, 0, std::max(0, static_cast<int>(items_.size()) - 1));
++}
++
++void MenuList::showSelected(int capacity) {
++    const int n = static_cast<int>(items_.size());
++    if (capacity <= 0 || n <= capacity) {
++        first_ = 0;
++        return;
++    }
++    first_ = std::clamp(first_, selected_ - capacity + 1, selected_);
++    first_ = std::clamp(first_, 0, n - capacity);
++}
++
++void MenuList::scroll(int delta, int capacity) {
++    const int n = static_cast<int>(items_.size());
++    if (capacity <= 0 || n <= capacity)
++        return;
++    first_ = std::clamp(first_ + delta, 0, n - capacity);
++    selected_ = std::clamp(selected_, first_, first_ + capacity - 1);
++}
++
++SDL_FRect MenuLayout::rowRect(int index) const {
++    const float y = itemsY + static_cast<float>(index - first) * kRow;
++    return {x0 - 6.f, y - 4.f, columnW + 12.f, kRow}; // rows touch: no dead gaps
+ }
+ 
+-void drawMenu(Renderer& r, int logicalW, int logicalH, const std::string& title,
+-              const MenuList& menu, const std::string& footer, MenuStyle style,
+-              const std::vector<std::string>& detail) {
++std::optional<int> MenuLayout::rowAt(float x, float y) const {
++    for (int i = first; i < std::min(count, first + capacity); ++i) {
++        if (inside(rowRect(i), x, y))
++            return i;
++    }
++    return std::nullopt;
++}
++
++SDL_FRect MenuLayout::arrowRect(int direction) const {
++    const float row = direction < 0 ? 0.f : static_cast<float>(capacity - 1);
++    return {x0 + columnW + 6.f, itemsY + row * kRow - 4.f, 20.f, kRow};
++}
++
++int MenuLayout::arrowAt(float x, float y) const {
++    if (first > 0 && inside(arrowRect(-1), x, y))
++        return -1;
++    if (first + capacity < count && inside(arrowRect(1), x, y))
++        return 1;
++    return 0;
++}
++
++MenuLayout layoutMenu(const MenuList& menu, const MenuFrame& frame) {
++    const float w = static_cast<float>(frame.width);
++    const float h = static_cast<float>(frame.height);
++    MenuLayout l;
++    l.columnW = kColumnW;
++    l.x0 = (w - kColumnW) * 0.5f;
++    l.count = static_cast<int>(menu.items().size());
++
++    if (frame.style == MenuStyle::Panel) {
++        std::size_t longest = 0;
++        for (const std::string& line : frame.header) longest = std::max(longest, line.size());
++        const float headerH =
++            frame.header.empty() ? 0.f : static_cast<float>(frame.header.size()) * kLine + 6.f;
++        const float panelW = std::max(kColumnW + 40.f, static_cast<float>(longest * 8) + 32.f);
++        const float panelH = 42.f + headerH + static_cast<float>(l.count) * kRow + (frame.footer ? 20.f : 6.f);
++        l.panel = {(w - panelW) * 0.5f, (h - panelH) * 0.5f, panelW, panelH};
++        l.titleY = l.panel.y + 12.f;
++        l.ruleY = l.panel.y + 28.f;
++        l.headerY = l.panel.y + 38.f;
++        l.itemsY = l.panel.y + 42.f + headerH;
++        l.footerY = l.panel.y + panelH - 16.f;
++        l.capacity = l.count;
++    } else {
++        l.panel = {0.f, 0.f, w, h};
++        l.titleY = 36.f;
++        l.ruleY = 54.f;
++        l.itemsY = 70.f;
++        l.footerY = h - 28.f;
++        l.capacity = static_cast<int>((l.footerY - 8.f - l.itemsY) / kRow);
++    }
++    l.first = std::clamp(menu.first(), 0, std::max(0, l.count - l.capacity));
++    return l;
++}
++
++void drawMenu(Renderer& r, const MenuFrame& frame, const std::string& title, const MenuList& menu,
++              const std::string& footer, const MenuLook& look) {
+     // A camera at (0,0) makes world-space draw calls behave as screen space.
+-    const float w = static_cast<float>(logicalW);
+-    const float h = static_cast<float>(logicalH);
++    const float w = static_cast<float>(frame.width);
++    const float h = static_cast<float>(frame.height);
+     const Camera screen{w, h};
+-    constexpr float kColW = 352.f; // fits the longest island name plus its status
+-    constexpr float kRow = 16.f;
+-    const float x0 = (w - kColW) * 0.5f;
+-
+-    float titleY = 36.f, ruleY = 54.f, itemsY = 70.f, footerY = h - 28.f;
+-    if (style == MenuStyle::Panel) {
+-        const float panelH = static_cast<float>(menu.items().size()) * kRow + 96.f;
+-        const float py = (h - panelH) * 0.5f;
+-        r.fillRect({0.f, 0.f, w, h}, {20, 15, 10, 150}, screen); // dim the game behind
+-        r.fillRect({x0 - 22.f, py - 2.f, kColW + 44.f, panelH + 4.f}, {60, 45, 35, 255}, screen);
+-        r.fillRect({x0 - 20.f, py, kColW + 40.f, panelH}, {245, 235, 210, 255}, screen);
+-        titleY = py + 16.f;
+-        ruleY = py + 34.f;
+-        itemsY = py + 50.f;
+-        footerY = py + panelH - 22.f;
++    const MenuLayout l = layoutMenu(menu, frame);
++    const SDL_Color ink{60, 45, 35, 255};
++    const SDL_Color paper{245, 235, 210, 255};
++
++    if (frame.style == MenuStyle::Panel) {
++        r.fillRect({0.f, 0.f, w, h}, look.dim, screen);
++        r.fillRect({l.panel.x - 2.f, l.panel.y - 2.f, l.panel.w + 4.f, l.panel.h + 4.f}, ink, screen);
++        r.fillRect(l.panel, paper, screen);
+     } else {
+-        r.fillRect({0.f, 0.f, w, h}, {235, 225, 200, 255}, screen);
++        r.fillRect(l.panel, {235, 225, 200, 255}, screen);
+     }
+ 
+-    r.drawDebugText((w - static_cast<float>(title.size() * 8)) * 0.5f, titleY, title);
+-    r.fillRect({x0, ruleY, kColW, 2.f}, {60, 45, 35, 255}, screen);
++    const auto centered = [&](float y, const std::string& text) {
++        r.drawDebugText((w - static_cast<float>(text.size() * 8)) * 0.5f, y, text);
++    };
++    centered(l.titleY, title);
++    r.fillRect({l.x0, l.ruleY, l.columnW, 2.f}, ink, screen);
++    for (std::size_t i = 0; i < frame.header.size(); ++i)
++        centered(l.headerY + static_cast<float>(i) * kLine, frame.header[i]);
+ 
+     const SDL_Color normal{40, 30, 20, 255};
+     const SDL_Color dim{150, 140, 130, 255};
+-    float y = itemsY;
+     const auto& items = menu.items();
+-    const int count = static_cast<int>(items.size());
+-    const int capacity = style == MenuStyle::Page ? static_cast<int>((footerY - 8.f - itemsY) / kRow) : count;
+-    const int first = firstVisibleRow(count, menu.selected(), capacity);
+-    const int last = std::min(count, first + capacity);
+-    if (first > 0)
+-        r.drawDebugText(x0 + kColW + 10.f, itemsY, "^", normal);
+-    if (last < count)
+-        r.drawDebugText(x0 + kColW + 10.f, itemsY + static_cast<float>(capacity - 1) * kRow, "v", normal);
+-    for (std::size_t i = static_cast<std::size_t>(first); i < static_cast<std::size_t>(last); ++i) {
+-        const MenuItem& it = items[i];
+-        const bool sel = static_cast<int>(i) == menu.selected();
+-        if (sel)
+-            r.fillRect({x0 - 6.f, y - 3.f, kColW + 12.f, 14.f}, {250, 225, 150, 255}, screen);
+-        const SDL_Color c = it.enabled ? normal : dim;
+-        r.drawDebugText(x0, y, (sel ? "> " : "  ") + it.label, c);
+-        if (!it.status.empty()) {
+-            r.drawDebugText(x0 + kColW - static_cast<float>(it.status.size() * 8), y, it.status, c);
++    if (l.first > 0)
++        r.drawDebugText(l.x0 + l.columnW + 12.f, l.itemsY, "^", normal);
++    if (l.first + l.capacity < l.count) {
++        r.drawDebugText(l.x0 + l.columnW + 12.f, l.arrowRect(1).y + 4.f, "v", normal);
++    }
++    for (int i = l.first; i < std::min(l.count, l.first + l.capacity); ++i) {
++        const MenuItem& it = items[static_cast<std::size_t>(i)];
++        const bool sel = i == menu.selected();
++        const bool down = sel && it.enabled && look.pressed == i;
++        SDL_FRect row = l.rowRect(i);
++        const float y = row.y + 4.f + (down ? 1.f : 0.f);
++        row.y += 1.f;
++        row.h -= 2.f;
++        if (sel) { // selected: gold; held down: darker; locked: grey
++            const SDL_Color fill = !it.enabled ? SDL_Color{215, 207, 190, 255}
++                                   : down     ? SDL_Color{225, 175, 90, 255}
++                                              : SDL_Color{250, 225, 150, 255};
++            r.fillRect(row, fill, screen);
+         }
+-        y += kRow;
++        const SDL_Color c = it.enabled ? normal : dim;
++        const char* marker = !sel ? "  " : it.enabled ? "> " : "x ";
++        r.drawDebugText(l.x0, y, marker + it.label, c);
++        if (!it.status.empty())
++            r.drawDebugText(l.x0 + l.columnW - static_cast<float>(it.status.size() * 8), y, it.status, c);
+     }
+ 
+-    if (!detail.empty() && style == MenuStyle::Page) { // a text box describing the highlighted row
+-        constexpr float kLineH = 12.f;
+-        const float boxH = static_cast<float>(detail.size()) * kLineH + 14.f;
+-        const float by = y + 4.f;
+-        r.fillRect({x0 - 8.f, by - 2.f, kColW + 16.f, boxH + 4.f}, {60, 45, 35, 255}, screen);
+-        r.fillRect({x0 - 6.f, by, kColW + 12.f, boxH}, {245, 235, 210, 255}, screen);
+-        for (std::size_t i = 0; i < detail.size(); ++i) {
+-            r.drawDebugText(x0, by + 7.f + static_cast<float>(i) * kLineH, detail[i]);
+-        }
++    if (!look.detail.empty() && frame.style == MenuStyle::Page) { // describes the highlighted row
++        const float boxH = static_cast<float>(look.detail.size()) * kLine + 14.f;
++        const float by = l.itemsY + static_cast<float>(std::min(l.count, l.capacity)) * kRow + 4.f;
++        r.fillRect({l.x0 - 8.f, by - 2.f, l.columnW + 16.f, boxH + 4.f}, ink, screen);
++        r.fillRect({l.x0 - 6.f, by, l.columnW + 12.f, boxH}, paper, screen);
++        for (std::size_t i = 0; i < look.detail.size(); ++i)
++            r.drawDebugText(l.x0, by + 7.f + static_cast<float>(i) * kLine, look.detail[i]);
+     }
+ 
+-    r.drawDebugText((w - static_cast<float>(footer.size() * 8)) * 0.5f, footerY, footer);
++    if (frame.footer)
++        centered(l.footerY, footer);
+ }
+ 
+-} // namespace pp
+\ No newline at end of file
++} // namespace pp
+diff --git a/src/ui/Menu.hpp b/src/ui/Menu.hpp
+index dd126cd..36bb6f0 100644
+--- a/src/ui/Menu.hpp
++++ b/src/ui/Menu.hpp
+@@ -1,6 +1,7 @@
+ #pragma once
+ #include "render/Renderer.hpp"
+ 
++#include <optional>
+ #include <string>
+ #include <vector>
+ 
+@@ -12,37 +13,75 @@ struct MenuItem {
+     bool enabled = true;
+ };
+ 
+-// A vertical list with a selection that wraps and skips disabled items.
++// A vertical list with one selection, shared by the keyboard and the cursor. Keyboard moves
++// wrap and skip disabled items; the cursor may rest on a disabled item, which can't be used.
+ class MenuList {
+   public:
+     // `selected` is clamped; a disabled selection moves forward to the next enabled item.
+     void setItems(std::vector<MenuItem> items, int selected = 0);
+     void move(int delta);
++    void select(int index); // any item, enabled or not; out of range is ignored
+ 
+     int selected() const {
+         return selected_;
+     }
++    bool selectedEnabled() const;
+     const std::vector<MenuItem>& items() const {
+         return items_;
+     }
+ 
++    // Scroll position: the first row drawn. Only long lists ever leave 0.
++    int first() const {
++        return first_;
++    }
++    void setFirst(int first);
++    // Scrolls just far enough to show the selection, given `capacity` visible rows.
++    void showSelected(int capacity);
++    // Scrolls by `delta` rows and drags the selection along so it stays visible.
++    void scroll(int delta, int capacity);
++
+   private:
+     std::vector<MenuItem> items_;
+     int selected_ = 0;
++    int first_ = 0;
+ };
+ 
+ enum class MenuStyle {
+     Page, // fills the screen
+-    Panel // a centered panel over the dimmed game (pause menu)
++    Panel // a centered panel over the game (pause menu, level overlays)
+ };
+ 
+-// First row to draw when only `capacity` of `count` rows fit, keeping `selected` in view.
+-int firstVisibleRow(int count, int selected, int capacity);
++// What surrounds the rows. Drawing and mouse hit-testing both derive from this.
++struct MenuFrame {
++    int width = 640, height = 360;
++    MenuStyle style = MenuStyle::Page;
++    std::vector<std::string> header; // Panel only: message lines above the rows
++    bool footer = true;
++};
++
++struct MenuLayout {
++    float x0 = 0.f, columnW = 0.f;
++    float titleY = 0.f, ruleY = 0.f, headerY = 0.f, itemsY = 0.f, footerY = 0.f;
++    SDL_FRect panel{};
++    int first = 0, capacity = 0, count = 0;
++
++    SDL_FRect rowRect(int index) const;
++    std::optional<int> rowAt(float x, float y) const;
++    // The scroll markers: -1 (up) or +1 (down) when (x, y) is on a visible one, else 0.
++    int arrowAt(float x, float y) const;
++    SDL_FRect arrowRect(int direction) const;
++};
++
++MenuLayout layoutMenu(const MenuList& menu, const MenuFrame& frame);
++
++struct MenuLook {
++    std::optional<int> pressed;          // row held down by the mouse button
++    std::vector<std::string> detail;     // Page only: text box under the rows
++    SDL_Color dim{20, 15, 10, 150};      // Panel only: wash over the game
++};
+ 
+ // Draws a menu (screen space).
+-void drawMenu(Renderer& r, int logicalW, int logicalH, const std::string& title,
+-              const MenuList& menu, const std::string& footer,
+-              MenuStyle style = MenuStyle::Page,
+-              const std::vector<std::string>& detail = {});
++void drawMenu(Renderer& r, const MenuFrame& frame, const std::string& title, const MenuList& menu,
++              const std::string& footer, const MenuLook& look = {});
+ 
+-} // namespace pp
+\ No newline at end of file
++} // namespace pp
+diff --git a/src/ui/Navigator.cpp b/src/ui/Navigator.cpp
+new file mode 100644
+index 0000000..a6878a2
+--- /dev/null
++++ b/src/ui/Navigator.cpp
+@@ -0,0 +1,68 @@
++#include "ui/Navigator.hpp"
++
++namespace pp {
++
++NavResult Navigator::update(MenuList& menu, const MenuFrame& frame, const NavKeys& keys,
++                            const Pointer& p) {
++    NavResult result;
++    const int before = menu.selected();
++    MenuLayout layout = layoutMenu(menu, frame);
++    const auto hover = [&](float x, float y) {
++        if (const auto row = layout.rowAt(x, y))
++            menu.select(*row);
++    };
++    const auto scroll = [&](int delta) {
++        menu.scroll(delta, layout.capacity);
++        layout = layoutMenu(menu, frame);
++    };
++
++    if (p.wheel != 0) {
++        scroll(-p.wheel);
++        hover(p.x, p.y); // another row is now under the cursor
++    }
++    if (p.moved)
++        hover(p.x, p.y);
++    if (p.pressed) {
++        pressedRow_ = layout.rowAt(p.pressX, p.pressY);
++        pressedArrow_ = layout.arrowAt(p.pressX, p.pressY);
++        hover(p.pressX, p.pressY);
++    }
++    if (p.released) {
++        if (pressedRow_ && layout.rowAt(p.releaseX, p.releaseY) == pressedRow_) {
++            menu.select(*pressedRow_);
++            if (menu.selectedEnabled()) {
++                result.activated = result.clicked = true;
++                const std::string& status = menu.items()[static_cast<std::size_t>(menu.selected())].status;
++                const float width = static_cast<float>(status.size() * 8);
++                const float left = layout.x0 + layout.columnW - width;
++                if (!status.empty() && p.releaseX >= left - 8.f)
++                    result.valueSide = p.releaseX < left + width * 0.5f ? -1 : 1;
++            } else {
++                result.blocked = true;
++            }
++        } else if (pressedArrow_ != 0 && layout.arrowAt(p.releaseX, p.releaseY) == pressedArrow_) {
++            scroll(pressedArrow_);
++        }
++        reset();
++    }
++
++    if (keys.up || keys.down) {
++        if (keys.up)
++            menu.move(-1);
++        if (keys.down)
++            menu.move(1);
++        menu.showSelected(layout.capacity);
++    }
++    if (keys.confirm && !result.activated) {
++        if (menu.selectedEnabled())
++            result.activated = true;
++        else
++            result.blocked = true;
++    }
++    if (menu.selectedEnabled())
++        result.direction = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
++    result.moved = menu.selected() != before;
++    return result;
++}
++
++} // namespace pp
+diff --git a/src/ui/Navigator.hpp b/src/ui/Navigator.hpp
+new file mode 100644
+index 0000000..d7a396f
+--- /dev/null
++++ b/src/ui/Navigator.hpp
+@@ -0,0 +1,44 @@
++#pragma once
++#include "input/InputManager.hpp"
++#include "ui/Menu.hpp"
++
++#include <optional>
++
++namespace pp {
++
++// The keyboard intents of one update step; which keys mean what is the caller's business.
++struct NavKeys {
++    bool up = false, down = false, left = false, right = false, confirm = false;
++};
++
++struct NavResult {
++    bool moved = false;     // the highlight changed
++    bool activated = false; // use the selected item
++    bool blocked = false;   // tried to use a disabled item
++    bool clicked = false;   // `activated` came from the mouse
++    int valueSide = 0;      // clicked on the status text: -1 its left half, +1 its right half
++    int direction = 0;      // left/right keys, for changing a value
++};
++
++// The one set of navigation rules every menu follows:
++//  - keys move the highlight; the cursor moves it only when the cursor itself moves;
++//  - a click is a press and release on the same row, and does nothing anywhere else;
++//  - disabled rows can be highlighted by the cursor but never used.
++class Navigator {
++  public:
++    // Call whenever a screen opens or is rebuilt, so a press on the old one can't carry over.
++    void reset() {
++        pressedRow_.reset();
++        pressedArrow_ = 0;
++    }
++    NavResult update(MenuList& menu, const MenuFrame& frame, const NavKeys& keys, const Pointer& pointer);
++    std::optional<int> pressed() const {
++        return pressedRow_;
++    }
++
++  private:
++    std::optional<int> pressedRow_;
++    int pressedArrow_ = 0;
++};
++
++} // namespace pp
+diff --git a/tests/system/MenuNavigationTest.cpp b/tests/system/MenuNavigationTest.cpp
+new file mode 100644
+index 0000000..19e8924
+--- /dev/null
++++ b/tests/system/MenuNavigationTest.cpp
+@@ -0,0 +1,258 @@
++// System: the real Game screens, driven by the same SDL events a mouse and keyboard send.
++#include "core/Game.hpp"
++
++#include "TestSupport.hpp"
++
++#include <gtest/gtest.h>
++
++#include <filesystem>
++#include <memory>
++#include <string>
++
++namespace pp {
++
++struct GameTestAccess {
++    using State = Game::State;
++
++    explicit GameTestAccess(const std::filesystem::path& save) {
++        std::filesystem::current_path(test::assetPath("").parent_path().parent_path());
++        game = std::make_unique<Game>(save);
++        tick(); // swallow the window's start-up events
++    }
++
++    void tick(int n = 1) {
++        for (int i = 0; i < n; ++i) {
++            game->handleEvents();
++            game->update(static_cast<float>(Game::kDt));
++            game->input_.endTick();
++        }
++    }
++    State state() const { return game->state_; }
++    int selected() const { return game->menu_.selected(); }
++    std::string label() const { return game->menu_.items()[static_cast<std::size_t>(selected())].label; }
++
++    int row(const std::string& wanted) const {
++        const auto& items = game->menu_.items();
++        for (std::size_t i = 0; i < items.size(); ++i)
++            if (items[i].label == wanted) return static_cast<int>(i);
++        ADD_FAILURE() << "no row called " << wanted;
++        return 0;
++    }
++    // Logical (640x360) centre of a row.
++    SDL_FPoint at(const std::string& wanted) const {
++        const SDL_FRect r = layoutMenu(game->menu_, game->menuFrame()).rowRect(row(wanted));
++        return {r.x + 30.f, r.y + r.h * 0.5f};
++    }
++
++    // Logical -> window coordinates, following the letterbox.
++    SDL_FPoint toWindow(SDL_FPoint p) const {
++        int w = 0, h = 0;
++        SDL_GetWindowSize(game->window_.get(), &w, &h);
++        const float scale = std::min(w / 640.f, h / 360.f);
++        return {p.x * scale + (w - 640.f * scale) * 0.5f, p.y * scale + (h - 360.f * scale) * 0.5f};
++    }
++    void resize(int w, int h) {
++        SDL_SetWindowSize(game->window_.get(), w, h);
++        SDL_SyncWindow(game->window_.get());
++        tick(2);
++    }
++    void move(SDL_FPoint logical) {
++        const SDL_FPoint p = toWindow(logical);
++        SDL_Event e{};
++        e.type = SDL_EVENT_MOUSE_MOTION;
++        e.motion.windowID = SDL_GetWindowID(game->window_.get());
++        e.motion.x = p.x;
++        e.motion.y = p.y;
++        SDL_PushEvent(&e);
++        tick();
++    }
++    void button(SDL_FPoint logical, bool down, Uint8 which = SDL_BUTTON_LEFT) {
++        const SDL_FPoint p = toWindow(logical);
++        SDL_Event e{};
++        e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
++        e.button.windowID = SDL_GetWindowID(game->window_.get());
++        e.button.button = which;
++        e.button.down = down;
++        e.button.x = p.x;
++        e.button.y = p.y;
++        SDL_PushEvent(&e);
++        tick();
++    }
++    void click(SDL_FPoint p) {
++        button(p, true);
++        button(p, false);
++    }
++    void click(const char* wanted) {
++        move(at(wanted));
++        click(at(wanted));
++    }
++    void key(SDL_Scancode sc) {
++        for (const bool down : {true, false}) {
++            SDL_Event e{};
++            e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
++            e.key.windowID = SDL_GetWindowID(game->window_.get());
++            e.key.scancode = sc;
++            e.key.down = down;
++            SDL_PushEvent(&e);
++            tick();
++        }
++    }
++
++    // --- shortcuts into level screens ---
++    void startFirstLevel() {
++        ASSERT_TRUE(game->startLevel(0, 1));
++        tick(5);
++    }
++    void die() {
++        game->deadTime_ = 0.f;
++        game->openOverlay(State::Dead);
++    }
++    void finish() {
++        game->introTime_ = 0.f;
++        game->openOverlay(State::LevelComplete);
++    }
++    void skipAnimation() { tick(60); }
++    float masterVolume() const { return game->settings_.masterVolume; }
++    bool vsync() const { return game->settings_.vsync; }
++    bool capturing() const { return game->capturing_; }
++
++    std::unique_ptr<Game> game;
++};
++
++} // namespace pp
++
++using namespace pp;
++using State = GameTestAccess::State;
++
++class MenuNavigation : public ::testing::Test {
++  protected:
++    test::TempDir dir;
++    GameTestAccess g{dir / "save.json"};
++};
++
++TEST_F(MenuNavigation, HoverHighlightsAndLeftClickActivates) {
++    g.move(g.at("Settings"));
++    EXPECT_EQ(g.label(), "Settings");
++    g.click(g.at("Settings"));
++    EXPECT_EQ(g.state(), State::Settings);
++}
++
++TEST_F(MenuNavigation, ArrowsAndEnterWorkBeforeAndAfterTheMouse) {
++    g.key(SDL_SCANCODE_DOWN);
++    EXPECT_EQ(g.label(), "Inventory") << "from New Game";
++    g.move(g.at("Settings"));
++    g.key(SDL_SCANCODE_UP);
++    EXPECT_EQ(g.label(), "Inventory");
++    g.key(SDL_SCANCODE_RETURN);
++    EXPECT_EQ(g.state(), State::Inventory);
++    g.click("Back");
++    EXPECT_EQ(g.state(), State::MainMenu);
++}
++
++TEST_F(MenuNavigation, ALockedRowCannotBeActivated) {
++    g.click("Continue"); // nothing to continue yet
++    EXPECT_EQ(g.state(), State::MainMenu);
++    EXPECT_EQ(g.label(), "Continue");
++    g.key(SDL_SCANCODE_RETURN);
++    EXPECT_EQ(g.state(), State::MainMenu);
++}
++
++TEST_F(MenuNavigation, ClicksOutsideAndRightClicksDoNothing) {
++    g.click({20.f, 340.f});
++    EXPECT_EQ(g.state(), State::MainMenu);
++    const SDL_FPoint settings = g.at("Settings");
++    g.button(settings, true, SDL_BUTTON_RIGHT);
++    g.button(settings, false, SDL_BUTTON_RIGHT);
++    EXPECT_EQ(g.state(), State::MainMenu);
++    g.button(settings, true);
++    g.button({20.f, 340.f}, false);
++    EXPECT_EQ(g.state(), State::MainMenu) << "dragged off before releasing";
++}
++
++TEST_F(MenuNavigation, ANewScreenIgnoresTheRestingCursor) {
++    g.click("Settings");
++    EXPECT_EQ(g.selected(), 0) << "not whatever happens to sit under the cursor";
++    g.tick(10);
++    EXPECT_EQ(g.selected(), 0);
++}
++
++TEST_F(MenuNavigation, SettingsValuesChangeByClickAndByArrowKeys) {
++    g.click("Settings");
++    const float start = g.masterVolume();
++    const SDL_FPoint row = g.at("Master volume");
++    g.click({490.f, row.y}); // right half of "< 80% >"
++    EXPECT_NEAR(g.masterVolume(), start + 0.1f, 1e-4f);
++    g.click({445.f, row.y});
++    EXPECT_NEAR(g.masterVolume(), start, 1e-4f);
++    g.key(SDL_SCANCODE_LEFT);
++    EXPECT_NEAR(g.masterVolume(), start - 0.1f, 1e-4f);
++    const bool vsync = g.vsync();
++    g.click("VSync");
++    EXPECT_NE(g.vsync(), vsync);
++    g.click("Back");
++    EXPECT_EQ(g.state(), State::MainMenu);
++}
++
++TEST_F(MenuNavigation, AClickCancelsKeyCapture) {
++    g.click("Settings");
++    g.click("Controls");
++    g.click("Jump");
++    ASSERT_TRUE(g.capturing());
++    g.click({20.f, 340.f});
++    EXPECT_FALSE(g.capturing());
++    EXPECT_EQ(g.state(), State::Controls);
++}
++
++TEST_F(MenuNavigation, ALetterboxedWindowStillHitsTheRightRow) {
++    g.resize(1280, 960); // bars above and below
++    g.click("Inventory");
++    EXPECT_EQ(g.state(), State::Inventory);
++}
++
++TEST_F(MenuNavigation, TheMouseAloneCanReachALevelAndComeBack) {
++    g.click("New Game");
++    ASSERT_EQ(g.state(), State::WorldSelect);
++    g.click("The Forgotten Bamboo Forest");
++    ASSERT_EQ(g.state(), State::LevelSelect);
++    g.click("Back");
++    EXPECT_EQ(g.state(), State::WorldSelect);
++    g.click("The Forgotten Bamboo Forest");
++    g.click("Level 01");
++    ASSERT_EQ(g.state(), State::Playing);
++    g.key(SDL_SCANCODE_ESCAPE);
++    ASSERT_EQ(g.state(), State::Paused);
++    g.click("Resume");
++    EXPECT_EQ(g.state(), State::Playing);
++    g.key(SDL_SCANCODE_ESCAPE);
++    g.click("Quit to level select");
++    EXPECT_EQ(g.state(), State::LevelSelect);
++}
++
++TEST_F(MenuNavigation, TheDeathScreenWaitsThenTakesEnterOrAClickButNotJump) {
++    g.startFirstLevel();
++    g.die();
++    g.key(SDL_SCANCODE_RETURN);
++    EXPECT_EQ(g.state(), State::Dead) << "too soon";
++    g.skipAnimation();
++    g.key(SDL_SCANCODE_SPACE);
++    EXPECT_EQ(g.state(), State::Dead) << "jump mashing must not respawn";
++    g.key(SDL_SCANCODE_RETURN);
++    EXPECT_EQ(g.state(), State::Playing);
++
++    g.die();
++    g.skipAnimation();
++    g.click("Level select");
++    EXPECT_EQ(g.state(), State::LevelSelect);
++}
++
++TEST_F(MenuNavigation, LevelCompleteButtonsWorkWithTheMouse) {
++    g.startFirstLevel();
++    g.finish();
++    g.skipAnimation();
++    g.click("Next level");
++    EXPECT_EQ(g.state(), State::Playing);
++    g.finish();
++    g.skipAnimation();
++    g.click("Level select");
++    EXPECT_EQ(g.state(), State::LevelSelect);
++}
+diff --git a/tests/unit/gameplay/WeaponInventoryTest.cpp b/tests/unit/gameplay/WeaponInventoryTest.cpp
+index 4c44e79..75d5226 100644
+--- a/tests/unit/gameplay/WeaponInventoryTest.cpp
++++ b/tests/unit/gameplay/WeaponInventoryTest.cpp
+@@ -56,12 +56,16 @@ TEST_F(WeaponInventoryTest, EquippedWeaponsSurviveASaveAndOldSavesGetDefaults) {
+ }
+ 
+ TEST(MenuScroll, KeepsTheSelectionOnScreen) {
+-    EXPECT_EQ(firstVisibleRow(10, 9, 15), 0) << "short lists never scroll";
+-    EXPECT_EQ(firstVisibleRow(19, 0, 15), 0);
+-    EXPECT_EQ(firstVisibleRow(19, 18, 15), 4);
+-    for (int selected = 0; selected < 19; ++selected) {
+-        const int first = firstVisibleRow(19, selected, 15);
+-        EXPECT_TRUE(selected >= first && selected < first + 15) << selected;
++    MenuList menu;
++    menu.setItems(std::vector<MenuItem>(10, {"row", "", true}), 9);
++    menu.showSelected(15);
++    EXPECT_EQ(menu.first(), 0) << "short lists never scroll";
++
++    menu.setItems(std::vector<MenuItem>(19, {"row", "", true}));
++    for (int i = 0; i < 19; ++i) {
++        menu.showSelected(15);
++        EXPECT_TRUE(menu.selected() >= menu.first() && menu.selected() < menu.first() + 15) << i;
++        menu.move(1);
+     }
+ }
+ 
+diff --git a/tests/unit/input/PointerTest.cpp b/tests/unit/input/PointerTest.cpp
+new file mode 100644
+index 0000000..44aab09
+--- /dev/null
++++ b/tests/unit/input/PointerTest.cpp
+@@ -0,0 +1,60 @@
++// Unit: what the input layer records about the cursor for one update step.
++#include "input/InputManager.hpp"
++
++#include <gtest/gtest.h>
++
++using namespace pp;
++
++namespace {
++
++void button(InputManager& in, Uint32 type, Uint8 which, float x, float y) {
++    SDL_Event e{};
++    e.type = type;
++    e.button.button = which;
++    e.button.x = x;
++    e.button.y = y;
++    in.processEvent(e);
++}
++
++void wheel(InputManager& in, float amount) {
++    SDL_Event e{};
++    e.type = SDL_EVENT_MOUSE_WHEEL;
++    e.wheel.y = amount;
++    in.processEvent(e);
++}
++
++} // namespace
++
++TEST(PointerState, LeftButtonEdgesAreRecordedAndClearedEachTick) {
++    InputManager in;
++    button(in, SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT, 10, 20);
++    button(in, SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_LEFT, 30, 40);
++    EXPECT_TRUE(in.pointer().pressed && in.pointer().released);
++    EXPECT_FLOAT_EQ(in.pointer().pressX, 10);
++    EXPECT_FLOAT_EQ(in.pointer().releaseY, 40);
++    in.endTick();
++    EXPECT_FALSE(in.pointer().pressed || in.pointer().released || in.pointer().moved);
++}
++
++TEST(PointerState, RightAndMiddleButtonsAreIgnored) {
++    InputManager in;
++    button(in, SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_RIGHT, 10, 20);
++    button(in, SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_MIDDLE, 10, 20);
++    EXPECT_FALSE(in.pointer().pressed);
++}
++
++TEST(PointerState, ClicksDoNotSurviveHitStop) {
++    InputManager in;
++    in.setHoldEdges(true);
++    button(in, SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT, 1, 1);
++    in.endTick();
++    EXPECT_FALSE(in.pointer().pressed);
++}
++
++TEST(PointerState, TrackpadFractionsAddUpToWholeSteps) {
++    InputManager in;
++    for (int i = 0; i < 3; ++i) wheel(in, 0.25f);
++    EXPECT_EQ(in.pointer().wheel, 0);
++    wheel(in, 0.25f);
++    EXPECT_EQ(in.pointer().wheel, 1);
++}
+diff --git a/tests/unit/ui/NavigatorTest.cpp b/tests/unit/ui/NavigatorTest.cpp
+new file mode 100644
+index 0000000..70a4fe6
+--- /dev/null
++++ b/tests/unit/ui/NavigatorTest.cpp
+@@ -0,0 +1,153 @@
++// Unit: the navigation rules every menu shares (keys, hover, click, wheel, locked rows).
++#include "ui/Navigator.hpp"
++
++#include <gtest/gtest.h>
++
++using namespace pp;
++
++namespace {
++
++class NavigatorTest : public ::testing::Test {
++  protected:
++    NavigatorTest() {
++        menu.setItems({{"A", "", true}, {"B", "", false}, {"C", "< 50% >", true}});
++    }
++
++    SDL_FPoint middle(int row) const {
++        const SDL_FRect r = layoutMenu(menu, frame).rowRect(row);
++        return {r.x + 20.f, r.y + r.h * 0.5f};
++    }
++    NavResult send(const Pointer& p, const NavKeys& k = {}) {
++        return nav.update(menu, frame, k, p);
++    }
++    NavResult hover(SDL_FPoint at) {
++        Pointer p;
++        p.x = at.x;
++        p.y = at.y;
++        p.moved = true;
++        return send(p);
++    }
++    NavResult press(SDL_FPoint at) {
++        Pointer p;
++        p.x = p.pressX = at.x;
++        p.y = p.pressY = at.y;
++        p.pressed = true;
++        return send(p);
++    }
++    NavResult release(SDL_FPoint at) {
++        Pointer p;
++        p.x = p.releaseX = at.x;
++        p.y = p.releaseY = at.y;
++        p.released = true;
++        return send(p);
++    }
++    NavResult key(bool NavKeys::*which) {
++        NavKeys k;
++        k.*which = true;
++        return send(Pointer{}, k);
++    }
++
++    MenuList menu;
++    MenuFrame frame;
++    Navigator nav;
++};
++
++TEST_F(NavigatorTest, HoverAndKeysMoveTheSameHighlight) {
++    EXPECT_TRUE(hover(middle(2)).moved);
++    EXPECT_EQ(menu.selected(), 2);
++    key(&NavKeys::down); // wraps, from where the cursor left it
++    EXPECT_EQ(menu.selected(), 0);
++    hover(middle(2));
++    EXPECT_EQ(menu.selected(), 2);
++    key(&NavKeys::up); // keys still skip the locked row
++    EXPECT_EQ(menu.selected(), 0);
++}
++
++TEST_F(NavigatorTest, AStillCursorNeverTakesTheHighlightBack) {
++    hover(middle(2));
++    key(&NavKeys::down);
++    Pointer still;
++    still.x = middle(2).x;
++    still.y = middle(2).y;
++    send(still);
++    EXPECT_EQ(menu.selected(), 0);
++}
++
++TEST_F(NavigatorTest, AClickActivatesOnlyWhenPressedAndReleasedOnTheSameRow) {
++    EXPECT_FALSE(press(middle(0)).activated) << "not until release";
++    EXPECT_EQ(nav.pressed(), 0);
++    const auto r = release(middle(0));
++    EXPECT_TRUE(r.activated && r.clicked);
++    EXPECT_FALSE(nav.pressed());
++
++    press(middle(0));
++    EXPECT_FALSE(release(middle(2)).activated) << "dragged away";
++    press({5.f, 5.f});
++    EXPECT_FALSE(release(middle(0)).activated) << "pressed outside";
++}
++
++TEST_F(NavigatorTest, ClickingEmptySpaceChangesNothing) {
++    menu.select(2);
++    press({5.f, 5.f});
++    const auto r = release({5.f, 5.f});
++    EXPECT_FALSE(r.activated || r.blocked || r.moved);
++    EXPECT_EQ(menu.selected(), 2);
++}
++
++TEST_F(NavigatorTest, LockedRowsHighlightButCannotBeUsed) {
++    hover(middle(1));
++    EXPECT_EQ(menu.selected(), 1);
++    press(middle(1));
++    auto r = release(middle(1));
++    EXPECT_TRUE(r.blocked);
++    EXPECT_FALSE(r.activated);
++    r = key(&NavKeys::confirm);
++    EXPECT_TRUE(r.blocked);
++    EXPECT_FALSE(r.activated);
++    EXPECT_EQ(key(&NavKeys::right).direction, 0);
++}
++
++TEST_F(NavigatorTest, EnterActivatesTheHighlightedRow) {
++    const auto r = key(&NavKeys::confirm);
++    EXPECT_TRUE(r.activated);
++    EXPECT_FALSE(r.clicked);
++}
++
++TEST_F(NavigatorTest, ResetForgetsAPressFromThePreviousScreen) {
++    press(middle(0));
++    nav.reset();
++    EXPECT_FALSE(release(middle(0)).activated);
++}
++
++TEST_F(NavigatorTest, ClickingAValueReportsWhichSide) {
++    const MenuLayout l = layoutMenu(menu, frame);
++    const float y = middle(2).y;
++    const float left = l.x0 + l.columnW - 7 * 8.f;
++    press({left + 2.f, y});
++    EXPECT_EQ(release({left + 2.f, y}).valueSide, -1);
++    press({left + 50.f, y});
++    EXPECT_EQ(release({left + 50.f, y}).valueSide, 1);
++    press(middle(2));
++    EXPECT_EQ(release(middle(2)).valueSide, 0) << "the label is not the value";
++}
++
++TEST_F(NavigatorTest, LongListsScrollByWheelAndByTheArrowsButNeverByHovering) {
++    menu.setItems(std::vector<MenuItem>(19, {"row", "", true}));
++    const MenuLayout l = layoutMenu(menu, frame);
++    ASSERT_LT(l.capacity, 19);
++    hover(middle(l.capacity - 1));
++    EXPECT_EQ(menu.first(), 0);
++
++    Pointer down;
++    down.wheel = -2;
++    send(down);
++    EXPECT_EQ(menu.first(), 2);
++    EXPECT_GE(menu.selected(), 2) << "the highlight stays on screen";
++
++    const SDL_FRect up = l.arrowRect(-1);
++    press({up.x + 4.f, up.y + 4.f});
++    release({up.x + 4.f, up.y + 4.f});
++    EXPECT_EQ(menu.first(), 1);
++}
++
++} // namespace

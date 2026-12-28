@@ -44,8 +44,9 @@ class BoomerangVsBreakable : public test::HeadlessTest {
         keys.release(SDL_SCANCODE_D);
         ticks(20);
         session->takeSfx();
-        keys.click(SDL_BUTTON_RIGHT, true);
-        keys.click(SDL_BUTTON_RIGHT, false);
+        keys.manager().setBindings(Action::BoomerangThrow, {Binding::key(SDL_SCANCODE_K)});
+        keys.press(SDL_SCANCODE_K);
+        keys.release(SDL_SCANCODE_K);
         int cues = 0;
         for (int i = 0; i < 240; ++i) {
             tick();

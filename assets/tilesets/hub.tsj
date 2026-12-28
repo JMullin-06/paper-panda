@@ -1,0 +1,15 @@
+{
+ "columns": 25,
+ "image": "hub_tiles.png",
+ "imageheight": 32,
+ "imagewidth": 800,
+ "margin": 0,
+ "spacing": 0,
+ "name": "hub",
+ "tilecount": 25,
+ "tilewidth": 32,
+ "tileheight": 32,
+ "type": "tileset",
+ "version": "1.10",
+ "tiledversion": "1.10.2"
+}

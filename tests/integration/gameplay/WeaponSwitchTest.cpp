@@ -56,9 +56,8 @@ TEST_F(WeaponSwitch, SwitchingDoesNotInterruptAThrowOrMovement) {
     open(true, true);
     keys.press(SDL_SCANCODE_D);
     wait(10);
-    keys.click(SDL_BUTTON_RIGHT, true);
-    tick();
-    keys.click(SDL_BUTTON_RIGHT, false);
+    keys.manager().setBindings(Action::BoomerangThrow, {Binding::key(SDL_SCANCODE_K)});
+    tap(SDL_SCANCODE_K);
     ASSERT_TRUE(session->player().boomerangInFlight());
     const float x = session->player().feet().x;
     tap(SDL_SCANCODE_2);

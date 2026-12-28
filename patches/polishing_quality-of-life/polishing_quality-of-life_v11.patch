@@ -1,0 +1,99 @@
+diff --git a/docs/TESTING.md b/docs/TESTING.md
+index 69ab4b0..3866ee2 100644
+--- a/docs/TESTING.md
++++ b/docs/TESTING.md
+@@ -38,7 +38,8 @@ paperpanda_core  (static lib: all game code except main.cpp)
+ Test sources are globbed (`CONFIGURE_DEPENDS`): **add a `*Test.cpp` to the right folder and rebuild**;
+ no CMake edit is needed. Each CTest test is one GoogleTest case, named `<label>.<Suite>.<Case>`,
+ so filters and failure output are per-case. Every test process runs with
+-`SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy SDL_RENDER_DRIVER=software`.
++`SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy SDL_RENDER_DRIVER=software`, set by
++`tests/helpers/HeadlessEnv.cpp` before `main()` (older CMake splits such a list in CTest).
+ 
+ ### Directories
+ 
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 3064f59..e18c0cf 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -30,9 +30,6 @@ target_compile_definitions(pp_test_support PUBLIC
+   PP_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data")
+ target_link_libraries(pp_test_support PUBLIC paperpanda_core GTest::gtest GTest::gmock)
+ 
+-# Every test process runs headless: no window, no audio device, software rendering.
+-set(PP_TEST_ENV "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;SDL_RENDER_DRIVER=software")
+-
+ # pp_add_test_suite(<name> <label> [LIBS ...])  - globs tests/<name>/**/*.cpp
+ function(pp_add_test_suite name label)
+   cmake_parse_arguments(ARG "" "" "LIBS" ${ARGN})
+@@ -41,14 +38,15 @@ function(pp_add_test_suite name label)
+     return()
+   endif()
+   set(target pp_${name}_tests)
+-  add_executable(${target} ${srcs})
++  # HeadlessEnv.cpp picks SDL's dummy drivers before main(); see the file for why it is here.
++  add_executable(${target} ${srcs} helpers/HeadlessEnv.cpp)
+   target_link_libraries(${target} PRIVATE pp_test_support GTest::gtest_main ${ARG_LIBS})
+   if(NOT MSVC)
+     target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic)
+   endif()
+   gtest_discover_tests(${target}
+     TEST_PREFIX "${label}."
+-    PROPERTIES LABELS "${label}" ENVIRONMENT "${PP_TEST_ENV}"
++    PROPERTIES LABELS "${label}"
+     DISCOVERY_TIMEOUT 60)
+ endfunction()
+ 
+diff --git a/tests/helpers/Headless.hpp b/tests/helpers/Headless.hpp
+index d8f5505..367db6a 100644
+--- a/tests/helpers/Headless.hpp
++++ b/tests/helpers/Headless.hpp
+@@ -1,7 +1,7 @@
+ #pragma once
+ // Headless SDL harness for integration/system tests.
+ //
+-// SDL3's "dummy" video driver (selected via SDL_VIDEODRIVER in the CTest environment) gives
++// SDL3's "dummy" video driver (selected in HeadlessEnv.cpp) gives
+ // us a real SDL_Window and a software SDL_Renderer without a display. The game's own
+ // Renderer/Level/LevelSession code then runs unmodified, so these tests exercise the real
+ // system boundary rather than a mock of it.
+diff --git a/tests/helpers/HeadlessEnv.cpp b/tests/helpers/HeadlessEnv.cpp
+new file mode 100644
+index 0000000..efe862a
+--- /dev/null
++++ b/tests/helpers/HeadlessEnv.cpp
+@@ -0,0 +1,18 @@
++// Every test process runs headless: no window, no audio device, software rendering.
++//
++// Set here, before main(), rather than through CTest's ENVIRONMENT property: a list passed
++// through gtest_discover_tests is split by older CMake (3.31 on the CI runners), which kept
++// only the video driver. Audio then opened the real ALSA backend, and LeakSanitizer failed
++// every system test. Compiled into each test executable (a static library would drop it).
++#include <SDL3/SDL_stdinc.h>
++
++namespace {
++
++[[maybe_unused]] const bool kHeadless = [] {
++    SDL_setenv_unsafe("SDL_VIDEODRIVER", "dummy", 1);
++    SDL_setenv_unsafe("SDL_AUDIODRIVER", "dummy", 1);
++    SDL_setenv_unsafe("SDL_RENDER_DRIVER", "software", 1);
++    return true;
++}();
++
++} // namespace
+diff --git a/tests/system/DeveloperToolsTest.cpp b/tests/system/DeveloperToolsTest.cpp
+index 2ef1aea..fe5c0a8 100644
+--- a/tests/system/DeveloperToolsTest.cpp
++++ b/tests/system/DeveloperToolsTest.cpp
+@@ -19,3 +19,11 @@ TEST(DeveloperTools, TheDebugKeysOnlyWorkInDebugBuilds) {
+     g.key(SDL_SCANCODE_F1);
+     EXPECT_EQ(g.debugOverlay(), kDevTools);
+ }
++
++// The game opens audio as well as video. A real device here makes CI depend on the machine.
++TEST(HeadlessEnvironment, TheGameUsesDummyDevices) {
++    test::TempDir dir;
++    GameTestAccess g{dir / "save.json"};
++    EXPECT_STREQ(SDL_GetCurrentVideoDriver(), "dummy");
++    EXPECT_STREQ(SDL_GetCurrentAudioDriver(), "dummy");
++}

@@ -56,12 +56,16 @@ TEST_F(WeaponInventoryTest, EquippedWeaponsSurviveASaveAndOldSavesGetDefaults) {
 }
 
 TEST(MenuScroll, KeepsTheSelectionOnScreen) {
-    EXPECT_EQ(firstVisibleRow(10, 9, 15), 0) << "short lists never scroll";
-    EXPECT_EQ(firstVisibleRow(19, 0, 15), 0);
-    EXPECT_EQ(firstVisibleRow(19, 18, 15), 4);
-    for (int selected = 0; selected < 19; ++selected) {
-        const int first = firstVisibleRow(19, selected, 15);
-        EXPECT_TRUE(selected >= first && selected < first + 15) << selected;
+    MenuList menu;
+    menu.setItems(std::vector<MenuItem>(10, {"row", "", true}), 9);
+    menu.showSelected(15);
+    EXPECT_EQ(menu.first(), 0) << "short lists never scroll";
+
+    menu.setItems(std::vector<MenuItem>(19, {"row", "", true}));
+    for (int i = 0; i < 19; ++i) {
+        menu.showSelected(15);
+        EXPECT_TRUE(menu.selected() >= menu.first() && menu.selected() < menu.first() + 15) << i;
+        menu.move(1);
     }
 }
 

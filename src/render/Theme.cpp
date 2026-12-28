@@ -108,6 +108,15 @@ ThemeDatabase ThemeDatabase::load(const std::filesystem::path& file) {
         }
       }
       if (t.contains("tileTint")) d.tileTint = readColor(t["tileTint"], tw);
+      if (t.contains("accent")) d.accent = readColor(t["accent"], tw);
+      if (t.contains("select")) {
+        const json& s = t["select"];
+        d.select.art = s.value("art", std::string{});
+        if (s.contains("ink")) d.select.ink = readColor(s["ink"], tw);
+        if (s.contains("highlight")) d.select.highlight = readColor(s["highlight"], tw);
+        if (s.contains("pressed")) d.select.pressed = readColor(s["pressed"], tw);
+        if (s.contains("resting")) d.select.resting = readColor(s["resting"], tw);
+      }
       d.vignette = std::clamp(t.value("vignette", 0.f), 0.f, 1.f);
       if (t.contains("paper")) {
         d.paperImage = t["paper"].value("image", std::string{});
