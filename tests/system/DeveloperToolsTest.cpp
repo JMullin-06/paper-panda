@@ -19,3 +19,11 @@ TEST(DeveloperTools, TheDebugKeysOnlyWorkInDebugBuilds) {
     g.key(SDL_SCANCODE_F1);
     EXPECT_EQ(g.debugOverlay(), kDevTools);
 }
+
+// The game opens audio as well as video. A real device here makes CI depend on the machine.
+TEST(HeadlessEnvironment, TheGameUsesDummyDevices) {
+    test::TempDir dir;
+    GameTestAccess g{dir / "save.json"};
+    EXPECT_STREQ(SDL_GetCurrentVideoDriver(), "dummy");
+    EXPECT_STREQ(SDL_GetCurrentAudioDriver(), "dummy");
+}

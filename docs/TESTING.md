@@ -38,7 +38,8 @@ paperpanda_core  (static lib: all game code except main.cpp)
 Test sources are globbed (`CONFIGURE_DEPENDS`): **add a `*Test.cpp` to the right folder and rebuild**;
 no CMake edit is needed. Each CTest test is one GoogleTest case, named `<label>.<Suite>.<Case>`,
 so filters and failure output are per-case. Every test process runs with
-`SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy SDL_RENDER_DRIVER=software`.
+`SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy SDL_RENDER_DRIVER=software`, set by
+`tests/helpers/HeadlessEnv.cpp` before `main()` (older CMake splits such a list in CTest).
 
 ### Directories
 

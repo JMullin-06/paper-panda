@@ -1,7 +1,7 @@
 #pragma once
 // Headless SDL harness for integration/system tests.
 //
-// SDL3's "dummy" video driver (selected via SDL_VIDEODRIVER in the CTest environment) gives
+// SDL3's "dummy" video driver (selected in HeadlessEnv.cpp) gives
 // us a real SDL_Window and a software SDL_Renderer without a display. The game's own
 // Renderer/Level/LevelSession code then runs unmodified, so these tests exercise the real
 // system boundary rather than a mock of it.
