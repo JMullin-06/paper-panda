@@ -17,8 +17,12 @@ class Renderer {
     Renderer(SDL_Window* window, int logicalW, int logicalH);
 
     void setVSync(bool on);
-    // true: whole-number scales only (pixel-perfect, borders); false: scale to fit.
+    // true: whole-number scales only (pixel-perfect, borders); false: scale to fit. Below the
+    // logical size there is no whole-number scale, so the picture is shrunk to fit instead.
     void setIntegerScaling(bool on);
+    // Call when the output's pixel size changes, so the choice above is made again.
+    void refreshPresentation();
+    SDL_RendererLogicalPresentation presentation() const; // the mode in use
 
     // Rewrites a mouse event's window coordinates into logical ones (letterbox and scaling).
     void toLogical(SDL_Event& e);
@@ -67,6 +71,7 @@ class Renderer {
     std::unique_ptr<SDL_Renderer, SdlDeleter> renderer_;
     int logicalW_ = 0;
     int logicalH_ = 0;
+    bool integerScaling_ = false;
 };
 
 } // namespace pp

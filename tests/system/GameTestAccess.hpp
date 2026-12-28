@@ -20,9 +20,10 @@ namespace pp {
 struct GameTestAccess {
     using State = Game::State;
 
-    explicit GameTestAccess(const std::filesystem::path& save) {
+    explicit GameTestAccess(const std::filesystem::path& save,
+                            platform::Rules rules = platform::desktopRules()) {
         std::filesystem::current_path(test::assetPath("").parent_path().parent_path());
-        game = std::make_unique<Game>(save);
+        game = std::make_unique<Game>(save, rules);
         tick(); // swallow the window's start-up events
     }
 
@@ -211,6 +212,36 @@ struct GameTestAccess {
     Settings& settings() { return game->settings_; }
     InputManager& input() { return game->input_; }
     void save() { game->saveGame(); }
+
+    // --- focus, visibility and platform rules ---
+    void windowEvent(Uint32 type) {
+        SDL_Event e{};
+        e.type = type;
+        e.window.windowID = SDL_GetWindowID(game->window_.get());
+        SDL_PushEvent(&e);
+        tick();
+    }
+    void press(SDL_Scancode sc, bool down) { // a key that stays where it is put
+        SDL_Event e{};
+        e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+        e.key.windowID = SDL_GetWindowID(game->window_.get());
+        e.key.scancode = sc;
+        e.key.down = down;
+        SDL_PushEvent(&e);
+        tick();
+    }
+    // Events only, as a real frame handles them before any update.
+    void setBacklog(double seconds) { game->accumulator_ = seconds; }
+    double backlog() const { return game->accumulator_; }
+    void handleEventsOnly() { game->handleEvents(); }
+    SDL_WindowFlags windowFlags() const { return SDL_GetWindowFlags(game->window_.get()); }
+    SDL_Point windowSize() const {
+        SDL_Point p{};
+        SDL_GetWindowSize(game->window_.get(), &p.x, &p.y);
+        return p;
+    }
+    SDL_RendererLogicalPresentation presentation() const { return game->renderer_->presentation(); }
+    std::string message() const { return game->menuMessage_; }
 
     // --- window, fade and HUB buttons ---
     bool fading() const { return game->fade_.active(); }

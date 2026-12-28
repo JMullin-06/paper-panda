@@ -15,7 +15,11 @@ function(pp_configure_web_executable target)
   # relative "assets/..." paths work unchanged from the working directory "/".
   set(asset_dir "${PROJECT_SOURCE_DIR}/assets")
 
+  # The page around the canvas. It decides how big the game is; the game follows.
+  set(shell "${PROJECT_SOURCE_DIR}/web/shell.html")
+
   target_link_options(${target} PRIVATE
+    "SHELL:--shell-file \"${shell}\""
     "SHELL:--preload-file \"${asset_dir}@/assets\""
     "SHELL:--exclude-file \"*.DS_Store\""
     -sALLOW_MEMORY_GROWTH=1
@@ -29,5 +33,5 @@ function(pp_configure_web_executable target)
   file(GLOB_RECURSE asset_files CONFIGURE_DEPENDS "${asset_dir}/*")
   set(manifest "${CMAKE_CURRENT_BINARY_DIR}/asset_manifest.txt")
   file(CONFIGURE OUTPUT "${manifest}" CONTENT "${asset_files}\n" @ONLY)
-  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}" ${asset_files})
+  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}" "${shell}" ${asset_files})
 endfunction()

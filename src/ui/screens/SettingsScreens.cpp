@@ -23,17 +23,39 @@ std::string percent(float v) {
 
 } // namespace
 
-std::vector<MenuItem> settingsItems(const Settings& s) {
+std::vector<SettingsRow> settingsRows(bool ownsWindow) {
+    std::vector<SettingsRow> rows = {kRowMaster, kRowMusic, kRowSfx, kRowFullscreen};
+    if (ownsWindow) rows.insert(rows.end(), {kRowSize, kRowVsync});
+    rows.insert(rows.end(), {kRowScaling, kRowControls, kRowBack});
+    return rows;
+}
+
+int settingsIndex(SettingsRow row, bool ownsWindow) {
+    const std::vector<SettingsRow> rows = settingsRows(ownsWindow);
+    const auto at = std::find(rows.begin(), rows.end(), row);
+    return at == rows.end() ? 0 : static_cast<int>(at - rows.begin());
+}
+
+std::vector<MenuItem> settingsItems(const Settings& s, bool ownsWindow) {
     const std::string size = std::to_string(s.windowWidth) + "x" + std::to_string(s.windowHeight);
-    return {{"Master volume", percent(s.masterVolume), true},
-            {"Music volume", percent(s.musicVolume), true},
-            {"SFX volume", percent(s.sfxVolume), true},
-            {"Fullscreen", s.fullscreen ? "< ON >" : "< OFF >", true},
-            {"Window size", "< " + size + " >", !s.fullscreen},
-            {"VSync", s.vsync ? "< ON >" : "< OFF >", true},
-            {"Pixel scaling", s.integerScaling ? "< INTEGER >" : "< FIT >", true},
-            {"Controls", "", true},
-            {"Back", "", true}};
+    const auto item = [&](SettingsRow row) -> MenuItem {
+        switch (row) {
+        case kRowMaster: return {"Master volume", percent(s.masterVolume), true};
+        case kRowMusic: return {"Music volume", percent(s.musicVolume), true};
+        case kRowSfx: return {"SFX volume", percent(s.sfxVolume), true};
+        case kRowFullscreen: return {"Fullscreen", s.fullscreen ? "< ON >" : "< OFF >", true};
+        case kRowSize: return {"Window size", "< " + size + " >", !s.fullscreen};
+        case kRowVsync: return {"VSync", s.vsync ? "< ON >" : "< OFF >", true};
+        case kRowScaling:
+            return {"Pixel scaling", s.integerScaling ? "< INTEGER >" : "< FIT >", true};
+        case kRowControls: return {"Controls", "", true};
+        case kRowBack: break;
+        }
+        return {"Back", "", true};
+    };
+    std::vector<MenuItem> items;
+    for (const SettingsRow row : settingsRows(ownsWindow)) items.push_back(item(row));
+    return items;
 }
 
 std::vector<MenuItem> controlsItems(const InputManager& input, std::optional<Action> waiting) {

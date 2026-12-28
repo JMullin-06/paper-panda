@@ -31,6 +31,8 @@ void frame() {
 
 } // namespace
 
+Rules rules() { return browserRules(); }
+
 bool canQuit() { return false; }
 
 int runGame() {

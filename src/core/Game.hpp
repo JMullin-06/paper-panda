@@ -8,6 +8,7 @@
 #include "gameplay/PlayerData.hpp"
 #include "hub/HubSession.hpp"
 #include "input/InputManager.hpp"
+#include "platform/Platform.hpp"
 #include "progress/Items.hpp"
 #include "progress/ProgressState.hpp"
 #include "render/Backdrop.hpp"
@@ -43,7 +44,8 @@ class Game {
     static constexpr double kDt = 1.0 / 60.0; // fixed update step (seconds)
 
     // `savePath` empty: the per-user save file. Tests pass their own so it is never touched.
-    explicit Game(std::filesystem::path savePath = {});
+    // `rules`: this build's, unless a test asks for another platform's.
+    explicit Game(std::filesystem::path savePath = {}, platform::Rules rules = platform::rules());
     ~Game();
     Game(const Game&) = delete;
     Game& operator=(const Game&) = delete;
@@ -96,6 +98,11 @@ class Game {
     }
 
     void handleEvents();
+    void pauseIfPlaying(); // the player looked away
+    bool extraPauseKeyFree() const; // there is one, and no action is bound to it
+    bool pausePressed() const;      // Escape, the Pause binding or the extra key
+    std::string backKey() const;    // how the footers name it
+    SDL_FRect hubMenuButton() const;
     void update(float dt); // fixed step
     void updateMenu();
     void updateCamera(float alpha, float frameDt); // once per rendered frame
@@ -133,7 +140,7 @@ class Game {
     void applyAudioSettings();
     void updateAudio();
     void captureWindowSettings();
-    void adjustSetting(int row, int dir, bool confirm);
+    void adjustSetting(int index, int dir, bool confirm);
     void leaveSettings();
     void leaveControls();
     void leaveInventory();
@@ -162,6 +169,8 @@ class Game {
     void leaveLevel();                                        // back to level select (after dying)
     // (the pause menu's "Return to HUB" uses enterHub)
     bool hasNextLevel() const;
+
+    const platform::Rules rules_;
 
     // Member order matters (destroyed in reverse): the session (bodies, level
     // textures) goes first, then the data it references, then textures, then the

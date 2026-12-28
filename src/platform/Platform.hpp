@@ -1,7 +1,36 @@
 #pragma once
+#include <SDL3/SDL.h>
+
 // What differs between the desktop game and the browser build. CMake compiles exactly one of
 // PlatformNative.cpp or PlatformWeb.cpp, so game code needs no platform #ifdefs.
 namespace pp::platform {
+
+// What the game may assume about the screen and keyboard it runs on. Both sets are defined here,
+// so native tests can run the real Game with the browser's rules.
+struct Rules {
+    // True: the game sizes its own window and chooses VSync. False: the page lays the game out,
+    // and the browser paces the frames.
+    bool ownsWindow = true;
+    // True: keys the browser acts on itself can't be bound to an action.
+    bool reservesBrowserKeys = false;
+    // Pauses and goes back like Escape, unless the player has bound it to something.
+    SDL_Scancode extraPauseKey = SDL_SCANCODE_UNKNOWN;
+};
+
+constexpr Rules desktopRules() { return {}; }
+// Escape also leaves browser fullscreen, and the game may not see that press, hence P.
+constexpr Rules browserRules() { return {false, true, SDL_SCANCODE_P}; }
+
+// Ctrl, Alt and Command/Windows start browser shortcuts (Ctrl+W closes the tab, and W is
+// Move up), and the function keys reload, search and open developer tools.
+constexpr bool isBrowserKey(SDL_Scancode sc) {
+    return (sc >= SDL_SCANCODE_LCTRL && sc <= SDL_SCANCODE_RGUI && sc != SDL_SCANCODE_LSHIFT &&
+            sc != SDL_SCANCODE_RSHIFT) ||
+           (sc >= SDL_SCANCODE_F1 && sc <= SDL_SCANCODE_F12);
+}
+
+// This build's rules.
+Rules rules();
 
 // Whether the player can close the game from inside it. A web page cannot close itself.
 bool canQuit();

@@ -7,6 +7,8 @@
 
 namespace pp::platform {
 
+Rules rules() { return desktopRules(); }
+
 bool canQuit() { return true; }
 
 int runGame() {

@@ -1,0 +1,942 @@
+diff --git a/cmake/Web.cmake b/cmake/Web.cmake
+index c69a449..53115f9 100644
+--- a/cmake/Web.cmake
++++ b/cmake/Web.cmake
+@@ -15,7 +15,11 @@ function(pp_configure_web_executable target)
+   # relative "assets/..." paths work unchanged from the working directory "/".
+   set(asset_dir "${PROJECT_SOURCE_DIR}/assets")
+ 
++  # The page around the canvas. It decides how big the game is; the game follows.
++  set(shell "${PROJECT_SOURCE_DIR}/web/shell.html")
++
+   target_link_options(${target} PRIVATE
++    "SHELL:--shell-file \"${shell}\""
+     "SHELL:--preload-file \"${asset_dir}@/assets\""
+     "SHELL:--exclude-file \"*.DS_Store\""
+     -sALLOW_MEMORY_GROWTH=1
+@@ -29,5 +33,5 @@ function(pp_configure_web_executable target)
+   file(GLOB_RECURSE asset_files CONFIGURE_DEPENDS "${asset_dir}/*")
+   set(manifest "${CMAKE_CURRENT_BINARY_DIR}/asset_manifest.txt")
+   file(CONFIGURE OUTPUT "${manifest}" CONTENT "${asset_files}\n" @ONLY)
+-  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}" ${asset_files})
++  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}" "${shell}" ${asset_files})
+ endfunction()
+diff --git a/docs/WEB_PORT_AUDIT.md b/docs/WEB_PORT_AUDIT.md
+index a1bfb58..ebc8eed 100644
+--- a/docs/WEB_PORT_AUDIT.md
++++ b/docs/WEB_PORT_AUDIT.md
+@@ -217,3 +217,45 @@ still work.
+ Known until later phases: saves are lost on reload (Phase 6); the page is Emscripten's default
+ shell (Phase 7); the game still tries to size its own window, and browser key conflicts are not
+ handled (Phase 4).
++
++## Results: Phase 4 (December 28, 2026)
++
++### What changed
++
++- `platform::Rules` says whether the game owns its window, whether the browser keeps some keys, and
++  which extra pause key there is. Native tests run the real `Game` with the browser's rules.
++- `web/shell.html` is a minimal page: the canvas fills the window and the game letterboxes itself
++  inside it, at the display's pixel density. Phase 7 builds the real page on top of it.
++- In the browser the game no longer sizes its window, and Settings has no **Window size** or
++  **VSync** row. VSync off would replace display-paced frames with a `setTimeout` loop. The saved
++  desktop values are left alone.
++- Hiding the window or tab now pauses a level and releases held keys, on both platforms. Time spent
++  hidden is not replayed.
++- **P** pauses and goes back like Escape in the browser, unless the player has bound P to an action.
++- Ctrl, Alt, Command/Windows and F1–F12 can't be bound in the browser. A save that binds one gets
++  that action's default back.
++- Integer scaling falls back to fit when the canvas is smaller than 640×360, instead of drawing
++  nothing.
++
++### Evidence
++
++- Native: 498 of 498 tests in GCC Debug, GCC Release, Clang Debug and GCC with ASan/UBSan.
++- Headless Chromium, using a scratch copy with temporary logging and a key that starts level 1:
++  - The canvas matched the window at 1280×720, 900×800 and 500×300 and through live resizes, with a
++    2560×1440 backing store at 2×. A click hit the right button at 1× and 2×.
++  - Arrows and Space were cancelled, held or repeated, and a page made scrollable did not move.
++  - Simulated blur and hidden-tab events paused level 1 and released a held key.
++  - A one-second key press on the HUB walked 120–124 px with animation frames paced by a timer. The
++    headless browser drew at most 60 frames a second, so 120 Hz and above were **not** exercised.
++
++### Not verified
++
++Firefox, Safari and Edge; real high-refresh and high-DPI displays; a physical trackpad; a real tab
++switch (the events were simulated); arrow diagonals in combat.
++
++### Known limits
++
++- The game cancels every key it receives, so F5, F12 and Ctrl/Command shortcuts that a page is
++  allowed to block do nothing while it has focus.
++- In-game fullscreen and browser fullscreen are not reconciled yet (Phase 7).
++- Fatal errors appear only in the browser console until Phase 7.
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index 1ab3117..f2d1059 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -52,8 +52,6 @@ SDL_FRect hubPromptRect(const std::string& prompt) {
+   const float w = static_cast<float>(prompt.size() * 8);
+   return {(Game::kLogicalW - w) * 0.5f - 3.f, Game::kLogicalH - 36.f, w + 6.f, 12.f};
+ }
+-constexpr const char* kHubMenuText = "Esc: menu";
+-constexpr SDL_FRect kHubMenuButton{5.f, Game::kLogicalH - 16.f, 78.f, 12.f};
+ 
+ // How long the world freezes when a cue plays: a hit "lands" more when it has a pause.
+ float hitStopFor(Sfx s) {
+@@ -70,16 +68,19 @@ float hitStopFor(Sfx s) {
+ }
+ }  // namespace
+ 
+-Game::Game(std::filesystem::path savePath) {
++Game::Game(std::filesystem::path savePath, platform::Rules rules) : rules_(rules) {
+   if (!SDL_Init(SDL_INIT_VIDEO)) {
+     throw std::runtime_error(std::string("SDL_Init failed: ") + SDL_GetError());
+   }
+-  window_.reset(SDL_CreateWindow("Paper Panda", 1280, 720, SDL_WINDOW_RESIZABLE));
++  // A browser canvas is drawn at the screen's own resolution, or it looks soft on a 2x display.
++  SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE;
++  if (!rules_.ownsWindow) flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
++  window_.reset(SDL_CreateWindow("Paper Panda", 1280, 720, flags));
+   if (!window_) {
+     throw std::runtime_error(std::string("SDL_CreateWindow failed: ") + SDL_GetError());
+   }
+   // Below the drawing resolution text breaks up, and whole-number scaling shows nothing at all.
+-  SDL_SetWindowMinimumSize(window_.get(), kLogicalW, kLogicalH);
++  if (rules_.ownsWindow) SDL_SetWindowMinimumSize(window_.get(), kLogicalW, kLogicalH);
+   renderer_ = std::make_unique<Renderer>(window_.get(), kLogicalW, kLogicalH);
+   uiThemes_ = std::make_unique<UiThemes>(*renderer_, kMenuArtPath);
+   audio_.init(kSoundsPath);  // optional: failure just means no sound
+@@ -124,7 +125,15 @@ Game::Game(std::filesystem::path savePath) {
+       loaded.status == SaveFile::LoadStatus::Recovered) {
+     progress_ = loaded.data.progress;
+     settings_ = loaded.data.settings;
+-    input_.applySavedBindings(loaded.data.bindings);
++    BindingTable bindings = loaded.data.bindings;
++    if (rules_.reservesBrowserKeys) {  // e.g. a desktop save with Ctrl bound
++      for (auto& list : bindings) {
++        std::erase_if(list, [](const Binding& b) {
++          return platform::isBrowserKey(static_cast<SDL_Scancode>(b.code));
++        });
++      }
++    }
++    input_.applySavedBindings(bindings);
+   }
+   if (!loaded.message.empty()) {
+     menuMessage_ = loaded.message;
+@@ -158,10 +167,12 @@ Game::~Game() {
+ void Game::applySettings() {
+   settings_.sanitize();
+   SDL_SetWindowFullscreen(window_.get(), settings_.fullscreen);
+-  if (!settings_.fullscreen) {
++  if (rules_.ownsWindow && !settings_.fullscreen) {
+     SDL_SetWindowSize(window_.get(), settings_.windowWidth, settings_.windowHeight);
+   }
+-  renderer_->setVSync(settings_.vsync);
++  // Without VSync the browser build would stop following the display's frames. The saved
++  // choice is left alone for the desktop.
++  renderer_->setVSync(!rules_.ownsWindow || settings_.vsync);
+   renderer_->setIntegerScaling(settings_.integerScaling);
+   applyAudioSettings();
+ }
+@@ -190,6 +201,7 @@ void Game::updateAudio() {
+ }
+ 
+ void Game::captureWindowSettings() {
++  if (!rules_.ownsWindow) return;  // the page's size is not the player's choice of window
+   if (SDL_GetWindowFlags(window_.get()) & SDL_WINDOW_FULLSCREEN) return;  // keep the windowed size
+   int w = 0, h = 0;
+   if (SDL_GetWindowSize(window_.get(), &w, &h) && w > 0 && h > 0) {
+@@ -276,7 +288,9 @@ void Game::startNewGame() {
+ // Menus
+ // ---------------------------------------------------------------------------
+ 
+-void Game::adjustSetting(int row, int dir, bool confirm) {
++void Game::adjustSetting(int index, int dir, bool confirm) {
++  const auto rows = screens::settingsRows(rules_.ownsWindow);
++  const screens::SettingsRow row = rows.at(static_cast<std::size_t>(index));
+   // Remember the windowed size before going fullscreen.
+   if (row == screens::kRowFullscreen && (dir != 0 || confirm)) captureWindowSettings();
+ 
+@@ -288,8 +302,8 @@ void Game::adjustSetting(int row, int dir, bool confirm) {
+     case screens::SettingsEffect::Display: applySettings(); break;
+   }
+   saveDirty_ = true;
+-  audio_.play(Sfx::MenuMove);       // doubles as a volume preview
+-  enterMenu(State::Settings, row);  // rebuild the rows so the values refresh
++  audio_.play(Sfx::MenuMove);         // doubles as a volume preview
++  enterMenu(State::Settings, index);  // rebuild the rows so the values refresh
+ }
+ 
+ Loadout Game::currentLoadout() const {
+@@ -387,12 +401,13 @@ void Game::leaveSettings() {
+ void Game::leaveControls() {
+   capturing_ = false;
+   if (saveDirty_) saveGame();
+-  enterMenu(State::Settings, screens::kRowControls);
++  enterMenu(State::Settings, screens::settingsIndex(screens::kRowControls, rules_.ownsWindow));
+ }
+ 
+ void Game::finishCapture(const Binding* binding) {
+   audio_.play(Sfx::MenuSelect);
+   capturing_ = false;
++  messageTime_ = 0.f;  // a refused key's message is done with
+   if (binding) rebind(captureAction_, *binding);
+   enterMenu(State::Controls, static_cast<int>(captureAction_));
+ }
+@@ -463,7 +478,7 @@ void Game::enterMenu(State menuState, int selected) {
+         items = screens::shopMenu(shopSection_, progress_, items_);
+         break;
+     case State::Settings:
+-      items = screens::settingsItems(settings_);
++      items = screens::settingsItems(settings_, rules_.ownsWindow);
+       break;
+     case State::Controls:
+       items = screens::controlsItems(input_, capturing_ ? std::optional<Action>(captureAction_) : std::nullopt);
+@@ -519,7 +534,7 @@ void Game::updateMenu() {
+   if (capturing_) return;  // handleEvents owns the keyboard while we wait for a key
+ 
+   // Arrow keys, Enter and Esc always work, so rebinding can never lock you out of the menus.
+-  const bool back = input_.pressed(Action::Pause) || input_.keyPressed(SDL_SCANCODE_ESCAPE);
++  const bool back = pausePressed();
+   NavResult nav;
+   if (back) audio_.play(Sfx::MenuBack);
+   else nav = navigate(true);
+@@ -895,22 +910,33 @@ void Game::handleEvents() {
+       if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+         if (e.key.scancode == SDL_SCANCODE_ESCAPE) {
+           finishCapture(nullptr);
++        } else if (rules_.reservesBrowserKeys && platform::isBrowserKey(e.key.scancode)) {
++          menuMessage_ = "The browser uses that key. Pick another.";  // still waiting
++          messageTime_ = 3.f;
++          audio_.play(Sfx::MenuBack);
+         } else {
+           const Binding b = Binding::key(e.key.scancode);
+           finishCapture(&b);
+         }
+       } else if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT) {
+         finishCapture(nullptr);  // clicking cancels; the press itself activates nothing
+-      } else if (e.type == SDL_EVENT_KEY_UP || e.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
++      } else if (e.type == SDL_EVENT_KEY_UP || e.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
++                 e.type == SDL_EVENT_WINDOW_HIDDEN) {
+         input_.processEvent(e);  // releases must still arrive, or keys would get stuck
++      } else if (e.type == SDL_EVENT_WINDOW_SHOWN) {
++        accumulator_ = 0.0;
++      } else if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
++        renderer_->refreshPresentation();
+       }
+       continue;
+     }
+ 
+     input_.processEvent(e);
+-    if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST && state_ == State::Playing && session_) {
+-      enterMenu(State::Paused);  // alt-tabbing away pauses
+-    }
++    // Alt-tabbing away, minimising or switching browser tab pauses.
++    if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST || e.type == SDL_EVENT_WINDOW_HIDDEN) pauseIfPlaying();
++    // No frames ran while hidden: don't fast-forward through the gap.
++    if (e.type == SDL_EVENT_WINDOW_SHOWN) accumulator_ = 0.0;
++    if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) renderer_->refreshPresentation();
+ 
+     if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+       if (e.key.scancode == SDL_SCANCODE_F11) {
+@@ -951,6 +977,10 @@ void Game::handleEvents() {
+   }
+ }
+ 
++void Game::pauseIfPlaying() {
++  if (state_ == State::Playing && session_) enterMenu(State::Paused);
++}
++
+ void Game::update(float dt) {
+   fade_.update(dt);
+   uiTime_ += dt;
+@@ -971,8 +1001,7 @@ void Game::update(float dt) {
+     const auto place = hub_->placeInReach();
+     const Pointer& pointer = input_.pointer();
+     if (pointer.pressed) hubPress_ = SDL_FPoint{pointer.pressX, pointer.pressY};
+-    if (input_.pressed(Action::Pause) || input_.keyPressed(SDL_SCANCODE_ESCAPE) ||
+-        clickedHubButton(kHubMenuButton)) {
++    if (pausePressed() || clickedHubButton(hubMenuButton())) {
+       audio_.play(Sfx::MenuBack);
+       openPause();
+     } else if (place && (input_.pressed(Action::Interact) || input_.keyPressed(SDL_SCANCODE_RETURN) ||
+@@ -988,7 +1017,7 @@ void Game::update(float dt) {
+     return;
+   }
+ 
+-  if (input_.pressed(Action::Pause) || input_.keyPressed(SDL_SCANCODE_ESCAPE)) {
++  if (pausePressed()) {
+     if (state_ == State::Playing) {
+       clearHitStop();
+       enterMenu(State::Paused);
+@@ -1125,6 +1154,31 @@ void Game::update(float dt) {
+   camera_.setBoundsRect(session_->cameraBounds());  // eases into / out of boss arenas
+ }
+ 
++bool Game::extraPauseKeyFree() const {
++  if (rules_.extraPauseKey == SDL_SCANCODE_UNKNOWN) return false;
++  const Binding extra = Binding::key(rules_.extraPauseKey);
++  for (std::size_t i = 0; i < kActionCount; ++i) {
++    const auto& list = input_.bindings(static_cast<Action>(i));
++    if (std::find(list.begin(), list.end(), extra) != list.end()) return false;
++  }
++  return true;
++}
++
++bool Game::pausePressed() const {
++  return input_.pressed(Action::Pause) || input_.keyPressed(SDL_SCANCODE_ESCAPE) ||
++         (extraPauseKeyFree() && input_.keyPressed(rules_.extraPauseKey));
++}
++
++std::string Game::backKey() const {
++  if (!extraPauseKeyFree()) return "Esc";
++  return std::string("Esc/") + SDL_GetScancodeName(rules_.extraPauseKey);
++}
++
++SDL_FRect Game::hubMenuButton() const {
++  const float w = static_cast<float>((backKey() + ": menu").size() * 8);
++  return {5.f, kLogicalH - 16.f, w + 6.f, 12.f};
++}
++
+ bool Game::clickedHubButton(const SDL_FRect& button) const {
+   const Pointer& p = input_.pointer();
+   const SDL_FPoint up{p.releaseX, p.releaseY};
+@@ -1238,30 +1292,31 @@ void Game::renderMenu(Renderer& r) {
+   std::string title, footer;
+   switch (state_) {
+     case State::Map:
+-      footer = session_ ? "View only during a level.  Esc: back"
+-                        : "Arrows or mouse: choose  Enter: sail  Esc: back";
++      footer = session_ ? "View only during a level.  " + backKey() + ": back"
++                        : "Arrows or mouse: choose  Enter: sail  " + backKey() + ": back";
+       break;
+     case State::LevelSelect:
+-      footer = "Arrows or mouse: choose   Enter or click: play   Esc: back";
++      footer = "Arrows or mouse: choose   Enter or click: play   " + backKey() + ": back";
+       break;
+     case State::Settings:
+       title = "SETTINGS";
+-      footer = "Left/Right or click < >: change   Esc: back";
++      footer = "Left/Right or click < >: change   " + backKey() + ": back";
+       break;
+     case State::Controls:
+       title = "CONTROLS";
+-      footer = capturing_ ? "Press a key...   Esc or click: cancel" : "Enter or click: rebind   Esc: back";
++      footer = capturing_ ? std::string("Press a key...   Esc or click: cancel")
++                          : "Enter or click: rebind   " + backKey() + ": back";
+       break;
+     case State::Inventory:
+-      footer = "Left/Right: tab   Enter or click: equip   Esc: back";
++      footer = "Left/Right: tab   Enter or click: equip   " + backKey() + ": back";
+       if (const auto entries = screens::inventoryEntries(invTab_, inventoryData());
+           menu_.selected() < static_cast<int>(entries.size()) &&
+           entries[static_cast<std::size_t>(menu_.selected())].id == screens::kAdventureMapId) {
+-        footer = "Left/Right: tab   Enter or click: open   Esc: back";
++        footer = "Left/Right: tab   Enter or click: open   " + backKey() + ": back";
+       }
+       break;
+     case State::Shop:
+-        footer = "Left/Right: tab   Enter: buy   Esc: back";
++        footer = "Left/Right: tab   Enter: buy   " + backKey() + ": back";
+         break;
+     default:
+       break;
+@@ -1341,13 +1396,13 @@ void Game::renderCounters(Renderer& r) {
+ 
+ void Game::renderPanel(Renderer& r) {
+   std::string title = "PAUSED";
+-  std::string footer = session_ ? "Esc: resume" : "Esc: continue";
++  std::string footer = backKey() + (session_ ? ": resume" : ": continue");
+   if (state_ == State::ConfirmNew) {
+     title = "NEW GAME?";
+-    footer = "Esc: cancel";
++    footer = backKey() + ": cancel";
+   } else if (state_ == State::Colosseum || state_ == State::Ancient) {
+     title = state_ == State::Colosseum ? screens::kColosseumTitle : screens::kAncientShrineTitle;
+-    footer = "Enter, click or Esc: leave";
++    footer = "Enter, click or " + backKey() + ": leave";
+   }
+   MenuLook look;
+   look.pressed = nav_.pressed();
+@@ -1363,7 +1418,8 @@ void Game::render(float alpha) {
+     hub_->render(r, camera_, hubSheet_, clock_.lighting());
+     if (debugOverlay_) r.drawLabel(6.f, 6.f, timeOfDayText());
+     if (state_ == State::Hub) {
+-      r.drawLabel(kHubMenuButton.x + 3.f, kHubMenuButton.y + 2.f, kHubMenuText);
++      const SDL_FRect menuAt = hubMenuButton();
++      r.drawLabel(menuAt.x + 3.f, menuAt.y + 2.f, backKey() + ": menu");
+       if (const auto place = hub_->placeInReach()) {
+         const std::string prompt = hubPrompt(*place);
+         const SDL_FRect at = hubPromptRect(prompt);
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index 6198d03..d73b36c 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -8,6 +8,7 @@
+ #include "gameplay/PlayerData.hpp"
+ #include "hub/HubSession.hpp"
+ #include "input/InputManager.hpp"
++#include "platform/Platform.hpp"
+ #include "progress/Items.hpp"
+ #include "progress/ProgressState.hpp"
+ #include "render/Backdrop.hpp"
+@@ -43,7 +44,8 @@ class Game {
+     static constexpr double kDt = 1.0 / 60.0; // fixed update step (seconds)
+ 
+     // `savePath` empty: the per-user save file. Tests pass their own so it is never touched.
+-    explicit Game(std::filesystem::path savePath = {});
++    // `rules`: this build's, unless a test asks for another platform's.
++    explicit Game(std::filesystem::path savePath = {}, platform::Rules rules = platform::rules());
+     ~Game();
+     Game(const Game&) = delete;
+     Game& operator=(const Game&) = delete;
+@@ -96,6 +98,11 @@ class Game {
+     }
+ 
+     void handleEvents();
++    void pauseIfPlaying(); // the player looked away
++    bool extraPauseKeyFree() const; // there is one, and no action is bound to it
++    bool pausePressed() const;      // Escape, the Pause binding or the extra key
++    std::string backKey() const;    // how the footers name it
++    SDL_FRect hubMenuButton() const;
+     void update(float dt); // fixed step
+     void updateMenu();
+     void updateCamera(float alpha, float frameDt); // once per rendered frame
+@@ -133,7 +140,7 @@ class Game {
+     void applyAudioSettings();
+     void updateAudio();
+     void captureWindowSettings();
+-    void adjustSetting(int row, int dir, bool confirm);
++    void adjustSetting(int index, int dir, bool confirm);
+     void leaveSettings();
+     void leaveControls();
+     void leaveInventory();
+@@ -163,6 +170,8 @@ class Game {
+     // (the pause menu's "Return to HUB" uses enterHub)
+     bool hasNextLevel() const;
+ 
++    const platform::Rules rules_;
++
+     // Member order matters (destroyed in reverse): the session (bodies, level
+     // textures) goes first, then the data it references, then textures, then the
+     // renderer, then the window.
+diff --git a/src/input/InputManager.cpp b/src/input/InputManager.cpp
+index 102ea1c..46b52ae 100644
+--- a/src/input/InputManager.cpp
++++ b/src/input/InputManager.cpp
+@@ -167,7 +167,8 @@ void InputManager::processEvent(const SDL_Event& e) {
+         break;
+     }
+     case SDL_EVENT_WINDOW_FOCUS_LOST:
+-        // Avoid "stuck" keys when the window loses focus mid-press.
++    case SDL_EVENT_WINDOW_HIDDEN:
++        // Avoid "stuck" keys when the window loses focus or is hidden mid-press.
+         keys_.fill(false);
+         pointer_.pressed = pointer_.released = false;
+         break;
+diff --git a/src/platform/Platform.hpp b/src/platform/Platform.hpp
+index 50cd852..0983f46 100644
+--- a/src/platform/Platform.hpp
++++ b/src/platform/Platform.hpp
+@@ -1,8 +1,37 @@
+ #pragma once
++#include <SDL3/SDL.h>
++
+ // What differs between the desktop game and the browser build. CMake compiles exactly one of
+ // PlatformNative.cpp or PlatformWeb.cpp, so game code needs no platform #ifdefs.
+ namespace pp::platform {
+ 
++// What the game may assume about the screen and keyboard it runs on. Both sets are defined here,
++// so native tests can run the real Game with the browser's rules.
++struct Rules {
++    // True: the game sizes its own window and chooses VSync. False: the page lays the game out,
++    // and the browser paces the frames.
++    bool ownsWindow = true;
++    // True: keys the browser acts on itself can't be bound to an action.
++    bool reservesBrowserKeys = false;
++    // Pauses and goes back like Escape, unless the player has bound it to something.
++    SDL_Scancode extraPauseKey = SDL_SCANCODE_UNKNOWN;
++};
++
++constexpr Rules desktopRules() { return {}; }
++// Escape also leaves browser fullscreen, and the game may not see that press, hence P.
++constexpr Rules browserRules() { return {false, true, SDL_SCANCODE_P}; }
++
++// Ctrl, Alt and Command/Windows start browser shortcuts (Ctrl+W closes the tab, and W is
++// Move up), and the function keys reload, search and open developer tools.
++constexpr bool isBrowserKey(SDL_Scancode sc) {
++    return (sc >= SDL_SCANCODE_LCTRL && sc <= SDL_SCANCODE_RGUI && sc != SDL_SCANCODE_LSHIFT &&
++            sc != SDL_SCANCODE_RSHIFT) ||
++           (sc >= SDL_SCANCODE_F1 && sc <= SDL_SCANCODE_F12);
++}
++
++// This build's rules.
++Rules rules();
++
+ // Whether the player can close the game from inside it. A web page cannot close itself.
+ bool canQuit();
+ 
+diff --git a/src/platform/PlatformNative.cpp b/src/platform/PlatformNative.cpp
+index 0877208..37a96d1 100644
+--- a/src/platform/PlatformNative.cpp
++++ b/src/platform/PlatformNative.cpp
+@@ -7,6 +7,8 @@
+ 
+ namespace pp::platform {
+ 
++Rules rules() { return desktopRules(); }
++
+ bool canQuit() { return true; }
+ 
+ int runGame() {
+diff --git a/src/platform/PlatformWeb.cpp b/src/platform/PlatformWeb.cpp
+index 2719ccc..e5dbf45 100644
+--- a/src/platform/PlatformWeb.cpp
++++ b/src/platform/PlatformWeb.cpp
+@@ -31,6 +31,8 @@ void frame() {
+ 
+ } // namespace
+ 
++Rules rules() { return browserRules(); }
++
+ bool canQuit() { return false; }
+ 
+ int runGame() {
+diff --git a/src/render/Renderer.cpp b/src/render/Renderer.cpp
+index cd2437d..ad7707d 100644
+--- a/src/render/Renderer.cpp
++++ b/src/render/Renderer.cpp
+@@ -33,9 +33,24 @@ void Renderer::setVSync(bool on) {
+ }
+ 
+ void Renderer::setIntegerScaling(bool on) {
++    integerScaling_ = on;
++    refreshPresentation();
++}
++
++void Renderer::refreshPresentation() {
++    int w = 0, h = 0;
++    const bool fits =
++        SDL_GetRenderOutputSize(renderer_.get(), &w, &h) && w >= logicalW_ && h >= logicalH_;
+     SDL_SetRenderLogicalPresentation(renderer_.get(), logicalW_, logicalH_,
+-                                     on ? SDL_LOGICAL_PRESENTATION_INTEGER_SCALE
+-                                        : SDL_LOGICAL_PRESENTATION_LETTERBOX);
++                                     integerScaling_ && fits ? SDL_LOGICAL_PRESENTATION_INTEGER_SCALE
++                                                             : SDL_LOGICAL_PRESENTATION_LETTERBOX);
++}
++
++SDL_RendererLogicalPresentation Renderer::presentation() const {
++    int w = 0, h = 0;
++    SDL_RendererLogicalPresentation mode = SDL_LOGICAL_PRESENTATION_DISABLED;
++    SDL_GetRenderLogicalPresentation(renderer_.get(), &w, &h, &mode);
++    return mode;
+ }
+ 
+ void Renderer::toLogical(SDL_Event& e) {
+diff --git a/src/render/Renderer.hpp b/src/render/Renderer.hpp
+index f47b103..a6e3301 100644
+--- a/src/render/Renderer.hpp
++++ b/src/render/Renderer.hpp
+@@ -17,8 +17,12 @@ class Renderer {
+     Renderer(SDL_Window* window, int logicalW, int logicalH);
+ 
+     void setVSync(bool on);
+-    // true: whole-number scales only (pixel-perfect, borders); false: scale to fit.
++    // true: whole-number scales only (pixel-perfect, borders); false: scale to fit. Below the
++    // logical size there is no whole-number scale, so the picture is shrunk to fit instead.
+     void setIntegerScaling(bool on);
++    // Call when the output's pixel size changes, so the choice above is made again.
++    void refreshPresentation();
++    SDL_RendererLogicalPresentation presentation() const; // the mode in use
+ 
+     // Rewrites a mouse event's window coordinates into logical ones (letterbox and scaling).
+     void toLogical(SDL_Event& e);
+@@ -67,6 +71,7 @@ class Renderer {
+     std::unique_ptr<SDL_Renderer, SdlDeleter> renderer_;
+     int logicalW_ = 0;
+     int logicalH_ = 0;
++    bool integerScaling_ = false;
+ };
+ 
+ } // namespace pp
+\ No newline at end of file
+diff --git a/src/ui/screens/SettingsScreens.cpp b/src/ui/screens/SettingsScreens.cpp
+index 2059f4d..68f14bb 100644
+--- a/src/ui/screens/SettingsScreens.cpp
++++ b/src/ui/screens/SettingsScreens.cpp
+@@ -23,17 +23,39 @@ std::string percent(float v) {
+ 
+ } // namespace
+ 
+-std::vector<MenuItem> settingsItems(const Settings& s) {
++std::vector<SettingsRow> settingsRows(bool ownsWindow) {
++    std::vector<SettingsRow> rows = {kRowMaster, kRowMusic, kRowSfx, kRowFullscreen};
++    if (ownsWindow) rows.insert(rows.end(), {kRowSize, kRowVsync});
++    rows.insert(rows.end(), {kRowScaling, kRowControls, kRowBack});
++    return rows;
++}
++
++int settingsIndex(SettingsRow row, bool ownsWindow) {
++    const std::vector<SettingsRow> rows = settingsRows(ownsWindow);
++    const auto at = std::find(rows.begin(), rows.end(), row);
++    return at == rows.end() ? 0 : static_cast<int>(at - rows.begin());
++}
++
++std::vector<MenuItem> settingsItems(const Settings& s, bool ownsWindow) {
+     const std::string size = std::to_string(s.windowWidth) + "x" + std::to_string(s.windowHeight);
+-    return {{"Master volume", percent(s.masterVolume), true},
+-            {"Music volume", percent(s.musicVolume), true},
+-            {"SFX volume", percent(s.sfxVolume), true},
+-            {"Fullscreen", s.fullscreen ? "< ON >" : "< OFF >", true},
+-            {"Window size", "< " + size + " >", !s.fullscreen},
+-            {"VSync", s.vsync ? "< ON >" : "< OFF >", true},
+-            {"Pixel scaling", s.integerScaling ? "< INTEGER >" : "< FIT >", true},
+-            {"Controls", "", true},
+-            {"Back", "", true}};
++    const auto item = [&](SettingsRow row) -> MenuItem {
++        switch (row) {
++        case kRowMaster: return {"Master volume", percent(s.masterVolume), true};
++        case kRowMusic: return {"Music volume", percent(s.musicVolume), true};
++        case kRowSfx: return {"SFX volume", percent(s.sfxVolume), true};
++        case kRowFullscreen: return {"Fullscreen", s.fullscreen ? "< ON >" : "< OFF >", true};
++        case kRowSize: return {"Window size", "< " + size + " >", !s.fullscreen};
++        case kRowVsync: return {"VSync", s.vsync ? "< ON >" : "< OFF >", true};
++        case kRowScaling:
++            return {"Pixel scaling", s.integerScaling ? "< INTEGER >" : "< FIT >", true};
++        case kRowControls: return {"Controls", "", true};
++        case kRowBack: break;
++        }
++        return {"Back", "", true};
++    };
++    std::vector<MenuItem> items;
++    for (const SettingsRow row : settingsRows(ownsWindow)) items.push_back(item(row));
++    return items;
+ }
+ 
+ std::vector<MenuItem> controlsItems(const InputManager& input, std::optional<Action> waiting) {
+diff --git a/src/ui/screens/SettingsScreens.hpp b/src/ui/screens/SettingsScreens.hpp
+index ff0bd45..6fcaada 100644
+--- a/src/ui/screens/SettingsScreens.hpp
++++ b/src/ui/screens/SettingsScreens.hpp
+@@ -22,7 +22,11 @@ enum SettingsRow {
+     kRowBack
+ };
+ 
+-std::vector<MenuItem> settingsItems(const Settings& settings);
++// The rows on offer, top to bottom. Without `ownsWindow` there is no window size or VSync choice.
++std::vector<SettingsRow> settingsRows(bool ownsWindow = true);
++// Where `row` sits in that list (0 if it isn't offered).
++int settingsIndex(SettingsRow row, bool ownsWindow = true);
++std::vector<MenuItem> settingsItems(const Settings& settings, bool ownsWindow = true);
+ // One row per action, then "Reset to defaults" and "Back". `waiting`: the action being rebound.
+ std::vector<MenuItem> controlsItems(const InputManager& input, std::optional<Action> waiting);
+ 
+diff --git a/tests/system/BrowserRulesTest.cpp b/tests/system/BrowserRulesTest.cpp
+new file mode 100644
+index 0000000..edd7970
+--- /dev/null
++++ b/tests/system/BrowserRulesTest.cpp
+@@ -0,0 +1,156 @@
++// System: losing focus or visibility, and the real Game under the browser's rules.
++#include "GameTestAccess.hpp"
++
++#include "ui/screens/SettingsScreens.hpp"
++
++using namespace pp;
++using State = GameTestAccess::State;
++
++class Focus : public ::testing::Test {
++  protected:
++    test::TempDir dir;
++    GameTestAccess g{dir / "save.json"};
++};
++
++class BrowserRules : public ::testing::Test {
++  protected:
++    test::TempDir dir;
++    GameTestAccess g{dir / "save.json", platform::browserRules()};
++
++    void openSettings() {
++        g.key(SDL_SCANCODE_ESCAPE);
++        g.click("Settings");
++        ASSERT_EQ(g.state(), State::Settings);
++    }
++    void captureJump() {
++        openSettings();
++        g.click("Controls");
++        g.click("Jump");
++        ASSERT_TRUE(g.capturing());
++    }
++    bool jumpIs(SDL_Scancode sc) {
++        return g.input().bindings(Action::Jump) == std::vector<Binding>{Binding::key(sc)};
++    }
++};
++
++TEST_F(Focus, HidingOrLeavingTheWindowPausesALevel) {
++    for (const Uint32 type : {SDL_EVENT_WINDOW_HIDDEN, SDL_EVENT_WINDOW_FOCUS_LOST}) {
++        g.startFirstLevel();
++        g.windowEvent(type);
++        EXPECT_EQ(g.state(), State::Paused) << type;
++        g.key(SDL_SCANCODE_ESCAPE);
++        EXPECT_EQ(g.state(), State::Playing);
++    }
++}
++
++TEST_F(Focus, TheHubHasNothingToPause) {
++    g.windowEvent(SDL_EVENT_WINDOW_HIDDEN);
++    EXPECT_EQ(g.state(), State::Hub);
++}
++
++TEST_F(Focus, HidingReleasesHeldKeys) {
++    g.press(SDL_SCANCODE_D, true);
++    ASSERT_TRUE(g.input().down(Action::MoveRight));
++    g.windowEvent(SDL_EVENT_WINDOW_HIDDEN);
++    EXPECT_FALSE(g.input().down(Action::MoveRight));
++}
++
++TEST_F(Focus, TimeSpentHiddenIsNotReplayed) {
++    g.setBacklog(0.25);
++    SDL_Event e{};
++    e.type = SDL_EVENT_WINDOW_SHOWN;
++    SDL_PushEvent(&e);
++    g.handleEventsOnly();
++    EXPECT_EQ(g.backlog(), 0.0);
++}
++
++TEST_F(Focus, TheDesktopHasNoSecondPauseKey) {
++    g.key(SDL_SCANCODE_P);
++    EXPECT_EQ(g.state(), State::Hub);
++}
++
++TEST_F(BrowserRules, PPausesAndGoesBackLikeEscape) {
++    g.key(SDL_SCANCODE_P);
++    EXPECT_EQ(g.state(), State::Paused);
++    g.key(SDL_SCANCODE_P);
++    EXPECT_EQ(g.state(), State::Hub);
++    g.startFirstLevel();
++    g.key(SDL_SCANCODE_P);
++    EXPECT_EQ(g.state(), State::Paused);
++    g.key(SDL_SCANCODE_P);
++    EXPECT_EQ(g.state(), State::Playing);
++}
++
++TEST_F(BrowserRules, PStopsPausingOnceThePlayerGivesItAJob) {
++    g.input().rebind(Action::Jump, Binding::key(SDL_SCANCODE_P));
++    g.key(SDL_SCANCODE_P);
++    EXPECT_EQ(g.state(), State::Hub);
++    g.key(SDL_SCANCODE_ESCAPE);
++    EXPECT_EQ(g.state(), State::Paused);
++}
++
++TEST_F(BrowserRules, SettingsOffersNeitherWindowSizeNorVsync) {
++    openSettings();
++    EXPECT_FALSE(g.hasRow("Window size"));
++    EXPECT_FALSE(g.hasRow("VSync"));
++    g.click("Pixel scaling"); // the rows below the hidden ones still do their own job
++    EXPECT_TRUE(g.settings().integerScaling);
++    EXPECT_EQ(g.label(), "Pixel scaling");
++    EXPECT_TRUE(g.settings().vsync);
++    g.click("Controls");
++    EXPECT_EQ(g.state(), State::Controls);
++    g.key(SDL_SCANCODE_ESCAPE);
++    EXPECT_EQ(g.label(), "Controls");
++    g.click("Back");
++    EXPECT_EQ(g.state(), State::Paused);
++}
++
++TEST_F(BrowserRules, TheWindowBelongsToThePage) {
++    EXPECT_TRUE(g.windowFlags() & SDL_WINDOW_HIGH_PIXEL_DENSITY);
++    EXPECT_EQ(g.minimumWindow().x, 0);
++    g.resize(800, 700);
++    g.settings().windowWidth = 1600;
++    g.settings().windowHeight = 900;
++    openSettings();
++    g.click("Pixel scaling"); // re-applies the display settings
++    EXPECT_EQ(g.windowSize().x, 800);
++    EXPECT_EQ(g.windowSize().y, 700);
++    g.save();
++    EXPECT_EQ(g.settings().windowWidth, 1600) << "the desktop's window size is kept";
++}
++
++TEST_F(BrowserRules, IntegerScalingFallsBackToFitOnASmallCanvas) {
++    g.useIntegerScaling(true);
++    EXPECT_EQ(g.presentation(), SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
++    g.resize(400, 300);
++    EXPECT_EQ(g.presentation(), SDL_LOGICAL_PRESENTATION_LETTERBOX);
++    g.resize(1280, 720);
++    EXPECT_EQ(g.presentation(), SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
++}
++
++TEST_F(BrowserRules, BrowserKeysAreRefusedAndTheCaptureKeepsWaiting) {
++    captureJump();
++    for (const SDL_Scancode sc : {SDL_SCANCODE_LCTRL, SDL_SCANCODE_RALT, SDL_SCANCODE_LGUI,
++                                  SDL_SCANCODE_F5}) {
++        g.key(sc);
++        EXPECT_TRUE(g.capturing()) << sc;
++        EXPECT_TRUE(jumpIs(SDL_SCANCODE_SPACE)) << sc;
++    }
++    EXPECT_EQ(g.message(), "The browser uses that key. Pick another.");
++    g.key(SDL_SCANCODE_K);
++    EXPECT_FALSE(g.capturing());
++    EXPECT_TRUE(jumpIs(SDL_SCANCODE_K));
++}
++
++// Not a fixture test: only one Game can be alive at a time.
++TEST(BrowserSaves, ASavedBrowserKeyGoesBackToTheDefault) {
++    test::TempDir dir;
++    {
++        GameTestAccess desktop{dir / "save.json"};
++        desktop.input().rebind(Action::Jump, Binding::key(SDL_SCANCODE_LCTRL));
++        desktop.save();
++    }
++    GameTestAccess web{dir / "save.json", platform::browserRules()};
++    EXPECT_EQ(web.input().bindings(Action::Jump),
++              std::vector<Binding>{Binding::key(SDL_SCANCODE_SPACE)});
++}
+diff --git a/tests/system/GameTestAccess.hpp b/tests/system/GameTestAccess.hpp
+index bd443d1..c5fd467 100644
+--- a/tests/system/GameTestAccess.hpp
++++ b/tests/system/GameTestAccess.hpp
+@@ -20,9 +20,10 @@ namespace pp {
+ struct GameTestAccess {
+     using State = Game::State;
+ 
+-    explicit GameTestAccess(const std::filesystem::path& save) {
++    explicit GameTestAccess(const std::filesystem::path& save,
++                            platform::Rules rules = platform::desktopRules()) {
+         std::filesystem::current_path(test::assetPath("").parent_path().parent_path());
+-        game = std::make_unique<Game>(save);
++        game = std::make_unique<Game>(save, rules);
+         tick(); // swallow the window's start-up events
+     }
+ 
+@@ -212,6 +213,36 @@ struct GameTestAccess {
+     InputManager& input() { return game->input_; }
+     void save() { game->saveGame(); }
+ 
++    // --- focus, visibility and platform rules ---
++    void windowEvent(Uint32 type) {
++        SDL_Event e{};
++        e.type = type;
++        e.window.windowID = SDL_GetWindowID(game->window_.get());
++        SDL_PushEvent(&e);
++        tick();
++    }
++    void press(SDL_Scancode sc, bool down) { // a key that stays where it is put
++        SDL_Event e{};
++        e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
++        e.key.windowID = SDL_GetWindowID(game->window_.get());
++        e.key.scancode = sc;
++        e.key.down = down;
++        SDL_PushEvent(&e);
++        tick();
++    }
++    // Events only, as a real frame handles them before any update.
++    void setBacklog(double seconds) { game->accumulator_ = seconds; }
++    double backlog() const { return game->accumulator_; }
++    void handleEventsOnly() { game->handleEvents(); }
++    SDL_WindowFlags windowFlags() const { return SDL_GetWindowFlags(game->window_.get()); }
++    SDL_Point windowSize() const {
++        SDL_Point p{};
++        SDL_GetWindowSize(game->window_.get(), &p.x, &p.y);
++        return p;
++    }
++    SDL_RendererLogicalPresentation presentation() const { return game->renderer_->presentation(); }
++    std::string message() const { return game->menuMessage_; }
++
+     // --- window, fade and HUB buttons ---
+     bool fading() const { return game->fade_.active(); }
+     SDL_Point minimumWindow() const {
+diff --git a/tests/unit/input/PlatformRulesTest.cpp b/tests/unit/input/PlatformRulesTest.cpp
+new file mode 100644
+index 0000000..377412c
+--- /dev/null
++++ b/tests/unit/input/PlatformRulesTest.cpp
+@@ -0,0 +1,26 @@
++// Unit: which keys a browser keeps for itself.
++#include "platform/Platform.hpp"
++
++#include <gtest/gtest.h>
++
++using pp::platform::isBrowserKey;
++
++TEST(PlatformRules, ModifiersAndFunctionKeysBelongToTheBrowser) {
++    for (const SDL_Scancode sc :
++         {SDL_SCANCODE_LCTRL, SDL_SCANCODE_RCTRL, SDL_SCANCODE_LALT, SDL_SCANCODE_RALT,
++          SDL_SCANCODE_LGUI, SDL_SCANCODE_RGUI, SDL_SCANCODE_F1, SDL_SCANCODE_F12})
++        EXPECT_TRUE(isBrowserKey(sc)) << sc;
++}
++
++TEST(PlatformRules, ShiftAndOrdinaryKeysStayBindable) {
++    for (const SDL_Scancode sc : {SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT, SDL_SCANCODE_SPACE,
++                                  SDL_SCANCODE_W, SDL_SCANCODE_UP, SDL_SCANCODE_P})
++        EXPECT_FALSE(isBrowserKey(sc)) << sc;
++}
++
++TEST(PlatformRules, OnlyTheBrowserAddsAPauseKey) {
++    EXPECT_EQ(pp::platform::desktopRules().extraPauseKey, SDL_SCANCODE_UNKNOWN);
++    EXPECT_TRUE(pp::platform::desktopRules().ownsWindow);
++    EXPECT_EQ(pp::platform::browserRules().extraPauseKey, SDL_SCANCODE_P);
++    EXPECT_FALSE(pp::platform::browserRules().ownsWindow);
++}
+diff --git a/tests/unit/settings/SettingsTest.cpp b/tests/unit/settings/SettingsTest.cpp
+index eff0bb6..e2e89df 100644
+--- a/tests/unit/settings/SettingsTest.cpp
++++ b/tests/unit/settings/SettingsTest.cpp
+@@ -1,5 +1,7 @@
+ #include "settings/Settings.hpp"
+ 
++#include "ui/screens/SettingsScreens.hpp"
++
+ #include <gtest/gtest.h>
+ #include <ostream>
+ 
+@@ -64,3 +66,15 @@ TEST(Settings, SanitizeLeavesFlagsAlone) {
+     EXPECT_FALSE(s.vsync);
+     EXPECT_TRUE(s.integerScaling);
+ }
++
++TEST(SettingsRows, APageOwnedWindowHasNoSizeOrVsyncRow) {
++    namespace sc = pp::screens;
++    EXPECT_EQ(sc::settingsRows(true).size(), 9u);
++    EXPECT_EQ(sc::settingsRows(false),
++              (std::vector<sc::SettingsRow>{sc::kRowMaster, sc::kRowMusic, sc::kRowSfx,
++                                            sc::kRowFullscreen, sc::kRowScaling, sc::kRowControls,
++                                            sc::kRowBack}));
++    EXPECT_EQ(sc::settingsItems(pp::Settings{}, false).size(), 7u);
++    EXPECT_EQ(sc::settingsIndex(sc::kRowControls, true), 7);
++    EXPECT_EQ(sc::settingsIndex(sc::kRowControls, false), 5);
++}
+diff --git a/web/shell.html b/web/shell.html
+new file mode 100644
+index 0000000..72db6b8
+--- /dev/null
++++ b/web/shell.html
+@@ -0,0 +1,26 @@
++<!doctype html>
++<html lang="en">
++<head>
++  <meta charset="utf-8">
++  <meta name="viewport" content="width=device-width, initial-scale=1">
++  <title>Paper Panda</title>
++  <style>
++    /* The canvas fills the window; the game letterboxes itself to 16:9 inside it. */
++    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
++    #canvas { display: block; width: 100%; height: 100%; outline: none; user-select: none; }
++    #status { position: fixed; top: 8px; left: 8px; color: #ebe1c8; font: 14px sans-serif; }
++  </style>
++</head>
++<body>
++  <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
++  <div id="status">Loading...</div>
++  <script>
++    var statusElement = document.getElementById('status');
++    var Module = {
++      canvas: document.getElementById('canvas'),
++      setStatus: function (text) { statusElement.textContent = text; }
++    };
++  </script>
++  {{{ SCRIPT }}}
++</body>
++</html>

@@ -217,3 +217,45 @@ still work.
 Known until later phases: saves are lost on reload (Phase 6); the page is Emscripten's default
 shell (Phase 7); the game still tries to size its own window, and browser key conflicts are not
 handled (Phase 4).
+
+## Results: Phase 4 (December 28, 2026)
+
+### What changed
+
+- `platform::Rules` says whether the game owns its window, whether the browser keeps some keys, and
+  which extra pause key there is. Native tests run the real `Game` with the browser's rules.
+- `web/shell.html` is a minimal page: the canvas fills the window and the game letterboxes itself
+  inside it, at the display's pixel density. Phase 7 builds the real page on top of it.
+- In the browser the game no longer sizes its window, and Settings has no **Window size** or
+  **VSync** row. VSync off would replace display-paced frames with a `setTimeout` loop. The saved
+  desktop values are left alone.
+- Hiding the window or tab now pauses a level and releases held keys, on both platforms. Time spent
+  hidden is not replayed.
+- **P** pauses and goes back like Escape in the browser, unless the player has bound P to an action.
+- Ctrl, Alt, Command/Windows and F1–F12 can't be bound in the browser. A save that binds one gets
+  that action's default back.
+- Integer scaling falls back to fit when the canvas is smaller than 640×360, instead of drawing
+  nothing.
+
+### Evidence
+
+- Native: 498 of 498 tests in GCC Debug, GCC Release, Clang Debug and GCC with ASan/UBSan.
+- Headless Chromium, using a scratch copy with temporary logging and a key that starts level 1:
+  - The canvas matched the window at 1280×720, 900×800 and 500×300 and through live resizes, with a
+    2560×1440 backing store at 2×. A click hit the right button at 1× and 2×.
+  - Arrows and Space were cancelled, held or repeated, and a page made scrollable did not move.
+  - Simulated blur and hidden-tab events paused level 1 and released a held key.
+  - A one-second key press on the HUB walked 120–124 px with animation frames paced by a timer. The
+    headless browser drew at most 60 frames a second, so 120 Hz and above were **not** exercised.
+
+### Not verified
+
+Firefox, Safari and Edge; real high-refresh and high-DPI displays; a physical trackpad; a real tab
+switch (the events were simulated); arrow diagonals in combat.
+
+### Known limits
+
+- The game cancels every key it receives, so F5, F12 and Ctrl/Command shortcuts that a page is
+  allowed to block do nothing while it has focus.
+- In-game fullscreen and browser fullscreen are not reconciled yet (Phase 7).
+- Fatal errors appear only in the browser console until Phase 7.
