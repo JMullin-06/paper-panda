@@ -1,8 +1,10 @@
 #include "ui/screens/PauseScreen.hpp"
 
+#include "platform/Platform.hpp"
+
 namespace pp::screens {
 
-std::vector<PauseEntry> pauseEntries(bool inLevel) {
+std::vector<PauseEntry> pauseEntries(bool inLevel, bool canQuit) {
     if (inLevel) {
         return {{PauseAction::Resume, "Resume"},
                 {PauseAction::Restart, "Restart from checkpoint"},
@@ -10,11 +12,16 @@ std::vector<PauseEntry> pauseEntries(bool inLevel) {
                 {PauseAction::Settings, "Settings"},
                 {PauseAction::ReturnToHub, "Return to HUB"}};
     }
-    return {{PauseAction::Resume, "Continue"},
-            {PauseAction::NewGame, "New Game"},
-            {PauseAction::Inventory, "Inventory"},
-            {PauseAction::Settings, "Settings"},
-            {PauseAction::Quit, "Quit"}};
+    std::vector<PauseEntry> entries = {{PauseAction::Resume, "Continue"},
+                                       {PauseAction::NewGame, "New Game"},
+                                       {PauseAction::Inventory, "Inventory"},
+                                       {PauseAction::Settings, "Settings"}};
+    if (canQuit) entries.push_back({PauseAction::Quit, "Quit"});
+    return entries;
+}
+
+std::vector<PauseEntry> pauseEntries(bool inLevel) {
+    return pauseEntries(inLevel, platform::canQuit());
 }
 
 std::vector<MenuItem> pauseItems(bool inLevel) {

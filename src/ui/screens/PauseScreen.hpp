@@ -22,6 +22,8 @@ struct PauseEntry {
     const char* label;
 };
 
+// The second form says whether to offer Quit; the first asks the platform.
+std::vector<PauseEntry> pauseEntries(bool inLevel, bool canQuit);
 std::vector<PauseEntry> pauseEntries(bool inLevel);
 std::vector<MenuItem> pauseItems(bool inLevel);
 // The row holding `action`, so returning from a sub-screen lands where you left (0 if absent).

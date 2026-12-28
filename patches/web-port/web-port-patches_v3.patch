@@ -1,0 +1,393 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index f8152eb..b69e012 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -170,6 +170,13 @@ add_library(paperpanda_core STATIC
+   third_party/stb/stb_image.cpp
+ )
+ 
++# Exactly one platform layer (main loop, what the player may do).
++if(EMSCRIPTEN)
++  target_sources(paperpanda_core PRIVATE src/platform/PlatformWeb.cpp)
++else()
++  target_sources(paperpanda_core PRIVATE src/platform/PlatformNative.cpp)
++endif()
++
+ # Third-party code: don't hold it to a strict warning level.
+ if(MSVC)
+   set_source_files_properties(
+diff --git a/cmake/Web.cmake b/cmake/Web.cmake
+index 84edf8a..c69a449 100644
+--- a/cmake/Web.cmake
++++ b/cmake/Web.cmake
+@@ -23,7 +23,11 @@ function(pp_configure_web_executable target)
+     -sSTACK_SIZE=1MB
+   )
+ 
+-  # Relink (and so repackage) when an asset is added, removed or edited.
++  # Relink (and so repackage) when an asset is added, removed or edited. Depending on the
++  # files alone misses removals, so also depend on a list of their names, which is only
++  # rewritten when it changes.
+   file(GLOB_RECURSE asset_files CONFIGURE_DEPENDS "${asset_dir}/*")
+-  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${asset_files})
++  set(manifest "${CMAKE_CURRENT_BINARY_DIR}/asset_manifest.txt")
++  file(CONFIGURE OUTPUT "${manifest}" CONTENT "${asset_files}\n" @ONLY)
++  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}" ${asset_files})
+ endfunction()
+diff --git a/docs/WEB_PORT_AUDIT.md b/docs/WEB_PORT_AUDIT.md
+index 6db8d02..a1bfb58 100644
+--- a/docs/WEB_PORT_AUDIT.md
++++ b/docs/WEB_PORT_AUDIT.md
+@@ -193,9 +193,27 @@ cmake --build --preset web-release
+ 
+ Output is `build-web-release/paperpanda.{html,js,wasm,data}`. `web-debug` works the same way.
+ 
+-**The page is not playable yet.** `Game::run()` is still a blocking loop, so opening it freezes
+-the tab. Phase 3 fixes that.
++Browsers will not load the game from a `file://` path, so serve the folder:
++
++```bash
++python3 -m http.server 8000 -d build-web-release   # then open http://localhost:8000/paperpanda.html
++```
+ 
+ Native presets are optional (`cmake --preset native-release`, `cmake --build --preset
+ native-release`, `ctest --preset native-release`); the existing `cmake -S . -B build` commands
+ still work.
++
++## Results: Phase 3 (December 28, 2026)
++
++- `Game::tick()` runs one frame. `Game::run()` loops on it natively, and
++  `src/platform/PlatformWeb.cpp` calls it from `emscripten_set_main_loop`.
++- The HUB menu has no **Quit** in the browser.
++- In headless Chromium, scripted key presses went HUB, boat, map, level select, then completed
++  level 1 of the Bamboo Forest and started level 2, with no console errors. The script read the
++  panda's position from a log line added to a scratch copy. Levels 2 to 5 were not played.
++- A missing data file logs `Fatal: ...` to the browser console.
++- Fixed from Phase 2: deleting an asset did not repackage `paperpanda.data`.
++
++Known until later phases: saves are lost on reload (Phase 6); the page is Emscripten's default
++shell (Phase 7); the game still tries to size its own window, and browser key conflicts are not
++handled (Phase 4).
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index 5dff837..1ab3117 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -118,7 +118,7 @@ Game::Game(std::filesystem::path savePath) {
+   hub_ = std::make_unique<hub::HubSession>(*renderer_, kHubMapPath);
+ 
+   save_ = SaveFile(savePath.empty() ? SaveFile::defaultPath() : std::move(savePath));
+-  std::fprintf(stderr, "Save file: %s\n", save_.path().string().c_str());
++  std::printf("Save file: %s\n", save_.path().string().c_str());  // information, not an error
+   const SaveFile::LoadResult loaded = save_.load();
+   if (loaded.status == SaveFile::LoadStatus::Loaded ||
+       loaded.status == SaveFile::LoadStatus::Recovered) {
+@@ -237,7 +237,7 @@ void Game::activatePause(screens::PauseAction action) {
+     case PauseAction::Inventory: openInventoryTab(screens::InvTab::Melee); break;
+     case PauseAction::Settings: enterMenu(State::Settings); break;
+     case PauseAction::ReturnToHub: enterHub(); break;
+-    case PauseAction::Quit: running_ = false; break;  // run() saves on the way out
++    case PauseAction::Quit: running_ = false; break;  // shutdown() saves on the way out
+   }
+ }
+ 
+@@ -852,30 +852,36 @@ bool Game::hasNextLevel() const {
+ // ---------------------------------------------------------------------------
+ 
+ void Game::run() {
+-  const Uint64 freq = SDL_GetPerformanceFrequency();
+-  Uint64 last = SDL_GetPerformanceCounter();
+-  double accumulator = 0.0;
+-
+-  while (running_) {
+-    const Uint64 now = SDL_GetPerformanceCounter();
+-    // Clamp to avoid the "spiral of death" after a long stall (e.g. window drag).
+-    const double frame = std::min(double(now - last) / double(freq), 0.25);
+-    last = now;
+-    accumulator += frame;
+-
+-    handleEvents();
+-    while (accumulator >= kDt) {
+-      update(static_cast<float>(kDt));
+-      input_.endTick();  // edges are consumed per update step, not per frame
+-      accumulator -= kDt;
+-    }
+-
+-    // When gameplay is frozen (or in a menu), stop interpolating.
+-    float alpha = static_cast<float>(accumulator / kDt);
+-    if (state_ != State::Playing || hitStop_ > 0.f) alpha = 1.f;
+-    updateCamera(alpha, static_cast<float>(frame));
+-    render(alpha);
++  while (tick()) {
+   }
++  shutdown();
++}
++
++bool Game::tick() {
++  const Uint64 now = SDL_GetPerformanceCounter();
++  const Uint64 last = lastCounter_.value_or(now);
++  lastCounter_ = now;
++  // Clamp to avoid the "spiral of death" after a long stall (e.g. window drag).
++  const double frame =
++      std::min(double(now - last) / double(SDL_GetPerformanceFrequency()), 0.25);
++  accumulator_ += frame;
++
++  handleEvents();
++  while (accumulator_ >= kDt) {
++    update(static_cast<float>(kDt));
++    input_.endTick();  // edges are consumed per update step, not per frame
++    accumulator_ -= kDt;
++  }
++
++  // When gameplay is frozen (or in a menu), stop interpolating.
++  float alpha = static_cast<float>(accumulator_ / kDt);
++  if (state_ != State::Playing || hitStop_ > 0.f) alpha = 1.f;
++  updateCamera(alpha, static_cast<float>(frame));
++  render(alpha);
++  return running_;
++}
++
++void Game::shutdown() {
+   if (saveDirty_) saveGame();
+ }
+ 
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index 17724f9..6198d03 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -48,7 +48,13 @@ class Game {
+     Game(const Game&) = delete;
+     Game& operator=(const Game&) = delete;
+ 
++    // Runs frames until the player quits, then saves. Blocks, so desktop only.
+     void run();
++    // One frame: input, however many fixed updates are due, then drawing. False once the player
++    // has quit. The browser build calls this once per animation frame.
++    bool tick();
++    // Writes anything unsaved. Call after the last tick().
++    void shutdown();
+ 
+   private:
+     friend struct GameTestAccess; // tests/system drives the real screens through this
+@@ -210,6 +216,8 @@ class Game {
+     float toastTime_ = 0.f;   // "checkpoint reached" message timer
+     float messageTime_ = 0.f; // menu error message timer
+     bool running_ = true;
++    std::optional<Uint64> lastCounter_; // when the previous tick() ran
++    double accumulator_ = 0.0;          // time not yet simulated (seconds)
+     bool debugOverlay_ = false; // F1 in Debug builds
+     bool debugBoxes_ = false;
+ };
+diff --git a/src/main.cpp b/src/main.cpp
+index 2c544e5..ea35f73 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -1,15 +1,3 @@
+-#include "core/Game.hpp"
++#include "platform/Platform.hpp"
+ 
+-#include <cstdio>
+-#include <exception>
+-
+-int main() {
+-    try {
+-        pp::Game game;
+-        game.run();
+-    } catch (const std::exception& e) {
+-        std::fprintf(stderr, "Fatal: %s\n", e.what());
+-        return 1;
+-    }
+-    return 0;
+-}
+\ No newline at end of file
++int main() { return pp::platform::runGame(); }
+diff --git a/src/platform/Platform.hpp b/src/platform/Platform.hpp
+new file mode 100644
+index 0000000..50cd852
+--- /dev/null
++++ b/src/platform/Platform.hpp
+@@ -0,0 +1,13 @@
++#pragma once
++// What differs between the desktop game and the browser build. CMake compiles exactly one of
++// PlatformNative.cpp or PlatformWeb.cpp, so game code needs no platform #ifdefs.
++namespace pp::platform {
++
++// Whether the player can close the game from inside it. A web page cannot close itself.
++bool canQuit();
++
++// Creates the game and runs its frames; main() returns the result. On the desktop this returns
++// when the player quits. In the browser it returns at once and the frames carry on afterwards.
++int runGame();
++
++} // namespace pp::platform
+diff --git a/src/platform/PlatformNative.cpp b/src/platform/PlatformNative.cpp
+new file mode 100644
+index 0000000..0877208
+--- /dev/null
++++ b/src/platform/PlatformNative.cpp
+@@ -0,0 +1,23 @@
++#include "platform/Platform.hpp"
++
++#include "core/Game.hpp"
++
++#include <cstdio>
++#include <exception>
++
++namespace pp::platform {
++
++bool canQuit() { return true; }
++
++int runGame() {
++    try {
++        Game game;
++        game.run();
++    } catch (const std::exception& e) {
++        std::fprintf(stderr, "Fatal: %s\n", e.what());
++        return 1;
++    }
++    return 0;
++}
++
++} // namespace pp::platform
+diff --git a/src/platform/PlatformWeb.cpp b/src/platform/PlatformWeb.cpp
+new file mode 100644
+index 0000000..2719ccc
+--- /dev/null
++++ b/src/platform/PlatformWeb.cpp
+@@ -0,0 +1,48 @@
++#include "platform/Platform.hpp"
++
++#include "core/Game.hpp"
++
++#include <emscripten.h>
++
++#include <cstdio>
++#include <exception>
++#include <memory>
++
++namespace pp::platform {
++namespace {
++
++// Outlives main(), which returns as soon as the frame callback is registered.
++std::unique_ptr<Game> game;
++
++// stderr is the browser console's error stream.
++void fail(const char* what) { std::fprintf(stderr, "Fatal: %s\n", what); }
++
++// One requestAnimationFrame callback.
++void frame() {
++    try {
++        if (game->tick()) return;
++        game->shutdown();
++    } catch (const std::exception& e) {
++        fail(e.what());
++    }
++    emscripten_cancel_main_loop();
++    game.reset();
++}
++
++} // namespace
++
++bool canQuit() { return false; }
++
++int runGame() {
++    try {
++        game = std::make_unique<Game>();
++    } catch (const std::exception& e) {
++        fail(e.what());
++        return 1;
++    }
++    // 0 fps: follow the display. false: return normally instead of unwinding the stack.
++    emscripten_set_main_loop(frame, 0, false);
++    return 0;
++}
++
++} // namespace pp::platform
+diff --git a/src/ui/screens/PauseScreen.cpp b/src/ui/screens/PauseScreen.cpp
+index 96f78cf..7c07d47 100644
+--- a/src/ui/screens/PauseScreen.cpp
++++ b/src/ui/screens/PauseScreen.cpp
+@@ -1,8 +1,10 @@
+ #include "ui/screens/PauseScreen.hpp"
+ 
++#include "platform/Platform.hpp"
++
+ namespace pp::screens {
+ 
+-std::vector<PauseEntry> pauseEntries(bool inLevel) {
++std::vector<PauseEntry> pauseEntries(bool inLevel, bool canQuit) {
+     if (inLevel) {
+         return {{PauseAction::Resume, "Resume"},
+                 {PauseAction::Restart, "Restart from checkpoint"},
+@@ -10,11 +12,16 @@ std::vector<PauseEntry> pauseEntries(bool inLevel) {
+                 {PauseAction::Settings, "Settings"},
+                 {PauseAction::ReturnToHub, "Return to HUB"}};
+     }
+-    return {{PauseAction::Resume, "Continue"},
+-            {PauseAction::NewGame, "New Game"},
+-            {PauseAction::Inventory, "Inventory"},
+-            {PauseAction::Settings, "Settings"},
+-            {PauseAction::Quit, "Quit"}};
++    std::vector<PauseEntry> entries = {{PauseAction::Resume, "Continue"},
++                                       {PauseAction::NewGame, "New Game"},
++                                       {PauseAction::Inventory, "Inventory"},
++                                       {PauseAction::Settings, "Settings"}};
++    if (canQuit) entries.push_back({PauseAction::Quit, "Quit"});
++    return entries;
++}
++
++std::vector<PauseEntry> pauseEntries(bool inLevel) {
++    return pauseEntries(inLevel, platform::canQuit());
+ }
+ 
+ std::vector<MenuItem> pauseItems(bool inLevel) {
+diff --git a/src/ui/screens/PauseScreen.hpp b/src/ui/screens/PauseScreen.hpp
+index 1ed6145..6a7413a 100644
+--- a/src/ui/screens/PauseScreen.hpp
++++ b/src/ui/screens/PauseScreen.hpp
+@@ -22,6 +22,8 @@ struct PauseEntry {
+     const char* label;
+ };
+ 
++// The second form says whether to offer Quit; the first asks the platform.
++std::vector<PauseEntry> pauseEntries(bool inLevel, bool canQuit);
+ std::vector<PauseEntry> pauseEntries(bool inLevel);
+ std::vector<MenuItem> pauseItems(bool inLevel);
+ // The row holding `action`, so returning from a sub-screen lands where you left (0 if absent).
+diff --git a/tests/system/MenuNavigationTest.cpp b/tests/system/MenuNavigationTest.cpp
+index d20e634..3891844 100644
+--- a/tests/system/MenuNavigationTest.cpp
++++ b/tests/system/MenuNavigationTest.cpp
+@@ -117,6 +117,14 @@ TEST_F(HubFlow, QuitEndsTheGame) {
+     EXPECT_FALSE(g.running());
+ }
+ 
++// The desktop loop and the browser's frame callback both stop on tick()'s answer.
++TEST_F(HubFlow, TickAsksForMoreFramesUntilThePlayerQuits) {
++    EXPECT_TRUE(g.game->tick());
++    g.openMenu();
++    g.click("Quit");
++    EXPECT_FALSE(g.game->tick());
++}
++
+ TEST_F(HubFlow, YouKeepYourPlaceAcrossTheMenu) {
+     const SDL_FPoint start = g.hubFeet();
+     g.hold(SDL_SCANCODE_S, 20);
+diff --git a/tests/unit/ui/PauseScreenTest.cpp b/tests/unit/ui/PauseScreenTest.cpp
+index 59cd8c6..16c9ea1 100644
+--- a/tests/unit/ui/PauseScreenTest.cpp
++++ b/tests/unit/ui/PauseScreenTest.cpp
+@@ -24,6 +24,13 @@ TEST(PauseScreen, TheHubMenuHasTheFourOptionsPlusQuit) {
+               (std::vector<std::string>{"Continue", "New Game", "Inventory", "Settings", "Quit"}));
+ }
+ 
++TEST(PauseScreen, WhereTheGameCannotCloseTheHubMenuHasNoQuit) {
++    std::vector<std::string> rows;
++    for (const auto& entry : screens::pauseEntries(false, false)) rows.emplace_back(entry.label);
++    EXPECT_EQ(rows,
++              (std::vector<std::string>{"Continue", "New Game", "Inventory", "Settings"}));
++}
++
+ TEST(PauseScreen, TheLevelMenuCannotStartANewGame) {
+     for (const auto& e : screens::pauseEntries(true))
+         EXPECT_NE(e.action, PauseAction::NewGame);
+         

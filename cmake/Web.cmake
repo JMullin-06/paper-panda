@@ -23,7 +23,11 @@ function(pp_configure_web_executable target)
     -sSTACK_SIZE=1MB
   )
 
-  # Relink (and so repackage) when an asset is added, removed or edited.
+  # Relink (and so repackage) when an asset is added, removed or edited. Depending on the
+  # files alone misses removals, so also depend on a list of their names, which is only
+  # rewritten when it changes.
   file(GLOB_RECURSE asset_files CONFIGURE_DEPENDS "${asset_dir}/*")
-  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${asset_files})
+  set(manifest "${CMAKE_CURRENT_BINARY_DIR}/asset_manifest.txt")
+  file(CONFIGURE OUTPUT "${manifest}" CONTENT "${asset_files}\n" @ONLY)
+  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}" ${asset_files})
 endfunction()

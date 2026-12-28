@@ -117,6 +117,14 @@ TEST_F(HubFlow, QuitEndsTheGame) {
     EXPECT_FALSE(g.running());
 }
 
+// The desktop loop and the browser's frame callback both stop on tick()'s answer.
+TEST_F(HubFlow, TickAsksForMoreFramesUntilThePlayerQuits) {
+    EXPECT_TRUE(g.game->tick());
+    g.openMenu();
+    g.click("Quit");
+    EXPECT_FALSE(g.game->tick());
+}
+
 TEST_F(HubFlow, YouKeepYourPlaceAcrossTheMenu) {
     const SDL_FPoint start = g.hubFeet();
     g.hold(SDL_SCANCODE_S, 20);

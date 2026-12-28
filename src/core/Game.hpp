@@ -48,7 +48,13 @@ class Game {
     Game(const Game&) = delete;
     Game& operator=(const Game&) = delete;
 
+    // Runs frames until the player quits, then saves. Blocks, so desktop only.
     void run();
+    // One frame: input, however many fixed updates are due, then drawing. False once the player
+    // has quit. The browser build calls this once per animation frame.
+    bool tick();
+    // Writes anything unsaved. Call after the last tick().
+    void shutdown();
 
   private:
     friend struct GameTestAccess; // tests/system drives the real screens through this
@@ -210,6 +216,8 @@ class Game {
     float toastTime_ = 0.f;   // "checkpoint reached" message timer
     float messageTime_ = 0.f; // menu error message timer
     bool running_ = true;
+    std::optional<Uint64> lastCounter_; // when the previous tick() ran
+    double accumulator_ = 0.0;          // time not yet simulated (seconds)
     bool debugOverlay_ = false; // F1 in Debug builds
     bool debugBoxes_ = false;
 };

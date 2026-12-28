@@ -24,6 +24,13 @@ TEST(PauseScreen, TheHubMenuHasTheFourOptionsPlusQuit) {
               (std::vector<std::string>{"Continue", "New Game", "Inventory", "Settings", "Quit"}));
 }
 
+TEST(PauseScreen, WhereTheGameCannotCloseTheHubMenuHasNoQuit) {
+    std::vector<std::string> rows;
+    for (const auto& entry : screens::pauseEntries(false, false)) rows.emplace_back(entry.label);
+    EXPECT_EQ(rows,
+              (std::vector<std::string>{"Continue", "New Game", "Inventory", "Settings"}));
+}
+
 TEST(PauseScreen, TheLevelMenuCannotStartANewGame) {
     for (const auto& e : screens::pauseEntries(true))
         EXPECT_NE(e.action, PauseAction::NewGame);

@@ -118,7 +118,7 @@ Game::Game(std::filesystem::path savePath) {
   hub_ = std::make_unique<hub::HubSession>(*renderer_, kHubMapPath);
 
   save_ = SaveFile(savePath.empty() ? SaveFile::defaultPath() : std::move(savePath));
-  std::fprintf(stderr, "Save file: %s\n", save_.path().string().c_str());
+  std::printf("Save file: %s\n", save_.path().string().c_str());  // information, not an error
   const SaveFile::LoadResult loaded = save_.load();
   if (loaded.status == SaveFile::LoadStatus::Loaded ||
       loaded.status == SaveFile::LoadStatus::Recovered) {
@@ -237,7 +237,7 @@ void Game::activatePause(screens::PauseAction action) {
     case PauseAction::Inventory: openInventoryTab(screens::InvTab::Melee); break;
     case PauseAction::Settings: enterMenu(State::Settings); break;
     case PauseAction::ReturnToHub: enterHub(); break;
-    case PauseAction::Quit: running_ = false; break;  // run() saves on the way out
+    case PauseAction::Quit: running_ = false; break;  // shutdown() saves on the way out
   }
 }
 
@@ -852,30 +852,36 @@ bool Game::hasNextLevel() const {
 // ---------------------------------------------------------------------------
 
 void Game::run() {
-  const Uint64 freq = SDL_GetPerformanceFrequency();
-  Uint64 last = SDL_GetPerformanceCounter();
-  double accumulator = 0.0;
-
-  while (running_) {
-    const Uint64 now = SDL_GetPerformanceCounter();
-    // Clamp to avoid the "spiral of death" after a long stall (e.g. window drag).
-    const double frame = std::min(double(now - last) / double(freq), 0.25);
-    last = now;
-    accumulator += frame;
-
-    handleEvents();
-    while (accumulator >= kDt) {
-      update(static_cast<float>(kDt));
-      input_.endTick();  // edges are consumed per update step, not per frame
-      accumulator -= kDt;
-    }
-
-    // When gameplay is frozen (or in a menu), stop interpolating.
-    float alpha = static_cast<float>(accumulator / kDt);
-    if (state_ != State::Playing || hitStop_ > 0.f) alpha = 1.f;
-    updateCamera(alpha, static_cast<float>(frame));
-    render(alpha);
+  while (tick()) {
   }
+  shutdown();
+}
+
+bool Game::tick() {
+  const Uint64 now = SDL_GetPerformanceCounter();
+  const Uint64 last = lastCounter_.value_or(now);
+  lastCounter_ = now;
+  // Clamp to avoid the "spiral of death" after a long stall (e.g. window drag).
+  const double frame =
+      std::min(double(now - last) / double(SDL_GetPerformanceFrequency()), 0.25);
+  accumulator_ += frame;
+
+  handleEvents();
+  while (accumulator_ >= kDt) {
+    update(static_cast<float>(kDt));
+    input_.endTick();  // edges are consumed per update step, not per frame
+    accumulator_ -= kDt;
+  }
+
+  // When gameplay is frozen (or in a menu), stop interpolating.
+  float alpha = static_cast<float>(accumulator_ / kDt);
+  if (state_ != State::Playing || hitStop_ > 0.f) alpha = 1.f;
+  updateCamera(alpha, static_cast<float>(frame));
+  render(alpha);
+  return running_;
+}
+
+void Game::shutdown() {
   if (saveDirty_) saveGame();
 }
 

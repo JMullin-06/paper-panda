@@ -193,9 +193,27 @@ cmake --build --preset web-release
 
 Output is `build-web-release/paperpanda.{html,js,wasm,data}`. `web-debug` works the same way.
 
-**The page is not playable yet.** `Game::run()` is still a blocking loop, so opening it freezes
-the tab. Phase 3 fixes that.
+Browsers will not load the game from a `file://` path, so serve the folder:
+
+```bash
+python3 -m http.server 8000 -d build-web-release   # then open http://localhost:8000/paperpanda.html
+```
 
 Native presets are optional (`cmake --preset native-release`, `cmake --build --preset
 native-release`, `ctest --preset native-release`); the existing `cmake -S . -B build` commands
 still work.
+
+## Results: Phase 3 (December 28, 2026)
+
+- `Game::tick()` runs one frame. `Game::run()` loops on it natively, and
+  `src/platform/PlatformWeb.cpp` calls it from `emscripten_set_main_loop`.
+- The HUB menu has no **Quit** in the browser.
+- In headless Chromium, scripted key presses went HUB, boat, map, level select, then completed
+  level 1 of the Bamboo Forest and started level 2, with no console errors. The script read the
+  panda's position from a log line added to a scratch copy. Levels 2 to 5 were not played.
+- A missing data file logs `Fatal: ...` to the browser console.
+- Fixed from Phase 2: deleting an asset did not repackage `paperpanda.data`.
+
+Known until later phases: saves are lost on reload (Phase 6); the page is Emscripten's default
+shell (Phase 7); the game still tries to size its own window, and browser key conflicts are not
+handled (Phase 4).

@@ -170,6 +170,13 @@ add_library(paperpanda_core STATIC
   third_party/stb/stb_image.cpp
 )
 
+# Exactly one platform layer (main loop, what the player may do).
+if(EMSCRIPTEN)
+  target_sources(paperpanda_core PRIVATE src/platform/PlatformWeb.cpp)
+else()
+  target_sources(paperpanda_core PRIVATE src/platform/PlatformNative.cpp)
+endif()
+
 # Third-party code: don't hold it to a strict warning level.
 if(MSVC)
   set_source_files_properties(
