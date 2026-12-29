@@ -259,3 +259,44 @@ switch (the events were simulated); arrow diagonals in combat.
   allowed to block do nothing while it has focus.
 - In-game fullscreen and browser fullscreen are not reconciled yet (Phase 7).
 - Fatal errors appear only in the browser console until Phase 7.
+
+## Results: Phase 5 (December 28, 2026)
+
+### What changed
+
+- The web build resumes audio from inside key, pointer and touch events. SDL 3.2.8 only retries
+  from a timer on browsers that report `navigator.userActivation`, and never retries once audio
+  has started, so audio suspended later stayed silent.
+- If the browser cannot create an `AudioContext`, the game now starts without sound. Before, a
+  constructor that threw stopped the game from starting.
+- No build changes were needed for assets. The buffer stays at SDL's default of 2048 frames.
+
+### Evidence
+
+Headless Chromium, served from a `/deep/sub/path/` URL:
+
+- All 148 files under `assets/` are in `paperpanda.data`, byte for byte. No request returned 404
+  or higher (favicon ignored) and the console showed no missing-file warnings.
+- Blocked autoplay was simulated (context starts suspended, `resume()` refused outside an input
+  event). Before the fix it stayed suspended after a key press; after it, audio played.
+- A context suspended during play resumed on the next key press.
+- With no Web Audio, or a constructor that throws, the game started and logged one audio error.
+- In a temporary instrumented copy, levels 1 to 5 loaded in 4 to 11 ms. The menu, forest and boss
+  tracks were requested (the boss by moving the panda into its arena), pausing lowered the music
+  level to about 30%, and zero music or master volume was silent.
+- Buffer: at 60 frames a second no audio blocks were dropped, level loads included. At about
+  30 frames a second (software rendering), roughly 10% were late with 2048 frames and 2 to 3%
+  with 4096. 4096 would delay every sound effect by about another 45 ms.
+
+### Not verified
+
+Nothing was listened to: output was measured as signal level. Firefox, Safari (including the real
+autoplay rule simulated above), Edge and physical audio hardware were not tried.
+
+### Known limits
+
+- If slow machines crackle, set `SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES` to `2048` before opening
+  audio on the web (SDL doubles it).
+- Music keeps playing while the tab is hidden.
+- The resume code uses SDL's internal `Module.SDL3.audioContext`. Check it when updating SDL.
+- The browser warns that `ScriptProcessorNode`, which SDL uses, is deprecated.

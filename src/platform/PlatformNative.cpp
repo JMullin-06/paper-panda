@@ -11,6 +11,8 @@ Rules rules() { return desktopRules(); }
 
 bool canQuit() { return true; }
 
+bool audioUsable() { return true; } // SDL reports its own failures
+
 int runGame() {
     try {
         Game game;

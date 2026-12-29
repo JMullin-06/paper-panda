@@ -1,4 +1,6 @@
 #include "audio/AudioManager.hpp"
+
+#include "platform/Platform.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -84,6 +86,10 @@ bool AudioManager::init(const std::filesystem::path& soundsFile) {
     return false;
   }
 
+  if (!platform::audioUsable()) {
+    warn("no audio output is available; running without sound");
+    return false;
+  }
   if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
     warn(std::string("audio subsystem failed: ") + SDL_GetError() + "; running without sound");
     return false;

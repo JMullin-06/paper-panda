@@ -35,6 +35,10 @@ Rules rules();
 // Whether the player can close the game from inside it. A web page cannot close itself.
 bool canQuit();
 
+// Whether opening audio is safe. A browser can refuse to create its audio context by throwing,
+// which SDL does not catch and which would stop the game from starting.
+bool audioUsable();
+
 // Creates the game and runs its frames; main() returns the result. On the desktop this returns
 // when the player quits. In the browser it returns at once and the frames carry on afterwards.
 int runGame();
