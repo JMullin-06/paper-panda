@@ -69,7 +69,7 @@ test('walks to the boat and starts level 1', async ({ page }) => {
 
 test('says so when the game cannot be downloaded', async ({ page }) => {
   await page.route('**/paperpanda.wasm', (route) => route.abort());
-  await page.goto('paperpanda.html');
+  await page.goto(game.ENTRY);
   await expect(page.locator('#error')).toBeVisible();
   await expect(page.locator('#play')).toBeHidden();
 });

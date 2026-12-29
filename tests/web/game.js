@@ -1,11 +1,14 @@
 // Drives the page the way a player does. Nothing here needs a hook inside the game.
 
+// PP_URL is a deployed site. Otherwise serve.js serves a local folder.
+const ENTRY = process.env.PP_URL ? './' : require('./serve').entry;
+
 // Long enough for the game to see a press on a slow, software-rendered browser.
 const HOLD_MS = 120;
 const SETTLE_MS = 400;
 
 async function open(page) {
-  await page.goto('paperpanda.html');
+  await page.goto(ENTRY);
   await page.locator('#play').waitFor({ state: 'visible', timeout: 60_000 });
 }
 
@@ -63,4 +66,4 @@ function readSave(page) {
   }));
 }
 
-module.exports = { open, play, press, hold, openSettings, startFirstLevel, readSave };
+module.exports = { ENTRY, open, play, press, hold, openSettings, startFirstLevel, readSave };

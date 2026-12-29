@@ -1,6 +1,10 @@
 // The page around the game: loading, the Play button, fullscreen and errors. Loaded before the
 // game's script, because it creates the Module object that script reads.
 var Module = (function () {
+  // The folder this script was loaded from. The .wasm and .data files are next to it, which in a
+  // packaged site (cmake/PackageWeb.cmake) is not the folder the page is in.
+  var assetFolder = new URL('.', document.currentScript.src).href;
+
   function byId(id) { return document.getElementById(id); }
 
   var canvas = byId('canvas');
@@ -170,6 +174,7 @@ var Module = (function () {
   }
 
   return {
+    locateFile: function (path) { return assetFolder + path; },
     canvas: canvas,
 
     preRun: [function () {

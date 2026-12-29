@@ -37,7 +37,8 @@ npx playwright test --project=chromium
 npm run profile                        # size, load, frame cost, memory; -- --cpu=4 slows the CPU
 ```
 
-`PP_WEB_DIR` tests another build folder, and `PP_CHROMIUM` uses an installed Chromium.
+`PP_WEB_DIR` tests another build folder (such as the packaged `dist/`), `PP_URL` tests a deployed
+site, and `PP_CHROMIUM` uses an installed Chromium.
 
 The walk to the boat is timed, not steered, so moving the boat or the HUB's starting spot, or
 changing walking speed, breaks "walks to the boat and starts level 1". The settings test expects

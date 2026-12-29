@@ -1,6 +1,10 @@
 const { defineConfig, devices } = require('@playwright/test');
 
+const { entry } = require('./serve');
+
 const port = 8123;
+// PP_URL tests a deployed site instead of a local build, e.g. https://user.github.io/paper-panda/
+const deployed = process.env.PP_URL && process.env.PP_URL.replace(/\/?$/, '/');
 // Point at an already installed Chromium instead of the one Playwright downloads.
 const launchOptions = process.env.PP_CHROMIUM ? { executablePath: process.env.PP_CHROMIUM } : {};
 
@@ -12,13 +16,13 @@ module.exports = defineConfig({
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
-    baseURL: `http://127.0.0.1:${port}/game/`,
+    baseURL: deployed || `http://127.0.0.1:${port}/game/`,
     viewport: { width: 1280, height: 800 },
     trace: 'retain-on-failure',
   },
-  webServer: {
+  webServer: deployed ? undefined : {
     command: `node serve.js ${port}`,
-    url: `http://127.0.0.1:${port}/game/paperpanda.html`,
+    url: `http://127.0.0.1:${port}/game/${entry === './' ? '' : entry}`,
     reuseExistingServer: !process.env.CI,
   },
   projects: [

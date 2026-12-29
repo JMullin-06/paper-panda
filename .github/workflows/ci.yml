@@ -197,7 +197,7 @@ jobs:
         run: emcmake cmake --preset web-release
 
       - name: Build
-        run: cmake --build --preset web-release
+        run: cmake --build --preset web-release --target paperpanda dist
 
       - uses: actions/upload-artifact@v4
         with:
@@ -205,6 +205,12 @@ jobs:
           path: |
             build-web-release/paperpanda.*
             build-web-release/shell.*
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: dist
           if-no-files-found: error
 
   web-test:
@@ -229,6 +235,11 @@ jobs:
           name: web-build
           path: build-web-release
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: dist
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -246,6 +257,13 @@ jobs:
           else
             xvfb-run -a npx playwright test --project=${{ matrix.browser }} --headed
           fi
+
+      # The packaged site, as deployed.
+      - name: Smoke test dist/
+        if: matrix.browser == 'chromium'
+        run: npx playwright test --project=chromium
+        env:
+          PP_WEB_DIR: ${{ github.workspace }}/dist
 
       - uses: actions/upload-artifact@v4
         if: failure()

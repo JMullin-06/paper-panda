@@ -47,4 +47,15 @@ function(pp_configure_web_executable target)
   file(CONFIGURE OUTPUT "${manifest}" CONTENT "${asset_files}\n" @ONLY)
   set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}" "${shell}" "${pre_js}"
     ${page_files} ${asset_files})
+
+    # A static site in dist/, ready to upload (see docs/WEB.md). Not part of the default build.
+    add_custom_target(dist
+        COMMAND "${CMAKE_COMMAND}"
+            "-DPP_BUILD_DIR=$<TARGET_FILE_DIR:${target}>"
+            "-DPP_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
+            "-DPP_DIST_DIR=${PROJECT_SOURCE_DIR}/dist"
+            -P "${PROJECT_SOURCE_DIR}/cmake/PackageWeb.cmake"
+        COMMENT "Packaging dist/"
+        VERBATIM)
+    add_dependencies(dist ${target})
 endfunction()

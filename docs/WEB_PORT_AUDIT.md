@@ -427,3 +427,41 @@ about real hardware**; the game's own cost per frame is the more useful figure.
   (Phase 9).
 - WebAssembly memory stayed at 17.4 MB through 21 visits to level 1. The JavaScript heap went from
   2.7 to 3.0 MB.
+
+## Results: Phase 9 (December 28, 2026)
+
+### What changed
+
+- `cmake --build --preset web-release --target dist` writes a static site to `dist/`
+  (`cmake/PackageWeb.cmake`): `index.html`, and everything else in `build/<hash>/`.
+- `web/shell.js` sets `locateFile`, so the `.wasm` and `.data` load from the script's folder.
+- Cache rules for Netlify and Cloudflare Pages (`web/host/_headers`) and Vercel
+  (`web/host/vercel.json`); a manually started GitHub Pages workflow.
+- CI packages `dist/` and runs the Chromium smoke test against it as well.
+- The smoke tests accept a packaged folder (`PP_WEB_DIR`) or a deployed site (`PP_URL`).
+- New `README.md` and `docs/WEB.md`.
+
+### Evidence
+
+- Clean clone: `dist` built with the documented commands and Emscripten 4.0.9; native-release
+  preset, 513/513 tests passed.
+- Chromium smoke tests, 5/5 each: unpackaged build, `dist/` under `/game/`, and `dist/` served by
+  `wrangler pages dev` (Cloudflare's local emulator) through `PP_URL`.
+- In that emulator: `.wasm` was `application/wasm` with Brotli; files under `build/` were
+  `immutable`; `index.html` was revalidated; `.data` was not compressed.
+- Redeploy over the same address with a changed file: the new folder loaded, with no failed
+  requests, and the saved volume was kept. In 5 of 6 runs a further change was also saved; in the
+  first run the value stayed at the old setting. The cause was not found (a missed key press is the
+  likely one).
+
+### Not verified
+
+- **No public deployment.** No host account was available, so the phase's "done when" is open.
+- The GitHub Pages workflow and the CI changes have not run.
+- Netlify and Vercel config and CLI commands, and compression on any real host.
+- Firefox and WebKit against `dist/`.
+
+### Known limits
+
+- On GitHub Pages `index.html` may be cached briefly after a release and point at removed files.
+- A page left open across a release has already loaded its files; no update prompt is shown.
