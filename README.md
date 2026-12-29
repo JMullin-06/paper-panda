@@ -5,6 +5,10 @@ Emscripten, as a static web page for desktop browsers with a keyboard and mouse 
 
 ## Play in a browser
 
+Go here: https://07d8d988.paper-panda.pages.dev
+
+OR
+
 With the [Emscripten SDK](docs/WEB.md#1-set-up-the-tools) active:
 
 ```bash

@@ -32,3 +32,6 @@ playwright-report/
 
 # Personal CMake presets
 CMakeUserPresets.json
+
+# Cloudflare Wrangler
+.wrangler/
