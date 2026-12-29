@@ -3,16 +3,37 @@ const game = require('./game');
 
 // Every test fails on a console error, an uncaught exception or a failed download.
 let problems;
+
 test.beforeEach(({ page }) => {
   problems = [];
+
+  // Firefox can report this browser-generated error when an old page
+  // is torn down during navigation or reload. It is not a game exception.
+  const isNavigationError = (message) =>
+    message.includes('InvalidStateError: Navigated away from page');
+
   page.on('console', (message) => {
-    if (message.type() === 'error') problems.push(message.text());
+    if (
+      message.type() === 'error' &&
+      !isNavigationError(message.text())
+    ) {
+      problems.push(message.text());
+    }
   });
-  page.on('pageerror', (error) => problems.push(error.message));
+
+  page.on('pageerror', (error) => {
+    if (!isNavigationError(error.message)) {
+      problems.push(error.message);
+    }
+  });
+
   page.on('response', (response) => {
-    if (response.status() >= 400) problems.push(`${response.status()} ${response.url()}`);
+    if (response.status() >= 400) {
+      problems.push(`${response.status()} ${response.url()}`);
+    }
   });
 });
+
 
 const savedVolume = async (page) => (await game.readSave(page))?.settings.masterVolume;
 
