@@ -1,0 +1,784 @@
+diff --git a/cmake/Web.cmake b/cmake/Web.cmake
+index ff821ad..038d6dd 100644
+--- a/cmake/Web.cmake
++++ b/cmake/Web.cmake
+@@ -18,6 +18,13 @@ function(pp_configure_web_executable target)
+   # The page around the canvas. It decides how big the game is; the game follows.
+   set(shell "${PROJECT_SOURCE_DIR}/web/shell.html")
+ 
++  # Its stylesheet and script, served beside it.
++  set(page_files "${PROJECT_SOURCE_DIR}/web/shell.css" "${PROJECT_SOURCE_DIR}/web/shell.js")
++  add_custom_command(TARGET ${target} POST_BUILD
++    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${page_files} "$<TARGET_FILE_DIR:${target}>"
++    VERBATIM
++  )
++
+   # Loads the saved files from browser storage before the game starts, and writes them back.
+   set(pre_js "${PROJECT_SOURCE_DIR}/web/pre.js")
+ 
+@@ -38,5 +45,6 @@ function(pp_configure_web_executable target)
+   file(GLOB_RECURSE asset_files CONFIGURE_DEPENDS "${asset_dir}/*")
+   set(manifest "${CMAKE_CURRENT_BINARY_DIR}/asset_manifest.txt")
+   file(CONFIGURE OUTPUT "${manifest}" CONTENT "${asset_files}\n" @ONLY)
+-  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}" "${shell}" "${pre_js}" ${asset_files})
++  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}" "${shell}" "${pre_js}"
++    ${page_files} ${asset_files})
+ endfunction()
+diff --git a/docs/WEB_PORT_AUDIT.md b/docs/WEB_PORT_AUDIT.md
+index cef1e34..346c958 100644
+--- a/docs/WEB_PORT_AUDIT.md
++++ b/docs/WEB_PORT_AUDIT.md
+@@ -343,3 +343,45 @@ hand; progress earned by playing a level in the browser.
+ - The browser can clear site storage, and private windows drop it when closed.
+ - The database is named `/libsdl`, so other Emscripten SDL games on the same origin share it.
+ - A desktop save can't be imported into the browser.
++
++## Results: Phase 7 (December 28, 2026)
++
++### What changed
++
++- `web/shell.html`, `shell.css` and `shell.js` make the page: a 16:9 game area, loading progress,
++  a Play button, a Fullscreen button, a controls list and error messages. The build copies the
++  stylesheet and script beside `paperpanda.html`, so deploy all six files.
++- `main()` waits for the Play button, so the game starts, and opens audio, inside a click or
++  key press.
++- The page owns fullscreen. The Settings row and F11 ask it through `platform::PageScreen`. The
++  saved desktop fullscreen choice is neither applied nor changed in the browser.
++- The page stops the fullscreen event reaching SDL. When SDL saw it, the canvas stopped resizing
++  and the picture stretched on screens that are not 16:9.
++- Where the browser has Keyboard Lock, Escape goes to the game in fullscreen. Elsewhere the page
++  says to pause with P.
++- Without WebGL or WebAssembly exceptions, or from `file://`, the page explains instead of starting.
++
++### Evidence
++
++- Native: 513 of 513 tests in GCC Debug, GCC Release, Clang Debug and GCC with ASan/UBSan
++  (3 new), with no compiler warnings.
++- Web release build with Emscripten 4.0.9, in headless Chromium, served from a subpath:
++  - A slowed download moved the progress bar. Missing `.wasm`, `.data` and `.js` files, `file://`,
++    a missing `WebAssembly.Tag`, disabled WebGL and a simulated lost context each showed a message.
++  - Pressing Enter on Play started the game with a running audio context.
++  - The canvas buffer matched its on-screen size in and out of fullscreen at 1x and 2x, including
++    16:10 and wide screens.
++  - The button, the Settings row and F11 entered and left fullscreen. A saved setting survived a
++    reload.
++
++### Not verified
++
++Firefox, Safari and Edge; holding Escape under Keyboard Lock; fullscreen on a real monitor; a real
++network failure partway through a download; audible sound.
++
++### Known limits
++
++- The controls list on the page shows the default keys, not rebound ones.
++- Pixel scaling set to Integer draws at 1x with a wide border while the game area is smaller
++  than 1280x720.
++- The page hides SDL from fullscreen events. Recheck this when updating SDL.
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index 0e855a0..e185784 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -68,8 +68,10 @@ float hitStopFor(Sfx s) {
+ }
+ }  // namespace
+ 
+-Game::Game(std::filesystem::path savePath, platform::Rules rules, SaveStorage* storage)
+-    : rules_(rules), storage_(storage ? *storage : platform::saveStorage()) {
++Game::Game(std::filesystem::path savePath, platform::Rules rules, SaveStorage* storage,
++           platform::PageScreen* page)
++    : rules_(rules), storage_(storage ? *storage : platform::saveStorage()),
++      page_(page ? *page : platform::pageScreen()) {
+   if (!SDL_Init(SDL_INIT_VIDEO)) {
+     throw std::runtime_error(std::string("SDL_Init failed: ") + SDL_GetError());
+   }
+@@ -170,9 +172,13 @@ Game::~Game() {
+ 
+ void Game::applySettings() {
+   settings_.sanitize();
+-  SDL_SetWindowFullscreen(window_.get(), settings_.fullscreen);
+-  if (rules_.ownsWindow && !settings_.fullscreen) {
+-    SDL_SetWindowSize(window_.get(), settings_.windowWidth, settings_.windowHeight);
++  // In a browser, fullscreen belongs to the page and needs a key press or click, so the saved
++  // choice can't be applied at start-up. It is left alone for the desktop.
++  if (rules_.ownsWindow) {
++    SDL_SetWindowFullscreen(window_.get(), settings_.fullscreen);
++    if (!settings_.fullscreen) {
++      SDL_SetWindowSize(window_.get(), settings_.windowWidth, settings_.windowHeight);
++    }
+   }
+   // Without VSync the browser build would stop following the display's frames. The saved
+   // choice is left alone for the desktop.
+@@ -204,6 +210,23 @@ void Game::updateAudio() {
+   }
+ }
+ 
++void Game::toggleFullscreen() {
++  if (!rules_.ownsWindow) {
++    page_.setFullscreen(!page_.fullscreen());
++    return;
++  }
++  captureWindowSettings();  // remember the windowed size before going fullscreen
++  settings_.fullscreen = !settings_.fullscreen;
++  applySettings();
++  saveDirty_ = true;
++}
++
++Settings Game::shownSettings() const {
++  Settings shown = settings_;
++  if (!rules_.ownsWindow) shown.fullscreen = page_.fullscreen();
++  return shown;
++}
++
+ void Game::captureWindowSettings() {
+   if (!rules_.ownsWindow) return;  // the page's size is not the player's choice of window
+   if (SDL_GetWindowFlags(window_.get()) & SDL_WINDOW_FULLSCREEN) return;  // keep the windowed size
+@@ -322,8 +345,14 @@ void Game::startNewGame() {
+ void Game::adjustSetting(int index, int dir, bool confirm) {
+   const auto rows = screens::settingsRows(rules_.ownsWindow);
+   const screens::SettingsRow row = rows.at(static_cast<std::size_t>(index));
+-  // Remember the windowed size before going fullscreen.
+-  if (row == screens::kRowFullscreen && (dir != 0 || confirm)) captureWindowSettings();
++  if (row == screens::kRowFullscreen && (dir != 0 || confirm)) {
++    if (!rules_.ownsWindow) {  // the page's state, not a setting: nothing to save
++      page_.setFullscreen(!page_.fullscreen());
++      audio_.play(Sfx::MenuMove);
++      return;  // updateMenu redraws the row once the browser has answered
++    }
++    captureWindowSettings();  // remember the windowed size before going fullscreen
++  }
+ 
+   switch (screens::adjustSetting(settings_, row, dir, confirm)) {
+     case screens::SettingsEffect::None: return;
+@@ -509,7 +538,8 @@ void Game::enterMenu(State menuState, int selected) {
+         items = screens::shopMenu(shopSection_, progress_, items_);
+         break;
+     case State::Settings:
+-      items = screens::settingsItems(settings_, rules_.ownsWindow);
++      items = screens::settingsItems(shownSettings(), rules_.ownsWindow);
++      shownFullscreen_ = !rules_.ownsWindow && page_.fullscreen();
+       break;
+     case State::Controls:
+       items = screens::controlsItems(input_, capturing_ ? std::optional<Action>(captureAction_) : std::nullopt);
+@@ -564,6 +594,11 @@ void Game::enterMenu(State menuState, int selected) {
+ void Game::updateMenu() {
+   if (capturing_) return;  // handleEvents owns the keyboard while we wait for a key
+ 
++  // The page's button, Escape or the browser can change fullscreen under the menu.
++  if (state_ == State::Settings && !rules_.ownsWindow && shownFullscreen_ != page_.fullscreen()) {
++    enterMenu(State::Settings, menu_.selected());
++  }
++
+   // Arrow keys, Enter and Esc always work, so rebinding can never lock you out of the menus.
+   const bool back = pausePressed();
+   NavResult nav;
+@@ -971,10 +1006,7 @@ void Game::handleEvents() {
+ 
+     if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+       if (e.key.scancode == SDL_SCANCODE_F11) {
+-        captureWindowSettings();  // remember the windowed size before going fullscreen
+-        settings_.fullscreen = !settings_.fullscreen;
+-        applySettings();
+-        saveDirty_ = true;
++        toggleFullscreen();
+       }
+     }
+ 
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index f02e38d..321bc79 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -46,8 +46,9 @@ class Game {
+     // `savePath` empty: the per-user save file. Tests pass their own so it is never touched.
+     // `rules`: this build's, unless a test asks for another platform's.
+     // `storage`: where saves are kept, this build's if null. It must outlive the game.
++    // `page`: fullscreen when the page owns the window, this build's if null. Same lifetime.
+     explicit Game(std::filesystem::path savePath = {}, platform::Rules rules = platform::rules(),
+-                  SaveStorage* storage = nullptr);
++                  SaveStorage* storage = nullptr, platform::PageScreen* page = nullptr);
+     ~Game();
+     Game(const Game&) = delete;
+     Game& operator=(const Game&) = delete;
+@@ -146,6 +147,8 @@ class Game {
+     void applyAudioSettings();
+     void updateAudio();
+     void captureWindowSettings();
++    void toggleFullscreen();             // F11
++    Settings shownSettings() const;      // what the settings menu displays
+     void adjustSetting(int index, int dir, bool confirm);
+     void leaveSettings();
+     void leaveControls();
+@@ -194,6 +197,8 @@ class Game {
+     std::string toastMessage_;
+     ProgressState progress_;
+     SaveStorage& storage_;
++    platform::PageScreen& page_;
++    bool shownFullscreen_ = false; // as the settings menu last drew it
+     SaveFile save_;
+     Settings settings_;
+     bool saveDirty_ = false; // something changed since the last write
+diff --git a/src/platform/Platform.hpp b/src/platform/Platform.hpp
+index a35c00f..f889144 100644
+--- a/src/platform/Platform.hpp
++++ b/src/platform/Platform.hpp
+@@ -34,6 +34,19 @@ constexpr bool isBrowserKey(SDL_Scancode sc) {
+            (sc >= SDL_SCANCODE_F1 && sc <= SDL_SCANCODE_F12);
+ }
+ 
++// Fullscreen where the page owns the window (Rules::ownsWindow is false). The page has its own
++// button and the browser can leave fullscreen by itself, so the game asks instead of remembering.
++class PageScreen {
++  public:
++    virtual ~PageScreen() = default;
++    virtual bool fullscreen() const { return false; }
++    // A request: the browser may refuse, and answers later.
++    virtual void setFullscreen(bool) {}
++};
++
++// This build's page. Lives as long as the program.
++PageScreen& pageScreen();
++
+ // This build's rules.
+ Rules rules();
+ 
+diff --git a/src/platform/PlatformNative.cpp b/src/platform/PlatformNative.cpp
+index 9655398..c968b10 100644
+--- a/src/platform/PlatformNative.cpp
++++ b/src/platform/PlatformNative.cpp
+@@ -18,6 +18,11 @@ SaveStorage& saveStorage() {
+     return files;
+ }
+ 
++PageScreen& pageScreen() {
++    static PageScreen none; // the game owns its window, so it never asks
++    return none;
++}
++
+ int runGame() {
+     try {
+         Game game;
+diff --git a/src/platform/PlatformWeb.cpp b/src/platform/PlatformWeb.cpp
+index ca22121..e9bfd18 100644
+--- a/src/platform/PlatformWeb.cpp
++++ b/src/platform/PlatformWeb.cpp
+@@ -23,6 +23,23 @@ class BrowserStorage : public SaveStorage {
+     bool takeFailure() override { return takeSaveFailure() != 0; }
+ };
+ 
++// web/shell.js draws the page around the game. A custom page without it still runs.
++EM_JS(int, pageIsFullscreen, (), {
++    return Module['ppShell'] && Module['ppShell'].isFullscreen() ? 1 : 0;
++});
++EM_JS(void, pageSetFullscreen, (int on), {
++    if (Module['ppShell']) Module['ppShell'].setFullscreen(!!on);
++});
++EM_JS(void, pageShowFatal, (const char* what), {
++    if (Module['ppShell']) Module['ppShell'].fatal(UTF8ToString(what));
++});
++
++class BrowserScreen : public PageScreen {
++  public:
++    bool fullscreen() const override { return pageIsFullscreen() != 0; }
++    void setFullscreen(bool on) override { pageSetFullscreen(on ? 1 : 0); }
++};
++
+ // Closing a tab ends the program without warning. Being hidden is the last reliable notice.
+ EM_JS(void, installSaveFlush, (), {
+     document.addEventListener('visibilitychange', function() {
+@@ -34,8 +51,11 @@ EM_JS(void, installSaveFlush, (), {
+ // Outlives main(), which returns as soon as the frame callback is registered.
+ std::unique_ptr<Game> game;
+ 
+-// stderr is the browser console's error stream.
+-void fail(const char* what) { std::fprintf(stderr, "Fatal: %s\n", what); }
++// stderr is the browser console's error stream. The page tells the player too.
++void fail(const char* what) {
++    std::fprintf(stderr, "Fatal: %s\n", what);
++    pageShowFatal(what);
++}
+ 
+ // Browsers keep audio suspended until the player presses or clicks something, and some only
+ // let it resume from inside that event. SDL resumes from a timer, so also do it here. The
+@@ -100,6 +120,11 @@ SaveStorage& saveStorage() {
+     return storage;
+ }
+ 
++PageScreen& pageScreen() {
++    static BrowserScreen screen;
++    return screen;
++}
++
+ int runGame() {
+     try {
+         game = std::make_unique<Game>();
+diff --git a/tests/system/BrowserRulesTest.cpp b/tests/system/BrowserRulesTest.cpp
+index edd7970..92f261e 100644
+--- a/tests/system/BrowserRulesTest.cpp
++++ b/tests/system/BrowserRulesTest.cpp
+@@ -154,3 +154,68 @@ TEST(BrowserSaves, ASavedBrowserKeyGoesBackToTheDefault) {
+     EXPECT_EQ(web.input().bindings(Action::Jump),
+               std::vector<Binding>{Binding::key(SDL_SCANCODE_SPACE)});
+ }
++
++namespace {
++// The browser answers a fullscreen request later, so the test decides when.
++struct FakePage : platform::PageScreen {
++    bool full = false;
++    int requests = 0;
++    bool wanted = false;
++    bool fullscreen() const override { return full; }
++    void setFullscreen(bool on) override {
++        ++requests;
++        wanted = on;
++    }
++};
++} // namespace
++
++class BrowserFullscreen : public ::testing::Test {
++  protected:
++    test::TempDir dir;
++    FakePage page;
++    GameTestAccess g{dir / "save.json", platform::browserRules(), nullptr, &page};
++
++    void openSettings() {
++        g.key(SDL_SCANCODE_ESCAPE);
++        g.click("Settings");
++        ASSERT_EQ(g.state(), State::Settings);
++    }
++    std::string fullscreenRow() {
++        for (const auto& row : g.rows())
++            if (row.label == "Fullscreen") return row.status;
++        return "";
++    }
++};
++
++TEST_F(BrowserFullscreen, TheMenuRowAsksThePageAndShowsItsAnswer) {
++    openSettings();
++    g.click("Fullscreen");
++    EXPECT_EQ(page.requests, 1);
++    EXPECT_TRUE(page.wanted);
++    EXPECT_EQ(fullscreenRow(), "< OFF >") << "the browser has not answered";
++    page.full = true;
++    g.tick();
++    EXPECT_EQ(fullscreenRow(), "< ON >");
++    EXPECT_EQ(g.label(), "Fullscreen");
++    page.full = false; // Escape, or the page's button
++    g.tick();
++    EXPECT_EQ(fullscreenRow(), "< OFF >");
++}
++
++TEST_F(BrowserFullscreen, F11AsksThePage) {
++    g.key(SDL_SCANCODE_F11);
++    EXPECT_EQ(page.requests, 1);
++    EXPECT_TRUE(page.wanted);
++    page.full = true;
++    g.key(SDL_SCANCODE_F11);
++    EXPECT_FALSE(page.wanted);
++}
++
++TEST_F(BrowserFullscreen, TheDesktopChoiceIsLeftAlone) {
++    g.settings().fullscreen = true; // as a desktop save would have it
++    openSettings();
++    EXPECT_EQ(fullscreenRow(), "< OFF >");
++    g.click("Fullscreen");
++    g.key(SDL_SCANCODE_F11);
++    EXPECT_TRUE(g.settings().fullscreen);
++}
+diff --git a/tests/system/GameTestAccess.hpp b/tests/system/GameTestAccess.hpp
+index 9ad2ced..09aab95 100644
+--- a/tests/system/GameTestAccess.hpp
++++ b/tests/system/GameTestAccess.hpp
+@@ -22,9 +22,10 @@ struct GameTestAccess {
+ 
+     explicit GameTestAccess(const std::filesystem::path& save,
+                             platform::Rules rules = platform::desktopRules(),
+-                            SaveStorage* storage = nullptr) {
++                            SaveStorage* storage = nullptr,
++                            platform::PageScreen* page = nullptr) {
+         std::filesystem::current_path(test::assetPath("").parent_path().parent_path());
+-        game = std::make_unique<Game>(save, rules, storage);
++        game = std::make_unique<Game>(save, rules, storage, page);
+         tick(); // swallow the window's start-up events
+     }
+ 
+diff --git a/web/shell.css b/web/shell.css
+new file mode 100644
+index 0000000..82f3b27
+--- /dev/null
++++ b/web/shell.css
+@@ -0,0 +1,92 @@
++:root { color-scheme: dark; }
++* { box-sizing: border-box; }
++[hidden] { display: none !important; }
++
++html, body { margin: 0; height: 100%; }
++body {
++  display: flex;
++  flex-direction: column;
++  gap: 8px;
++  padding: 8px 12px;
++  background: #14110f;
++  color: #ebe1c8;
++  font: 14px/1.4 system-ui, sans-serif;
++}
++
++header { display: flex; align-items: center; justify-content: space-between; min-height: 34px; }
++h1 { margin: 0; font-size: 18px; }
++button {
++  padding: 6px 16px;
++  border: 1px solid #6b3f2a;
++  border-radius: 4px;
++  background: #f6eacb;
++  color: #4a2a1c;
++  font: inherit;
++  font-weight: 600;
++  cursor: pointer;
++}
++button:hover { background: #fbe196; }
++button:focus-visible, summary:focus-visible { outline: 2px solid #fbe196; outline-offset: 2px; }
++
++/* The game is the page: the stage takes all the room left, at 16:9. */
++#stage-wrap {
++  flex: 1;
++  min-height: 180px;
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  container-type: size;
++}
++#stage {
++  position: relative;
++  width: 100%;
++  max-width: calc((100vh - 110px) * 16 / 9);
++  aspect-ratio: 16 / 9;
++  background: #000;
++}
++@supports (width: 1cqh) {
++  #stage { width: min(100cqw, 100cqh * 16 / 9); max-width: none; }
++}
++#canvas { display: block; width: 100%; height: 100%; outline: none; user-select: none; }
++
++/* In fullscreen the stage fills the screen and the game letterboxes itself. */
++#stage:fullscreen { width: 100%; height: 100%; max-width: none; aspect-ratio: auto; }
++#stage:-webkit-full-screen { width: 100%; height: 100%; max-width: none; aspect-ratio: auto; }
++
++.panel {
++  position: absolute;
++  inset: 0;
++  display: flex;
++  flex-direction: column;
++  align-items: center;
++  justify-content: center;
++  gap: 10px;
++  padding: 16px;
++  text-align: center;
++  background: #241d19;
++  overflow: auto;
++}
++.panel p { margin: 0; max-width: 34em; }
++.hint { opacity: 0.75; font-size: 13px; }
++progress { width: min(320px, 80%); accent-color: #fbe196; }
++#play { padding: 10px 48px; font-size: 18px; }
++
++#notice {
++  position: absolute;
++  left: 50%;
++  top: 10px;
++  transform: translateX(-50%);
++  margin: 0;
++  padding: 6px 12px;
++  border-radius: 4px;
++  background: rgba(0, 0, 0, 0.8);
++  white-space: nowrap;
++  pointer-events: none;
++}
++
++summary { cursor: pointer; }
++dl { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 8px 0; }
++dl div { display: flex; gap: 6px; }
++dt { font-weight: 600; }
++dd { margin: 0; }
++#controls p { margin: 0; }
+diff --git a/web/shell.html b/web/shell.html
+index 72db6b8..d2aa92a 100644
+--- a/web/shell.html
++++ b/web/shell.html
+@@ -4,23 +4,54 @@
+   <meta charset="utf-8">
+   <meta name="viewport" content="width=device-width, initial-scale=1">
+   <title>Paper Panda</title>
+-  <style>
+-    /* The canvas fills the window; the game letterboxes itself to 16:9 inside it. */
+-    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+-    #canvas { display: block; width: 100%; height: 100%; outline: none; user-select: none; }
+-    #status { position: fixed; top: 8px; left: 8px; color: #ebe1c8; font: 14px sans-serif; }
+-  </style>
++  <link rel="icon" href="data:,">
++  <link rel="stylesheet" href="shell.css">
+ </head>
+ <body>
+-  <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+-  <div id="status">Loading...</div>
+-  <script>
+-    var statusElement = document.getElementById('status');
+-    var Module = {
+-      canvas: document.getElementById('canvas'),
+-      setStatus: function (text) { statusElement.textContent = text; }
+-    };
+-  </script>
++  <header>
++    <h1>Paper Panda</h1>
++    <button type="button" id="fullscreen" hidden>Fullscreen</button>
++  </header>
++
++  <main id="stage-wrap">
++    <div id="stage">
++      <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
++
++      <div id="loading" class="panel">
++        <p id="status" role="status">Loading…</p>
++        <progress id="progress" aria-label="Loading progress"></progress>
++        <button type="button" id="play" hidden>Play</button>
++        <p class="hint">Keyboard and mouse or trackpad. Progress is saved in this browser.</p>
++      </div>
++
++      <div id="error" class="panel" role="alert" hidden>
++        <p id="error-message"></p>
++        <p id="error-detail" class="hint"></p>
++        <button type="button" id="reload">Reload</button>
++      </div>
++
++      <p id="notice" role="status" hidden></p>
++    </div>
++    <noscript><p>Paper Panda needs JavaScript.</p></noscript>
++  </main>
++
++  <details id="controls">
++    <summary>Controls</summary>
++    <dl>
++      <div><dt>Move</dt><dd>W A S D</dd></div>
++      <div><dt>Jump</dt><dd>Space</dd></div>
++      <div><dt>Sprint</dt><dd>Shift</dd></div>
++      <div><dt>Attack</dt><dd>Arrow keys (two together for diagonals)</dd></div>
++      <div><dt>Weapons</dt><dd>1 2 3</dd></div>
++      <div><dt>Interact</dt><dd>E or Enter</dd></div>
++      <div><dt>Menus</dt><dd>Arrows and Enter, or click</dd></div>
++      <div><dt>Pause / back</dt><dd>Esc or P</dd></div>
++    </dl>
++    <p class="hint">Keys can be changed in the game under Settings, Controls. In fullscreen, Esc may
++      leave fullscreen, so use P to pause.</p>
++  </details>
++
++  <script src="shell.js"></script>
+   {{{ SCRIPT }}}
+ </body>
+ </html>
+diff --git a/web/shell.js b/web/shell.js
+new file mode 100644
+index 0000000..118b9d7
+--- /dev/null
++++ b/web/shell.js
+@@ -0,0 +1,204 @@
++// The page around the game: loading, the Play button, fullscreen and errors. Loaded before the
++// game's script, because it creates the Module object that script reads.
++var Module = (function () {
++  function byId(id) { return document.getElementById(id); }
++
++  var canvas = byId('canvas');
++  var stage = byId('stage');
++  var fullscreenButton = byId('fullscreen');
++  var playButton = byId('play');
++  var progress = byId('progress');
++  var statusText = byId('status');
++
++  var holding = false; // main() is waiting for the Play button
++  var started = false;
++  var failed = false;
++  var noticeTimer = null;
++  var remaining = 0; // things main() is still waiting for
++
++  // --- errors ---------------------------------------------------------------
++
++  function fatal(detail, message) {
++    if (failed) return; // the first error is the useful one
++    failed = true;
++    if (document.fullscreenElement) setFullscreen(false);
++    byId('loading').hidden = true;
++    byId('error-message').textContent = message ||
++      (started ? 'The game stopped working.' : 'The game could not be loaded.');
++    byId('error-detail').textContent = detail || '';
++    byId('error').hidden = false;
++  }
++
++  // Capture phase: a script or stylesheet that fails to download does not bubble.
++  window.addEventListener('error', function (event) {
++    var target = event.target;
++    if (target && target !== window) {
++      if (target.tagName === 'SCRIPT') fatal('Could not download ' + target.getAttribute('src'));
++      return;
++    }
++    // Once the game runs, only a crash inside WebAssembly is known to be fatal.
++    var crash = window.WebAssembly && event.error instanceof WebAssembly.RuntimeError;
++    if (!started || crash) fatal(event.message);
++  }, true);
++
++  window.addEventListener('unhandledrejection', function (event) {
++    if (!started) fatal(String(event.reason));
++  });
++
++  canvas.addEventListener('webglcontextlost', function () {
++    fatal('The browser lost the graphics context.');
++  });
++
++  byId('reload').addEventListener('click', function () { location.reload(); });
++
++  // --- fullscreen -----------------------------------------------------------
++
++  var request = stage.requestFullscreen || stage.webkitRequestFullscreen;
++  var exit = document.exitFullscreen || document.webkitExitFullscreen;
++
++  function isFullscreen() {
++    return (document.fullscreenElement || document.webkitFullscreenElement) === stage;
++  }
++
++  function notice(text) {
++    var box = byId('notice');
++    box.textContent = text;
++    box.hidden = false;
++    clearTimeout(noticeTimer);
++    noticeTimer = setTimeout(function () { box.hidden = true; }, 4000);
++  }
++
++  function refused() {
++    notice('The browser refused. Use the Fullscreen button.');
++  }
++
++  function setFullscreen(on) {
++    if (on === isFullscreen() || !request) return;
++    try {
++      var result = on ? request.call(stage) : exit.call(document);
++      if (result && result.catch) result.catch(refused);
++    } catch (error) {
++      refused();
++    }
++  }
++
++  // SDL only measures the canvas again when the window says it was resized.
++  function remeasure() {
++    window.dispatchEvent(new Event('resize'));
++  }
++
++  function focusGame() {
++    if (started && !failed) canvas.focus({ preventScroll: true });
++  }
++
++  function onFullscreenChange() {
++    var on = isFullscreen();
++    fullscreenButton.textContent = on ? 'Exit fullscreen' : 'Fullscreen';
++    var keyboard = navigator.keyboard;
++    if (on) {
++      // Where it exists (Chrome, Edge), Keyboard Lock hands Escape to the game.
++      var escapeAdvice = function () { notice('Esc leaves fullscreen. Press P to pause.'); };
++      if (keyboard && keyboard.lock) {
++        keyboard.lock(['Escape']).then(function () {
++          notice('Hold Esc to leave fullscreen.');
++        }, escapeAdvice);
++      } else {
++        escapeAdvice();
++      }
++    } else {
++      if (keyboard && keyboard.unlock) keyboard.unlock();
++      byId('notice').hidden = true;
++    }
++    remeasure();
++    focusGame();
++  }
++
++  if (request && (document.fullscreenEnabled || document.webkitFullscreenEnabled)) {
++    fullscreenButton.hidden = false;
++  }
++  fullscreenButton.addEventListener('click', function () {
++    fullscreenButton.blur(); // or Space and Enter would press it again
++    setFullscreen(!isFullscreen());
++    focusGame();
++  });
++  // SDL must not hear of this. Once it believes its window is fullscreen it stops resizing the
++  // canvas, and the picture stretches when the screen changes shape. To SDL, going fullscreen is
++  // just the canvas changing size. Capturing on the window runs before SDL's own listener.
++  ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (type) {
++    window.addEventListener(type, function (event) {
++      event.stopImmediatePropagation();
++      onFullscreenChange();
++    }, true);
++  });
++
++  byId('controls').addEventListener('toggle', focusGame);
++
++  // Opening the controls list resizes the game without resizing the window.
++  if (window.ResizeObserver) new ResizeObserver(remeasure).observe(stage);
++
++  // --- loading --------------------------------------------------------------
++
++  // Offered only once nothing but the button is left to wait for.
++  function offerPlay() {
++    if (failed || started) return;
++    progress.hidden = true;
++    statusText.textContent = 'Ready';
++    playButton.hidden = false;
++    playButton.focus();
++  }
++
++  playButton.addEventListener('click', function () {
++    started = true;
++    byId('loading').hidden = true;
++    canvas.focus({ preventScroll: true });
++    // Runs main() inside this click, so the browser lets the game start its audio.
++    removeRunDependency('pp-play');
++  });
++
++  if (location.protocol === 'file:') {
++    fatal('Serve the folder over HTTP, for example: python3 -m http.server',
++          'The game cannot run from a file on disk.');
++  } else if (!window.WebAssembly || !WebAssembly.Tag) { // Tag: WebAssembly exceptions
++    fatal('Update to a current version of Chrome, Edge, Firefox or Safari.',
++          'This browser is too old to run the game.');
++  } else if (!document.createElement('canvas').getContext('webgl')) {
++    // Tried on a spare canvas: the game's own must be left for SDL to set up.
++    fatal('Turn on hardware acceleration, or try another browser.',
++          'The game needs WebGL, which is not available.');
++  }
++
++  return {
++    canvas: canvas,
++
++    preRun: [function () {
++      holding = true;
++      addRunDependency('pp-play');
++    }],
++
++    monitorRunDependencies: function (left) {
++      remaining = left;
++      if (!holding || left !== 1) return;
++      // Others may still be added in this same turn.
++      setTimeout(function () {
++        if (remaining === 1) offerPlay();
++      }, 0);
++    },
++
++    setStatus: function (text) {
++      var match = /\((\d+(?:\.\d+)?)\/(\d+)\)/.exec(text || '');
++      if (match && Number(match[2]) > 0) {
++        progress.max = Number(match[2]);
++        progress.value = Number(match[1]);
++        statusText.textContent = 'Loading… ' + Math.floor(100 * progress.value / progress.max) + '%';
++      }
++    },
++
++    onAbort: function (reason) { fatal(String(reason)); },
++
++    ppShell: {
++      fatal: fatal,
++      isFullscreen: isFullscreen,
++      setFullscreen: setFullscreen
++    }
++  };
++})();

@@ -68,8 +68,10 @@ float hitStopFor(Sfx s) {
 }
 }  // namespace
 
-Game::Game(std::filesystem::path savePath, platform::Rules rules, SaveStorage* storage)
-    : rules_(rules), storage_(storage ? *storage : platform::saveStorage()) {
+Game::Game(std::filesystem::path savePath, platform::Rules rules, SaveStorage* storage,
+           platform::PageScreen* page)
+    : rules_(rules), storage_(storage ? *storage : platform::saveStorage()),
+      page_(page ? *page : platform::pageScreen()) {
   if (!SDL_Init(SDL_INIT_VIDEO)) {
     throw std::runtime_error(std::string("SDL_Init failed: ") + SDL_GetError());
   }
@@ -170,9 +172,13 @@ Game::~Game() {
 
 void Game::applySettings() {
   settings_.sanitize();
-  SDL_SetWindowFullscreen(window_.get(), settings_.fullscreen);
-  if (rules_.ownsWindow && !settings_.fullscreen) {
-    SDL_SetWindowSize(window_.get(), settings_.windowWidth, settings_.windowHeight);
+  // In a browser, fullscreen belongs to the page and needs a key press or click, so the saved
+  // choice can't be applied at start-up. It is left alone for the desktop.
+  if (rules_.ownsWindow) {
+    SDL_SetWindowFullscreen(window_.get(), settings_.fullscreen);
+    if (!settings_.fullscreen) {
+      SDL_SetWindowSize(window_.get(), settings_.windowWidth, settings_.windowHeight);
+    }
   }
   // Without VSync the browser build would stop following the display's frames. The saved
   // choice is left alone for the desktop.
@@ -202,6 +208,23 @@ void Game::updateAudio() {
     musicDucked_ = ducked;
     audio_.setDucked(ducked);
   }
+}
+
+void Game::toggleFullscreen() {
+  if (!rules_.ownsWindow) {
+    page_.setFullscreen(!page_.fullscreen());
+    return;
+  }
+  captureWindowSettings();  // remember the windowed size before going fullscreen
+  settings_.fullscreen = !settings_.fullscreen;
+  applySettings();
+  saveDirty_ = true;
+}
+
+Settings Game::shownSettings() const {
+  Settings shown = settings_;
+  if (!rules_.ownsWindow) shown.fullscreen = page_.fullscreen();
+  return shown;
 }
 
 void Game::captureWindowSettings() {
@@ -322,8 +345,14 @@ void Game::startNewGame() {
 void Game::adjustSetting(int index, int dir, bool confirm) {
   const auto rows = screens::settingsRows(rules_.ownsWindow);
   const screens::SettingsRow row = rows.at(static_cast<std::size_t>(index));
-  // Remember the windowed size before going fullscreen.
-  if (row == screens::kRowFullscreen && (dir != 0 || confirm)) captureWindowSettings();
+  if (row == screens::kRowFullscreen && (dir != 0 || confirm)) {
+    if (!rules_.ownsWindow) {  // the page's state, not a setting: nothing to save
+      page_.setFullscreen(!page_.fullscreen());
+      audio_.play(Sfx::MenuMove);
+      return;  // updateMenu redraws the row once the browser has answered
+    }
+    captureWindowSettings();  // remember the windowed size before going fullscreen
+  }
 
   switch (screens::adjustSetting(settings_, row, dir, confirm)) {
     case screens::SettingsEffect::None: return;
@@ -509,7 +538,8 @@ void Game::enterMenu(State menuState, int selected) {
         items = screens::shopMenu(shopSection_, progress_, items_);
         break;
     case State::Settings:
-      items = screens::settingsItems(settings_, rules_.ownsWindow);
+      items = screens::settingsItems(shownSettings(), rules_.ownsWindow);
+      shownFullscreen_ = !rules_.ownsWindow && page_.fullscreen();
       break;
     case State::Controls:
       items = screens::controlsItems(input_, capturing_ ? std::optional<Action>(captureAction_) : std::nullopt);
@@ -563,6 +593,11 @@ void Game::enterMenu(State menuState, int selected) {
 
 void Game::updateMenu() {
   if (capturing_) return;  // handleEvents owns the keyboard while we wait for a key
+
+  // The page's button, Escape or the browser can change fullscreen under the menu.
+  if (state_ == State::Settings && !rules_.ownsWindow && shownFullscreen_ != page_.fullscreen()) {
+    enterMenu(State::Settings, menu_.selected());
+  }
 
   // Arrow keys, Enter and Esc always work, so rebinding can never lock you out of the menus.
   const bool back = pausePressed();
@@ -971,10 +1006,7 @@ void Game::handleEvents() {
 
     if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
       if (e.key.scancode == SDL_SCANCODE_F11) {
-        captureWindowSettings();  // remember the windowed size before going fullscreen
-        settings_.fullscreen = !settings_.fullscreen;
-        applySettings();
-        saveDirty_ = true;
+        toggleFullscreen();
       }
     }
 

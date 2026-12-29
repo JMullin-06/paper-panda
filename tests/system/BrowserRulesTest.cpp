@@ -154,3 +154,68 @@ TEST(BrowserSaves, ASavedBrowserKeyGoesBackToTheDefault) {
     EXPECT_EQ(web.input().bindings(Action::Jump),
               std::vector<Binding>{Binding::key(SDL_SCANCODE_SPACE)});
 }
+
+namespace {
+// The browser answers a fullscreen request later, so the test decides when.
+struct FakePage : platform::PageScreen {
+    bool full = false;
+    int requests = 0;
+    bool wanted = false;
+    bool fullscreen() const override { return full; }
+    void setFullscreen(bool on) override {
+        ++requests;
+        wanted = on;
+    }
+};
+} // namespace
+
+class BrowserFullscreen : public ::testing::Test {
+  protected:
+    test::TempDir dir;
+    FakePage page;
+    GameTestAccess g{dir / "save.json", platform::browserRules(), nullptr, &page};
+
+    void openSettings() {
+        g.key(SDL_SCANCODE_ESCAPE);
+        g.click("Settings");
+        ASSERT_EQ(g.state(), State::Settings);
+    }
+    std::string fullscreenRow() {
+        for (const auto& row : g.rows())
+            if (row.label == "Fullscreen") return row.status;
+        return "";
+    }
+};
+
+TEST_F(BrowserFullscreen, TheMenuRowAsksThePageAndShowsItsAnswer) {
+    openSettings();
+    g.click("Fullscreen");
+    EXPECT_EQ(page.requests, 1);
+    EXPECT_TRUE(page.wanted);
+    EXPECT_EQ(fullscreenRow(), "< OFF >") << "the browser has not answered";
+    page.full = true;
+    g.tick();
+    EXPECT_EQ(fullscreenRow(), "< ON >");
+    EXPECT_EQ(g.label(), "Fullscreen");
+    page.full = false; // Escape, or the page's button
+    g.tick();
+    EXPECT_EQ(fullscreenRow(), "< OFF >");
+}
+
+TEST_F(BrowserFullscreen, F11AsksThePage) {
+    g.key(SDL_SCANCODE_F11);
+    EXPECT_EQ(page.requests, 1);
+    EXPECT_TRUE(page.wanted);
+    page.full = true;
+    g.key(SDL_SCANCODE_F11);
+    EXPECT_FALSE(page.wanted);
+}
+
+TEST_F(BrowserFullscreen, TheDesktopChoiceIsLeftAlone) {
+    g.settings().fullscreen = true; // as a desktop save would have it
+    openSettings();
+    EXPECT_EQ(fullscreenRow(), "< OFF >");
+    g.click("Fullscreen");
+    g.key(SDL_SCANCODE_F11);
+    EXPECT_TRUE(g.settings().fullscreen);
+}

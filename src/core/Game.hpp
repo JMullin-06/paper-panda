@@ -46,8 +46,9 @@ class Game {
     // `savePath` empty: the per-user save file. Tests pass their own so it is never touched.
     // `rules`: this build's, unless a test asks for another platform's.
     // `storage`: where saves are kept, this build's if null. It must outlive the game.
+    // `page`: fullscreen when the page owns the window, this build's if null. Same lifetime.
     explicit Game(std::filesystem::path savePath = {}, platform::Rules rules = platform::rules(),
-                  SaveStorage* storage = nullptr);
+                  SaveStorage* storage = nullptr, platform::PageScreen* page = nullptr);
     ~Game();
     Game(const Game&) = delete;
     Game& operator=(const Game&) = delete;
@@ -146,6 +147,8 @@ class Game {
     void applyAudioSettings();
     void updateAudio();
     void captureWindowSettings();
+    void toggleFullscreen();             // F11
+    Settings shownSettings() const;      // what the settings menu displays
     void adjustSetting(int index, int dir, bool confirm);
     void leaveSettings();
     void leaveControls();
@@ -194,6 +197,8 @@ class Game {
     std::string toastMessage_;
     ProgressState progress_;
     SaveStorage& storage_;
+    platform::PageScreen& page_;
+    bool shownFullscreen_ = false; // as the settings menu last drew it
     SaveFile save_;
     Settings settings_;
     bool saveDirty_ = false; // something changed since the last write

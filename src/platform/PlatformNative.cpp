@@ -18,6 +18,11 @@ SaveStorage& saveStorage() {
     return files;
 }
 
+PageScreen& pageScreen() {
+    static PageScreen none; // the game owns its window, so it never asks
+    return none;
+}
+
 int runGame() {
     try {
         Game game;

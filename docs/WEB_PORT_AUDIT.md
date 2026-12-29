@@ -343,3 +343,45 @@ hand; progress earned by playing a level in the browser.
 - The browser can clear site storage, and private windows drop it when closed.
 - The database is named `/libsdl`, so other Emscripten SDL games on the same origin share it.
 - A desktop save can't be imported into the browser.
+
+## Results: Phase 7 (December 28, 2026)
+
+### What changed
+
+- `web/shell.html`, `shell.css` and `shell.js` make the page: a 16:9 game area, loading progress,
+  a Play button, a Fullscreen button, a controls list and error messages. The build copies the
+  stylesheet and script beside `paperpanda.html`, so deploy all six files.
+- `main()` waits for the Play button, so the game starts, and opens audio, inside a click or
+  key press.
+- The page owns fullscreen. The Settings row and F11 ask it through `platform::PageScreen`. The
+  saved desktop fullscreen choice is neither applied nor changed in the browser.
+- The page stops the fullscreen event reaching SDL. When SDL saw it, the canvas stopped resizing
+  and the picture stretched on screens that are not 16:9.
+- Where the browser has Keyboard Lock, Escape goes to the game in fullscreen. Elsewhere the page
+  says to pause with P.
+- Without WebGL or WebAssembly exceptions, or from `file://`, the page explains instead of starting.
+
+### Evidence
+
+- Native: 513 of 513 tests in GCC Debug, GCC Release, Clang Debug and GCC with ASan/UBSan
+  (3 new), with no compiler warnings.
+- Web release build with Emscripten 4.0.9, in headless Chromium, served from a subpath:
+  - A slowed download moved the progress bar. Missing `.wasm`, `.data` and `.js` files, `file://`,
+    a missing `WebAssembly.Tag`, disabled WebGL and a simulated lost context each showed a message.
+  - Pressing Enter on Play started the game with a running audio context.
+  - The canvas buffer matched its on-screen size in and out of fullscreen at 1x and 2x, including
+    16:10 and wide screens.
+  - The button, the Settings row and F11 entered and left fullscreen. A saved setting survived a
+    reload.
+
+### Not verified
+
+Firefox, Safari and Edge; holding Escape under Keyboard Lock; fullscreen on a real monitor; a real
+network failure partway through a download; audible sound.
+
+### Known limits
+
+- The controls list on the page shows the default keys, not rebound ones.
+- Pixel scaling set to Integer draws at 1x with a wide border while the game area is smaller
+  than 1280x720.
+- The page hides SDL from fullscreen events. Recheck this when updating SDL.

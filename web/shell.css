@@ -1,0 +1,92 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body { margin: 0; height: 100%; }
+body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #14110f;
+  color: #ebe1c8;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+
+header { display: flex; align-items: center; justify-content: space-between; min-height: 34px; }
+h1 { margin: 0; font-size: 18px; }
+button {
+  padding: 6px 16px;
+  border: 1px solid #6b3f2a;
+  border-radius: 4px;
+  background: #f6eacb;
+  color: #4a2a1c;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:hover { background: #fbe196; }
+button:focus-visible, summary:focus-visible { outline: 2px solid #fbe196; outline-offset: 2px; }
+
+/* The game is the page: the stage takes all the room left, at 16:9. */
+#stage-wrap {
+  flex: 1;
+  min-height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+}
+#stage {
+  position: relative;
+  width: 100%;
+  max-width: calc((100vh - 110px) * 16 / 9);
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
+@supports (width: 1cqh) {
+  #stage { width: min(100cqw, 100cqh * 16 / 9); max-width: none; }
+}
+#canvas { display: block; width: 100%; height: 100%; outline: none; user-select: none; }
+
+/* In fullscreen the stage fills the screen and the game letterboxes itself. */
+#stage:fullscreen { width: 100%; height: 100%; max-width: none; aspect-ratio: auto; }
+#stage:-webkit-full-screen { width: 100%; height: 100%; max-width: none; aspect-ratio: auto; }
+
+.panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  text-align: center;
+  background: #241d19;
+  overflow: auto;
+}
+.panel p { margin: 0; max-width: 34em; }
+.hint { opacity: 0.75; font-size: 13px; }
+progress { width: min(320px, 80%); accent-color: #fbe196; }
+#play { padding: 10px 48px; font-size: 18px; }
+
+#notice {
+  position: absolute;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.8);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+summary { cursor: pointer; }
+dl { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 8px 0; }
+dl div { display: flex; gap: 6px; }
+dt { font-weight: 600; }
+dd { margin: 0; }
+#controls p { margin: 0; }

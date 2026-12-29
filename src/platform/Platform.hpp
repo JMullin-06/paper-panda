@@ -34,6 +34,19 @@ constexpr bool isBrowserKey(SDL_Scancode sc) {
            (sc >= SDL_SCANCODE_F1 && sc <= SDL_SCANCODE_F12);
 }
 
+// Fullscreen where the page owns the window (Rules::ownsWindow is false). The page has its own
+// button and the browser can leave fullscreen by itself, so the game asks instead of remembering.
+class PageScreen {
+  public:
+    virtual ~PageScreen() = default;
+    virtual bool fullscreen() const { return false; }
+    // A request: the browser may refuse, and answers later.
+    virtual void setFullscreen(bool) {}
+};
+
+// This build's page. Lives as long as the program.
+PageScreen& pageScreen();
+
 // This build's rules.
 Rules rules();
 
