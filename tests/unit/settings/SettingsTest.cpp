@@ -1,5 +1,7 @@
 #include "settings/Settings.hpp"
 
+#include "ui/screens/SettingsScreens.hpp"
+
 #include <gtest/gtest.h>
 #include <ostream>
 
@@ -63,4 +65,16 @@ TEST(Settings, SanitizeLeavesFlagsAlone) {
     EXPECT_TRUE(s.fullscreen);
     EXPECT_FALSE(s.vsync);
     EXPECT_TRUE(s.integerScaling);
+}
+
+TEST(SettingsRows, APageOwnedWindowHasNoSizeOrVsyncRow) {
+    namespace sc = pp::screens;
+    EXPECT_EQ(sc::settingsRows(true).size(), 9u);
+    EXPECT_EQ(sc::settingsRows(false),
+              (std::vector<sc::SettingsRow>{sc::kRowMaster, sc::kRowMusic, sc::kRowSfx,
+                                            sc::kRowFullscreen, sc::kRowScaling, sc::kRowControls,
+                                            sc::kRowBack}));
+    EXPECT_EQ(sc::settingsItems(pp::Settings{}, false).size(), 7u);
+    EXPECT_EQ(sc::settingsIndex(sc::kRowControls, true), 7);
+    EXPECT_EQ(sc::settingsIndex(sc::kRowControls, false), 5);
 }

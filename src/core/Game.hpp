@@ -8,6 +8,7 @@
 #include "gameplay/PlayerData.hpp"
 #include "hub/HubSession.hpp"
 #include "input/InputManager.hpp"
+#include "platform/Platform.hpp"
 #include "progress/Items.hpp"
 #include "progress/ProgressState.hpp"
 #include "render/Backdrop.hpp"
@@ -43,7 +44,11 @@ class Game {
     static constexpr double kDt = 1.0 / 60.0; // fixed update step (seconds)
 
     // `savePath` empty: the per-user save file. Tests pass their own so it is never touched.
-    explicit Game(std::filesystem::path savePath = {});
+    // `rules`: this build's, unless a test asks for another platform's.
+    // `storage`: where saves are kept, this build's if null. It must outlive the game.
+    // `page`: fullscreen when the page owns the window, this build's if null. Same lifetime.
+    explicit Game(std::filesystem::path savePath = {}, platform::Rules rules = platform::rules(),
+                  SaveStorage* storage = nullptr, platform::PageScreen* page = nullptr);
     ~Game();
     Game(const Game&) = delete;
     Game& operator=(const Game&) = delete;
@@ -53,7 +58,9 @@ class Game {
     // One frame: input, however many fixed updates are due, then drawing. False once the player
     // has quit. The browser build calls this once per animation frame.
     bool tick();
-    // Writes anything unsaved. Call after the last tick().
+    // Writes anything unsaved now.
+    void flush();
+    // Call after the last tick().
     void shutdown();
 
   private:
@@ -96,6 +103,11 @@ class Game {
     }
 
     void handleEvents();
+    void pauseIfPlaying(); // the player looked away
+    bool extraPauseKeyFree() const; // there is one, and no action is bound to it
+    bool pausePressed() const;      // Escape, the Pause binding or the extra key
+    std::string backKey() const;    // how the footers name it
+    SDL_FRect hubMenuButton() const;
     void update(float dt); // fixed step
     void updateMenu();
     void updateCamera(float alpha, float frameDt); // once per rendered frame
@@ -129,11 +141,15 @@ class Game {
     void activatePause(screens::PauseAction action);
     void startNewGame();
     bool saveGame(); // false (and a toast) on failure
+    void updateSaving(float dt); // autosave, and failures reported late
+    void showSaveFailure();
     void applySettings();
     void applyAudioSettings();
     void updateAudio();
     void captureWindowSettings();
-    void adjustSetting(int row, int dir, bool confirm);
+    void toggleFullscreen();             // F11
+    Settings shownSettings() const;      // what the settings menu displays
+    void adjustSetting(int index, int dir, bool confirm);
     void leaveSettings();
     void leaveControls();
     void leaveInventory();
@@ -163,6 +179,8 @@ class Game {
     // (the pause menu's "Return to HUB" uses enterHub)
     bool hasNextLevel() const;
 
+    const platform::Rules rules_;
+
     // Member order matters (destroyed in reverse): the session (bodies, level
     // textures) goes first, then the data it references, then textures, then the
     // renderer, then the window.
@@ -178,9 +196,13 @@ class Game {
     ItemDatabase items_;
     std::string toastMessage_;
     ProgressState progress_;
+    SaveStorage& storage_;
+    platform::PageScreen& page_;
+    bool shownFullscreen_ = false; // as the settings menu last drew it
     SaveFile save_;
     Settings settings_;
     bool saveDirty_ = false; // something changed since the last write
+    float unsavedTime_ = 0.f; // how long it has been waiting
     AudioManager audio_;
     bool musicDucked_ = false;
     float hitStop_ = 0.f; // remaining impact freeze (seconds)

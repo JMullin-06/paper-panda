@@ -1,0 +1,156 @@
+diff --git a/docs/WEB_PORT_AUDIT.md b/docs/WEB_PORT_AUDIT.md
+index ebc8eed..0fbec76 100644
+--- a/docs/WEB_PORT_AUDIT.md
++++ b/docs/WEB_PORT_AUDIT.md
+@@ -259,3 +259,44 @@ switch (the events were simulated); arrow diagonals in combat.
+   allowed to block do nothing while it has focus.
+ - In-game fullscreen and browser fullscreen are not reconciled yet (Phase 7).
+ - Fatal errors appear only in the browser console until Phase 7.
++
++## Results: Phase 5 (December 28, 2026)
++
++### What changed
++
++- The web build resumes audio from inside key, pointer and touch events. SDL 3.2.8 only retries
++  from a timer on browsers that report `navigator.userActivation`, and never retries once audio
++  has started, so audio suspended later stayed silent.
++- If the browser cannot create an `AudioContext`, the game now starts without sound. Before, a
++  constructor that threw stopped the game from starting.
++- No build changes were needed for assets. The buffer stays at SDL's default of 2048 frames.
++
++### Evidence
++
++Headless Chromium, served from a `/deep/sub/path/` URL:
++
++- All 148 files under `assets/` are in `paperpanda.data`, byte for byte. No request returned 404
++  or higher (favicon ignored) and the console showed no missing-file warnings.
++- Blocked autoplay was simulated (context starts suspended, `resume()` refused outside an input
++  event). Before the fix it stayed suspended after a key press; after it, audio played.
++- A context suspended during play resumed on the next key press.
++- With no Web Audio, or a constructor that throws, the game started and logged one audio error.
++- In a temporary instrumented copy, levels 1 to 5 loaded in 4 to 11 ms. The menu, forest and boss
++  tracks were requested (the boss by moving the panda into its arena), pausing lowered the music
++  level to about 30%, and zero music or master volume was silent.
++- Buffer: at 60 frames a second no audio blocks were dropped, level loads included. At about
++  30 frames a second (software rendering), roughly 10% were late with 2048 frames and 2 to 3%
++  with 4096. 4096 would delay every sound effect by about another 45 ms.
++
++### Not verified
++
++Nothing was listened to: output was measured as signal level. Firefox, Safari (including the real
++autoplay rule simulated above), Edge and physical audio hardware were not tried.
++
++### Known limits
++
++- If slow machines crackle, set `SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES` to `2048` before opening
++  audio on the web (SDL doubles it).
++- Music keeps playing while the tab is hidden.
++- The resume code uses SDL's internal `Module.SDL3.audioContext`. Check it when updating SDL.
++- The browser warns that `ScriptProcessorNode`, which SDL uses, is deprecated.
+diff --git a/src/audio/AudioManager.cpp b/src/audio/AudioManager.cpp
+index 6074458..336f77f 100644
+--- a/src/audio/AudioManager.cpp
++++ b/src/audio/AudioManager.cpp
+@@ -1,4 +1,6 @@
+ #include "audio/AudioManager.hpp"
++
++#include "platform/Platform.hpp"
+ #include <algorithm>
+ #include <cmath>
+ #include <cstdio>
+@@ -84,6 +86,10 @@ bool AudioManager::init(const std::filesystem::path& soundsFile) {
+     return false;
+   }
+ 
++  if (!platform::audioUsable()) {
++    warn("no audio output is available; running without sound");
++    return false;
++  }
+   if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+     warn(std::string("audio subsystem failed: ") + SDL_GetError() + "; running without sound");
+     return false;
+diff --git a/src/platform/Platform.hpp b/src/platform/Platform.hpp
+index 0983f46..63945c9 100644
+--- a/src/platform/Platform.hpp
++++ b/src/platform/Platform.hpp
+@@ -35,6 +35,10 @@ Rules rules();
+ // Whether the player can close the game from inside it. A web page cannot close itself.
+ bool canQuit();
+ 
++// Whether opening audio is safe. A browser can refuse to create its audio context by throwing,
++// which SDL does not catch and which would stop the game from starting.
++bool audioUsable();
++
+ // Creates the game and runs its frames; main() returns the result. On the desktop this returns
+ // when the player quits. In the browser it returns at once and the frames carry on afterwards.
+ int runGame();
+diff --git a/src/platform/PlatformNative.cpp b/src/platform/PlatformNative.cpp
+index 37a96d1..0887688 100644
+--- a/src/platform/PlatformNative.cpp
++++ b/src/platform/PlatformNative.cpp
+@@ -11,6 +11,8 @@ Rules rules() { return desktopRules(); }
+ 
+ bool canQuit() { return true; }
+ 
++bool audioUsable() { return true; } // SDL reports its own failures
++
+ int runGame() {
+     try {
+         Game game;
+diff --git a/src/platform/PlatformWeb.cpp b/src/platform/PlatformWeb.cpp
+index e5dbf45..d477849 100644
+--- a/src/platform/PlatformWeb.cpp
++++ b/src/platform/PlatformWeb.cpp
+@@ -17,6 +17,34 @@ std::unique_ptr<Game> game;
+ // stderr is the browser console's error stream.
+ void fail(const char* what) { std::fprintf(stderr, "Fatal: %s\n", what); }
+ 
++// Browsers keep audio suspended until the player presses or clicks something, and some only
++// let it resume from inside that event. SDL resumes from a timer, so also do it here. The
++// listeners stay: audio can be suspended again later (a phone call, a sleeping computer).
++// Module.SDL3.audioContext is SDL's own; check it still exists when updating SDL.
++EM_JS(void, installAudioUnlock, (), {
++    var unlock = function() {
++        var context = Module['SDL3'] && Module['SDL3'].audioContext;
++        if (context && context.state !== 'running' && context.state !== 'closed') {
++            context.resume().catch(function() {}); // refused: the next press tries again
++        }
++    };
++    // Capture phase, so nothing on the page can swallow the event first.
++    ['keydown', 'pointerdown', 'pointerup', 'touchend'].forEach(function(type) {
++        window.addEventListener(type, unlock, true);
++    });
++});
++
++// Creating a context and closing it again is the only reliable way to know it will not throw.
++EM_JS(int, canCreateAudioContext, (), {
++    try {
++        var context = new (window.AudioContext || window.webkitAudioContext)();
++        context.close();
++        return 1;
++    } catch (error) {
++        return 0;
++    }
++});
++
+ // One requestAnimationFrame callback.
+ void frame() {
+     try {
+@@ -35,6 +63,8 @@ Rules rules() { return browserRules(); }
+ 
+ bool canQuit() { return false; }
+ 
++bool audioUsable() { return canCreateAudioContext() != 0; }
++
+ int runGame() {
+     try {
+         game = std::make_unique<Game>();
+@@ -42,6 +72,7 @@ int runGame() {
+         fail(e.what());
+         return 1;
+     }
++    installAudioUnlock();
+     // 0 fps: follow the display. false: return normally instead of unwinding the stack.
+     emscripten_set_main_loop(frame, 0, false);
+     return 0;
+     

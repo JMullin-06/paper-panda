@@ -22,7 +22,11 @@ enum SettingsRow {
     kRowBack
 };
 
-std::vector<MenuItem> settingsItems(const Settings& settings);
+// The rows on offer, top to bottom. Without `ownsWindow` there is no window size or VSync choice.
+std::vector<SettingsRow> settingsRows(bool ownsWindow = true);
+// Where `row` sits in that list (0 if it isn't offered).
+int settingsIndex(SettingsRow row, bool ownsWindow = true);
+std::vector<MenuItem> settingsItems(const Settings& settings, bool ownsWindow = true);
 // One row per action, then "Reset to defaults" and "Back". `waiting`: the action being rebound.
 std::vector<MenuItem> controlsItems(const InputManager& input, std::optional<Action> waiting);
 

@@ -33,9 +33,24 @@ void Renderer::setVSync(bool on) {
 }
 
 void Renderer::setIntegerScaling(bool on) {
+    integerScaling_ = on;
+    refreshPresentation();
+}
+
+void Renderer::refreshPresentation() {
+    int w = 0, h = 0;
+    const bool fits =
+        SDL_GetRenderOutputSize(renderer_.get(), &w, &h) && w >= logicalW_ && h >= logicalH_;
     SDL_SetRenderLogicalPresentation(renderer_.get(), logicalW_, logicalH_,
-                                     on ? SDL_LOGICAL_PRESENTATION_INTEGER_SCALE
-                                        : SDL_LOGICAL_PRESENTATION_LETTERBOX);
+                                     integerScaling_ && fits ? SDL_LOGICAL_PRESENTATION_INTEGER_SCALE
+                                                             : SDL_LOGICAL_PRESENTATION_LETTERBOX);
+}
+
+SDL_RendererLogicalPresentation Renderer::presentation() const {
+    int w = 0, h = 0;
+    SDL_RendererLogicalPresentation mode = SDL_LOGICAL_PRESENTATION_DISABLED;
+    SDL_GetRenderLogicalPresentation(renderer_.get(), &w, &h, &mode);
+    return mode;
 }
 
 void Renderer::toLogical(SDL_Event& e) {

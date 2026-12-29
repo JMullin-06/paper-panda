@@ -1,0 +1,597 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 24f5ce0..7d5b45e 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -197,7 +197,7 @@ jobs:
+         run: emcmake cmake --preset web-release
+ 
+       - name: Build
+-        run: cmake --build --preset web-release
++        run: cmake --build --preset web-release --target paperpanda dist
+ 
+       - uses: actions/upload-artifact@v4
+         with:
+@@ -207,6 +207,12 @@ jobs:
+             build-web-release/shell.*
+           if-no-files-found: error
+ 
++      - uses: actions/upload-artifact@v4
++        with:
++          name: web-dist
++          path: dist
++          if-no-files-found: error
++
+   web-test:
+     name: web smoke test (${{ matrix.browser }})
+     needs: web-build
+@@ -229,6 +235,11 @@ jobs:
+           name: web-build
+           path: build-web-release
+ 
++      - uses: actions/download-artifact@v4
++        with:
++          name: web-dist
++          path: dist
++
+       - uses: actions/setup-node@v4
+         with:
+           node-version: 22
+@@ -247,6 +258,13 @@ jobs:
+             xvfb-run -a npx playwright test --project=${{ matrix.browser }} --headed
+           fi
+ 
++      # The packaged site, as deployed.
++      - name: Smoke test dist/
++        if: matrix.browser == 'chromium'
++        run: npx playwright test --project=chromium
++        env:
++          PP_WEB_DIR: ${{ github.workspace }}/dist
++
+       - uses: actions/upload-artifact@v4
+         if: failure()
+         with:
+diff --git a/.github/workflows/pages.yml b/.github/workflows/pages.yml
+new file mode 100644
+index 0000000..db5d13a
+--- /dev/null
++++ b/.github/workflows/pages.yml
+@@ -0,0 +1,50 @@
++# Builds the web version and publishes it to GitHub Pages. Runs only when started by hand
++# (Actions -> Deploy to GitHub Pages -> Run workflow). See docs/WEB.md.
++name: Deploy to GitHub Pages
++
++on:
++  workflow_dispatch:
++
++permissions:
++  contents: read
++
++concurrency:
++  group: pages
++  cancel-in-progress: false
++
++jobs:
++  build:
++    runs-on: ubuntu-24.04
++    steps:
++      - uses: actions/checkout@v4
++
++      - uses: emscripten-core/setup-emsdk@v16
++        with:
++          version: 4.0.9
++
++      - name: Install tools
++        run: |
++          sudo apt-get update
++          sudo apt-get install -y ninja-build
++
++      - name: Build and package
++        run: |
++          emcmake cmake --preset web-release
++          cmake --build --preset web-release --target dist
++
++      - uses: actions/upload-pages-artifact@v5
++        with:
++          path: dist
++
++  deploy:
++    needs: build
++    runs-on: ubuntu-24.04
++    permissions:
++      pages: write
++      id-token: write
++    environment:
++      name: github-pages
++      url: ${{ steps.deployment.outputs.page_url }}
++    steps:
++      - uses: actions/deploy-pages@v5
++        id: deployment
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..d98850c
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,34 @@
++# Paper Panda
++
++A 2D platform adventure in C++20 (SDL3 and Box2D). It builds as a desktop game and, through
++Emscripten, as a static web page for desktop browsers with a keyboard and mouse or trackpad.
++
++## Play in a browser
++
++With the [Emscripten SDK](docs/WEB.md#1-set-up-the-tools) active:
++
++```bash
++emcmake cmake --preset web-release
++cmake --build --preset web-release --target dist
++python3 -m http.server 8000 -d dist      # then open http://localhost:8000/
++```
++
++To put it online, see [docs/WEB.md](docs/WEB.md).
++
++## Desktop build
++
++Needs CMake 3.24+, Ninja and a C++20 compiler. CMake downloads SDL3, Box2D and the other
++libraries. On Linux, install the development packages listed in
++[.github/workflows/ci.yml](.github/workflows/ci.yml) first.
++
++```bash
++cmake --preset native-release
++cmake --build --preset native-release
++ctest --preset native-release
++```
++
++## More
++
++- [docs/WEB.md](docs/WEB.md): building, serving and deploying the web version
++- [docs/TESTING.md](docs/TESTING.md): tests, and what to check by hand
++- [docs/WEB_PORT_AUDIT.md](docs/WEB_PORT_AUDIT.md): how the web port was done and what is left
+diff --git a/cmake/PackageWeb.cmake b/cmake/PackageWeb.cmake
+new file mode 100644
+index 0000000..7264861
+--- /dev/null
++++ b/cmake/PackageWeb.cmake
+@@ -0,0 +1,62 @@
++# Packages a finished web build as a static site that any host can serve.
++#
++#   cmake --build --preset web-release --target dist
++#
++# Layout of dist/:
++#   index.html          names the build folder, so hosts must not cache it for long
++#   build/<hash>/...    everything else; the hash covers all of the files, so a new build gets new
++#                       URLs and a cached file from an old build is never mixed with a new one
++#   _headers            cache rules for Netlify and Cloudflare Pages
++#   vercel.json         the same rules for Vercel
++#
++# Needs -DPP_BUILD_DIR=, -DPP_SOURCE_DIR= and -DPP_DIST_DIR=.
++
++foreach(variable PP_BUILD_DIR PP_SOURCE_DIR PP_DIST_DIR)
++    if(NOT ${variable})
++        message(FATAL_ERROR "${variable} is not set")
++    endif()
++endforeach()
++
++set(files paperpanda.js paperpanda.wasm paperpanda.data shell.css shell.js)
++
++set(combined "")
++foreach(name IN LISTS files)
++    if(NOT EXISTS "${PP_BUILD_DIR}/${name}")
++        message(FATAL_ERROR "${PP_BUILD_DIR}/${name} is missing. Build the web version first.")
++    endif()
++    file(SHA256 "${PP_BUILD_DIR}/${name}" hash)
++    string(APPEND combined "${name}:${hash};")
++endforeach()
++string(SHA256 combined "${combined}")
++string(SUBSTRING "${combined}" 0 12 version)
++set(assets "build/${version}")
++
++# Only what this script writes is removed.
++file(REMOVE_RECURSE "${PP_DIST_DIR}/build")
++file(REMOVE "${PP_DIST_DIR}/index.html")
++
++foreach(name IN LISTS files)
++    file(COPY "${PP_BUILD_DIR}/${name}" DESTINATION "${PP_DIST_DIR}/${assets}")
++endforeach()
++file(COPY "${PP_SOURCE_DIR}/web/host/_headers" "${PP_SOURCE_DIR}/web/host/vercel.json"
++     DESTINATION "${PP_DIST_DIR}")
++
++# Point the page at the build folder. shell.js then finds the .wasm and .data next to itself.
++file(READ "${PP_BUILD_DIR}/paperpanda.html" page)
++foreach(reference "href=\"shell.css\"" "src=\"shell.js\"" "src=\"paperpanda.js\"")
++    string(REGEX REPLACE "=\"(.*)\"" "=\"${assets}/\\1\"" replacement "${reference}")
++    # Emscripten's minifier may drop the quotes around an attribute.
++    string(REPLACE "\"" "" unquoted "${reference}")
++    string(FIND "${page}" "${reference}" quoted_at)
++    string(FIND "${page}" "${unquoted}" unquoted_at)
++    if(NOT quoted_at EQUAL -1)
++        string(REPLACE "${reference}" "${replacement}" page "${page}")
++    elseif(NOT unquoted_at EQUAL -1)
++        string(REPLACE "${unquoted}" "${replacement}" page "${page}")
++    else()
++        message(FATAL_ERROR "paperpanda.html no longer contains ${reference}")
++    endif()
++endforeach()
++file(WRITE "${PP_DIST_DIR}/index.html" "${page}")
++
++message(STATUS "Packaged ${PP_DIST_DIR} (${assets})")
+diff --git a/cmake/Web.cmake b/cmake/Web.cmake
+index 038d6dd..156587c 100644
+--- a/cmake/Web.cmake
++++ b/cmake/Web.cmake
+@@ -47,4 +47,15 @@ function(pp_configure_web_executable target)
+   file(CONFIGURE OUTPUT "${manifest}" CONTENT "${asset_files}\n" @ONLY)
+   set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}" "${shell}" "${pre_js}"
+     ${page_files} ${asset_files})
++
++    # A static site in dist/, ready to upload (see docs/WEB.md). Not part of the default build.
++    add_custom_target(dist
++        COMMAND "${CMAKE_COMMAND}"
++            "-DPP_BUILD_DIR=$<TARGET_FILE_DIR:${target}>"
++            "-DPP_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
++            "-DPP_DIST_DIR=${PROJECT_SOURCE_DIR}/dist"
++            -P "${PROJECT_SOURCE_DIR}/cmake/PackageWeb.cmake"
++        COMMENT "Packaging dist/"
++        VERBATIM)
++    add_dependencies(dist ${target})
+ endfunction()
+diff --git a/docs/TESTING.md b/docs/TESTING.md
+index 7afae63..ad934e6 100644
+--- a/docs/TESTING.md
++++ b/docs/TESTING.md
+@@ -37,7 +37,8 @@ npx playwright test --project=chromium
+ npm run profile                        # size, load, frame cost, memory; -- --cpu=4 slows the CPU
+ ```
+ 
+-`PP_WEB_DIR` tests another build folder, and `PP_CHROMIUM` uses an installed Chromium.
++`PP_WEB_DIR` tests another build folder (such as the packaged `dist/`), `PP_URL` tests a deployed
++site, and `PP_CHROMIUM` uses an installed Chromium.
+ 
+ The walk to the boat is timed, not steered, so moving the boat or the HUB's starting spot, or
+ changing walking speed, breaks "walks to the boat and starts level 1". The settings test expects
+diff --git a/docs/WEB.md b/docs/WEB.md
+new file mode 100644
+index 0000000..2ae8aa4
+--- /dev/null
++++ b/docs/WEB.md
+@@ -0,0 +1,132 @@
++# Web version: build, serve, deploy
++
++The result is a folder of static files. It needs no server code, special headers or HTTPS-only
++browser features, but it has to be served over HTTP(S): opening `index.html` from disk does not work.
++
++## 1. Set up the tools
++
++You need Git, CMake 3.24+, Ninja, Python 3 and the Emscripten SDK. The project is built and tested
++with Emscripten 4.0.9; other versions may work but have not been tried.
++
++```bash
++git clone https://github.com/emscripten-core/emsdk.git
++cd emsdk
++./emsdk install 4.0.9
++./emsdk activate 4.0.9
++source ./emsdk_env.sh        # Windows: emsdk_env.bat. Repeat in each new terminal.
++```
++
++## 2. Build
++
++From the game's folder:
++
++```bash
++emcmake cmake --preset web-release
++cmake --build --preset web-release --target dist
++```
++
++The first build downloads and compiles the libraries. It produces:
++
++```
++dist/
++  index.html
++  build/<hash>/    paperpanda.js, .wasm, .data, shell.js, shell.css
++  _headers         cache rules for Netlify and Cloudflare Pages
++  vercel.json      the same rules for Vercel
++```
++
++`<hash>` is taken from the files' contents. A new build has new URLs, so a browser never mixes a
++cached `.js` with a new `.wasm`. Every path is relative: the folder works at a site's root or in any
++subfolder. Always upload the whole folder.
++
++## 3. Serve it locally
++
++```bash
++python3 -m http.server 8000 -d dist
++```
++
++Open <http://localhost:8000/>.
++
++## 4. Deploy
++
++Pick one host. You need your own account. Build first, as above.
++
++### GitHub Pages
++
++The workflow `.github/workflows/pages.yml` builds and publishes for you.
++
++1. Merge the workflow into the default branch: GitHub only offers manual runs for workflows there.
++2. In the repository, open **Settings → Pages** and set **Source** to **GitHub Actions**.
++3. Open **Actions → Deploy to GitHub Pages → Run workflow**.
++
++The address is `https://<user>.github.io/<repository>/`. GitHub Pages ignores `_headers` and sets
++its own short cache time, so for a few minutes after a new release a returning visitor may still get
++the old `index.html`, whose files are gone. The page then says it could not download them; reloading
++later fixes it. Pages has a 1 GB site limit and a soft limit of 100 GB of traffic a month.
++
++### Cloudflare Pages
++
++```bash
++npx wrangler login
++npx wrangler pages deploy dist --project-name=paper-panda
++```
++
++### Netlify
++
++```bash
++npx netlify-cli login
++npx netlify-cli deploy --dir=dist --no-build --prod
++```
++
++Without `--prod` you get a preview address first.
++
++### Vercel
++
++```bash
++npx vercel login
++npx vercel deploy dist --prod
++```
++
++If it asks for a framework or a build command, choose "Other" and no build command.
++
++Hosts change their tools; if a command is refused, check the host's own documentation.
++
++## 5. Check the deployed site
++
++Open it, press **Play**, change a setting, reload, and check that the setting is still there. Then
++run the browser tests against it (Node.js 20+):
++
++```bash
++cd tests/web
++npm ci
++npx playwright install chromium
++PP_URL=https://your-address/ npx playwright test --project=chromium
++```
++
++They run in a fresh browser profile, so they never touch your own save.
++
++To check the headers (`<hash>` is the folder name in `dist/build/`):
++
++```bash
++curl -sI -H 'Accept-Encoding: br, gzip' https://your-address/build/<hash>/paperpanda.wasm
++```
++
++- `content-type` should be `application/wasm`. With another type the game still loads, but slower,
++  and the browser console says so.
++- `content-encoding` should be `br` or `gzip`. The download is about 4.1 MB uncompressed and under
++  2 MB compressed. Check `paperpanda.data` too: it is served as `application/octet-stream`, which
++  some hosts do not compress.
++- `cache-control` should include `immutable`, except on GitHub Pages.
++
++## Saves
++
++Progress is stored in the browser (IndexedDB), tied to the site's **origin**: the scheme, host name
++and port.
++
++- A new release at the same address keeps saves.
++- Moving to another domain, including from `*.github.io` to your own, starts everyone afresh. Old
++  saves cannot be moved over, so choose the address before you share it.
++- Preview deployments usually have their own addresses, and so their own saves.
++- All sites on one origin share storage. Every project page under `<user>.github.io` is one origin,
++  and another Emscripten SDL game there would use the same database, in its own files.
++- Clearing site data, or using a private window, loses progress.
+diff --git a/docs/WEB_PORT_AUDIT.md b/docs/WEB_PORT_AUDIT.md
+index c045ba6..0eb8ace 100644
+--- a/docs/WEB_PORT_AUDIT.md
++++ b/docs/WEB_PORT_AUDIT.md
+@@ -427,3 +427,41 @@ about real hardware**; the game's own cost per frame is the more useful figure.
+   (Phase 9).
+ - WebAssembly memory stayed at 17.4 MB through 21 visits to level 1. The JavaScript heap went from
+   2.7 to 3.0 MB.
++
++## Results: Phase 9 (December 28, 2026)
++
++### What changed
++
++- `cmake --build --preset web-release --target dist` writes a static site to `dist/`
++  (`cmake/PackageWeb.cmake`): `index.html`, and everything else in `build/<hash>/`.
++- `web/shell.js` sets `locateFile`, so the `.wasm` and `.data` load from the script's folder.
++- Cache rules for Netlify and Cloudflare Pages (`web/host/_headers`) and Vercel
++  (`web/host/vercel.json`); a manually started GitHub Pages workflow.
++- CI packages `dist/` and runs the Chromium smoke test against it as well.
++- The smoke tests accept a packaged folder (`PP_WEB_DIR`) or a deployed site (`PP_URL`).
++- New `README.md` and `docs/WEB.md`.
++
++### Evidence
++
++- Clean clone: `dist` built with the documented commands and Emscripten 4.0.9; native-release
++  preset, 513/513 tests passed.
++- Chromium smoke tests, 5/5 each: unpackaged build, `dist/` under `/game/`, and `dist/` served by
++  `wrangler pages dev` (Cloudflare's local emulator) through `PP_URL`.
++- In that emulator: `.wasm` was `application/wasm` with Brotli; files under `build/` were
++  `immutable`; `index.html` was revalidated; `.data` was not compressed.
++- Redeploy over the same address with a changed file: the new folder loaded, with no failed
++  requests, and the saved volume was kept. In 5 of 6 runs a further change was also saved; in the
++  first run the value stayed at the old setting. The cause was not found (a missed key press is the
++  likely one).
++
++### Not verified
++
++- **No public deployment.** No host account was available, so the phase's "done when" is open.
++- The GitHub Pages workflow and the CI changes have not run.
++- Netlify and Vercel config and CLI commands, and compression on any real host.
++- Firefox and WebKit against `dist/`.
++
++### Known limits
++
++- On GitHub Pages `index.html` may be cached briefly after a release and point at removed files.
++- A page left open across a release has already loaded its files; no update prompt is shown.
+diff --git a/tests/web/game.js b/tests/web/game.js
+index 49089cb..301f88c 100644
+--- a/tests/web/game.js
++++ b/tests/web/game.js
+@@ -1,11 +1,14 @@
+ // Drives the page the way a player does. Nothing here needs a hook inside the game.
+ 
++// PP_URL is a deployed site. Otherwise serve.js serves a local folder.
++const ENTRY = process.env.PP_URL ? './' : require('./serve').entry;
++
+ // Long enough for the game to see a press on a slow, software-rendered browser.
+ const HOLD_MS = 120;
+ const SETTLE_MS = 400;
+ 
+ async function open(page) {
+-  await page.goto('paperpanda.html');
++  await page.goto(ENTRY);
+   await page.locator('#play').waitFor({ state: 'visible', timeout: 60_000 });
+ }
+ 
+@@ -63,4 +66,4 @@ function readSave(page) {
+   }));
+ }
+ 
+-module.exports = { open, play, press, hold, openSettings, startFirstLevel, readSave };
++module.exports = { ENTRY, open, play, press, hold, openSettings, startFirstLevel, readSave };
+diff --git a/tests/web/playwright.config.js b/tests/web/playwright.config.js
+index 276fb43..348cbf4 100644
+--- a/tests/web/playwright.config.js
++++ b/tests/web/playwright.config.js
+@@ -1,6 +1,10 @@
+ const { defineConfig, devices } = require('@playwright/test');
+ 
++const { entry } = require('./serve');
++
+ const port = 8123;
++// PP_URL tests a deployed site instead of a local build, e.g. https://user.github.io/paper-panda/
++const deployed = process.env.PP_URL && process.env.PP_URL.replace(/\/?$/, '/');
+ // Point at an already installed Chromium instead of the one Playwright downloads.
+ const launchOptions = process.env.PP_CHROMIUM ? { executablePath: process.env.PP_CHROMIUM } : {};
+ 
+@@ -12,13 +16,13 @@ module.exports = defineConfig({
+   forbidOnly: !!process.env.CI,
+   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+   use: {
+-    baseURL: `http://127.0.0.1:${port}/game/`,
++    baseURL: deployed || `http://127.0.0.1:${port}/game/`,
+     viewport: { width: 1280, height: 800 },
+     trace: 'retain-on-failure',
+   },
+-  webServer: {
++  webServer: deployed ? undefined : {
+     command: `node serve.js ${port}`,
+-    url: `http://127.0.0.1:${port}/game/paperpanda.html`,
++    url: `http://127.0.0.1:${port}/game/${entry === './' ? '' : entry}`,
+     reuseExistingServer: !process.env.CI,
+   },
+   projects: [
+diff --git a/tests/web/serve.js b/tests/web/serve.js
+index 0e99fa9..c57f64d 100644
+--- a/tests/web/serve.js
++++ b/tests/web/serve.js
+@@ -1,10 +1,14 @@
+-// Serves the web build under /game/, a subpath, so anything that assumes the site root fails.
++// Serves the web build (or a packaged dist/) under /game/, a subpath, so anything that assumes the site root fails.
+ // Usage: node serve.js [port]. PP_WEB_DIR picks the folder (default: build-web-release).
+ const fs = require('fs');
+ const http = require('http');
+ const path = require('path');
+ 
+ const root = path.resolve(process.env.PP_WEB_DIR || path.join(__dirname, '../../build-web-release'));
++// dist/ starts at index.html, an unpackaged build at paperpanda.html.
++const packaged = !fs.existsSync(path.join(root, 'paperpanda.html'))
++  && fs.existsSync(path.join(root, 'index.html'));
++const entry = packaged ? './' : 'paperpanda.html';
+ const types = {
+   '.html': 'text/html; charset=utf-8',
+   '.js': 'text/javascript',
+@@ -13,12 +17,14 @@ const types = {
+ };
+ 
+ function serve(port) {
+-  if (!fs.existsSync(path.join(root, 'paperpanda.html'))) {
++  if (!packaged && !fs.existsSync(path.join(root, 'paperpanda.html'))) {
+     throw new Error(`No web build in ${root}. See docs/TESTING.md.`);
+   }
+   const server = http.createServer((request, response) => {
+     const url = request.url.split('?')[0];
+-    const file = path.join(root, path.basename(url));
++    // normalize() on a rooted path drops any "..", so nothing outside the folder is served.
++    const name = path.posix.normalize(url.replace(/^\/game/, '')).slice(1) || 'index.html';
++    const file = path.join(root, name);
+     if (!url.startsWith('/game/') || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+       response.writeHead(404);
+       response.end();
+@@ -33,5 +39,5 @@ function serve(port) {
+   return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server)));
+ }
+ 
+-module.exports = { serve, root };
++module.exports = { serve, root, entry };
+ if (require.main === module) serve(Number(process.argv[2]) || 8123);
+diff --git a/tests/web/smoke.spec.js b/tests/web/smoke.spec.js
+index 2366224..3b3f7b4 100644
+--- a/tests/web/smoke.spec.js
++++ b/tests/web/smoke.spec.js
+@@ -69,7 +69,7 @@ test('walks to the boat and starts level 1', async ({ page }) => {
+ 
+ test('says so when the game cannot be downloaded', async ({ page }) => {
+   await page.route('**/paperpanda.wasm', (route) => route.abort());
+-  await page.goto('paperpanda.html');
++  await page.goto(game.ENTRY);
+   await expect(page.locator('#error')).toBeVisible();
+   await expect(page.locator('#play')).toBeHidden();
+ });
+diff --git a/web/host/_headers b/web/host/_headers
+new file mode 100644
+index 0000000..f8beaa7
+--- /dev/null
++++ b/web/host/_headers
+@@ -0,0 +1,3 @@
++# Netlify and Cloudflare Pages. A build folder's name changes whenever its contents do.
++/build/*
++  Cache-Control: public, max-age=31536000, immutable
+diff --git a/web/host/vercel.json b/web/host/vercel.json
+new file mode 100644
+index 0000000..ee3210f
+--- /dev/null
++++ b/web/host/vercel.json
+@@ -0,0 +1,9 @@
++{
++  "$schema": "https://openapi.vercel.sh/vercel.json",
++  "headers": [
++    {
++      "source": "/build/(.*)",
++      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
++    }
++  ]
++}
+diff --git a/web/shell.js b/web/shell.js
+index d719237..8f74d74 100644
+--- a/web/shell.js
++++ b/web/shell.js
+@@ -1,6 +1,10 @@
+ // The page around the game: loading, the Play button, fullscreen and errors. Loaded before the
+ // game's script, because it creates the Module object that script reads.
+ var Module = (function () {
++  // The folder this script was loaded from. The .wasm and .data files are next to it, which in a
++  // packaged site (cmake/PackageWeb.cmake) is not the folder the page is in.
++  var assetFolder = new URL('.', document.currentScript.src).href;
++
+   function byId(id) { return document.getElementById(id); }
+ 
+   var canvas = byId('canvas');
+@@ -170,6 +174,7 @@ var Module = (function () {
+   }
+ 
+   return {
++    locateFile: function (path) { return assetFolder + path; },
+     canvas: canvas,
+ 
+     preRun: [function () {
+        

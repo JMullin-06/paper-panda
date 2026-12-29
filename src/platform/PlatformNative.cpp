@@ -7,7 +7,21 @@
 
 namespace pp::platform {
 
+Rules rules() { return desktopRules(); }
+
 bool canQuit() { return true; }
+
+bool audioUsable() { return true; } // SDL reports its own failures
+
+SaveStorage& saveStorage() {
+    static SaveStorage files; // a written file is already permanent
+    return files;
+}
+
+PageScreen& pageScreen() {
+    static PageScreen none; // the game owns its window, so it never asks
+    return none;
+}
 
 int runGame() {
     try {

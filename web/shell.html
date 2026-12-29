@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Paper Panda</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="shell.css">
+</head>
+<body>
+  <header>
+    <h1>Paper Panda</h1>
+    <button type="button" id="fullscreen" hidden>Fullscreen</button>
+  </header>
+
+  <main id="stage-wrap">
+    <div id="stage">
+      <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+
+      <div id="loading" class="panel">
+        <p id="status" role="status">Loading…</p>
+        <progress id="progress" aria-label="Loading progress"></progress>
+        <button type="button" id="play" hidden>Play</button>
+        <p class="hint">Keyboard and mouse or trackpad. Progress is saved in this browser.</p>
+      </div>
+
+      <div id="error" class="panel" role="alert" hidden>
+        <p id="error-message"></p>
+        <p id="error-detail" class="hint"></p>
+        <button type="button" id="reload">Reload</button>
+      </div>
+
+      <p id="notice" role="status" hidden></p>
+    </div>
+    <noscript><p>Paper Panda needs JavaScript.</p></noscript>
+  </main>
+
+  <details id="controls">
+    <summary>Controls</summary>
+    <dl>
+      <div><dt>Move</dt><dd>W A S D</dd></div>
+      <div><dt>Jump</dt><dd>Space</dd></div>
+      <div><dt>Sprint</dt><dd>Shift</dd></div>
+      <div><dt>Attack</dt><dd>Arrow keys (two together for diagonals)</dd></div>
+      <div><dt>Weapons</dt><dd>1 2 3</dd></div>
+      <div><dt>Interact</dt><dd>E or Enter</dd></div>
+      <div><dt>Menus</dt><dd>Arrows and Enter, or click</dd></div>
+      <div><dt>Pause / back</dt><dd>Esc or P</dd></div>
+    </dl>
+    <p class="hint">Keys can be changed in the game under Settings, Controls. In fullscreen, Esc may
+      leave fullscreen, so use P to pause.</p>
+  </details>
+
+  <script src="shell.js"></script>
+  {{{ SCRIPT }}}
+</body>
+</html>

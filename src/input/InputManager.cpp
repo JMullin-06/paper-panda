@@ -167,7 +167,8 @@ void InputManager::processEvent(const SDL_Event& e) {
         break;
     }
     case SDL_EVENT_WINDOW_FOCUS_LOST:
-        // Avoid "stuck" keys when the window loses focus mid-press.
+    case SDL_EVENT_WINDOW_HIDDEN:
+        // Avoid "stuck" keys when the window loses focus or is hidden mid-press.
         keys_.fill(false);
         pointer_.pressed = pointer_.released = false;
         break;

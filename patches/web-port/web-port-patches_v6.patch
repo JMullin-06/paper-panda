@@ -1,0 +1,739 @@
+diff --git a/cmake/Web.cmake b/cmake/Web.cmake
+index 53115f9..ff821ad 100644
+--- a/cmake/Web.cmake
++++ b/cmake/Web.cmake
+@@ -18,7 +18,12 @@ function(pp_configure_web_executable target)
+   # The page around the canvas. It decides how big the game is; the game follows.
+   set(shell "${PROJECT_SOURCE_DIR}/web/shell.html")
+ 
++  # Loads the saved files from browser storage before the game starts, and writes them back.
++  set(pre_js "${PROJECT_SOURCE_DIR}/web/pre.js")
++
+   target_link_options(${target} PRIVATE
++    -lidbfs.js
++    "SHELL:--pre-js \"${pre_js}\""
+     "SHELL:--shell-file \"${shell}\""
+     "SHELL:--preload-file \"${asset_dir}@/assets\""
+     "SHELL:--exclude-file \"*.DS_Store\""
+@@ -33,5 +38,5 @@ function(pp_configure_web_executable target)
+   file(GLOB_RECURSE asset_files CONFIGURE_DEPENDS "${asset_dir}/*")
+   set(manifest "${CMAKE_CURRENT_BINARY_DIR}/asset_manifest.txt")
+   file(CONFIGURE OUTPUT "${manifest}" CONTENT "${asset_files}\n" @ONLY)
+-  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}" "${shell}" ${asset_files})
++  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}" "${shell}" "${pre_js}" ${asset_files})
+ endfunction()
+diff --git a/docs/WEB_PORT_AUDIT.md b/docs/WEB_PORT_AUDIT.md
+index 0fbec76..cef1e34 100644
+--- a/docs/WEB_PORT_AUDIT.md
++++ b/docs/WEB_PORT_AUDIT.md
+@@ -300,3 +300,46 @@ autoplay rule simulated above), Edge and physical audio hardware were not tried.
+ - Music keeps playing while the tab is hidden.
+ - The resume code uses SDL's internal `Module.SDL3.audioContext`. Check it when updating SDL.
+ - The browser warns that `ScriptProcessorNode`, which SDL uses, is deprecated.
++
++## Results: Phase 6 (December 28, 2026)
++
++### What changed
++
++- `web/pre.js` mounts IndexedDB storage (IDBFS) at `/libsdl`, reads it before `main()`, and queues
++  writes so only one sync runs at a time.
++- `SaveStorage` is the one interface between saving and where saves are kept. `SaveFile` calls it
++  after it writes, archives or moves a file. On the desktop it does nothing.
++- In the browser, unsaved progress is written after 2 seconds, and at once when the tab is hidden.
++  The desktop keeps its old save points.
++- If browser storage can't be read (or has not answered after 10 seconds), the game says so, still
++  runs, and never writes to storage. A failed write shows a message and is retried.
++- The save format and the desktop save path are unchanged.
++
++### Evidence
++
++- Native GCC Debug: 510 of 510 tests (12 new).
++- Web release build with Emscripten 4.0.9 and Binaryen 123, run in headless Chromium:
++  - A changed setting survived a reload and a new browser process. A planted save with coins,
++    unlocks, levels, checkpoint, relics, map piece, upgrades, cosmetic, settings and a binding
++    kept every value through a load and a rewrite. A version 1 save loaded.
++  - A damaged save was recovered from its backup. With both damaged, both were kept for inspection.
++  - With `open` throwing, no IndexedDB, `open` never answering and reads failing, the game started
++    and the stored save was unchanged afterwards.
++  - A simulated quota error showed the message, and the save was written once storage worked again.
++  - Progress survived closing the tab 3 seconds after a change, or 0.5 seconds after a simulated
++    hidden-tab event. A temporary test hook supplied the progress.
++
++### Not verified
++
++Firefox, Safari and Edge; real private-browsing modes; a real tab switch or a real tab close by
++hand; progress earned by playing a level in the browser.
++
++### Known limits
++
++- **A tab closed, reloaded or navigated away right after a change loses that change.** This
++  happened in every such trial, because the write to IndexedDB had no time to finish. The autosave
++  delay keeps the window to about 2 seconds.
++- Two tabs of the game overwrite each other's progress: the last one to save wins.
++- The browser can clear site storage, and private windows drop it when closed.
++- The database is named `/libsdl`, so other Emscripten SDL games on the same origin share it.
++- A desktop save can't be imported into the browser.
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index f2d1059..0e855a0 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -68,7 +68,8 @@ float hitStopFor(Sfx s) {
+ }
+ }  // namespace
+ 
+-Game::Game(std::filesystem::path savePath, platform::Rules rules) : rules_(rules) {
++Game::Game(std::filesystem::path savePath, platform::Rules rules, SaveStorage* storage)
++    : rules_(rules), storage_(storage ? *storage : platform::saveStorage()) {
+   if (!SDL_Init(SDL_INIT_VIDEO)) {
+     throw std::runtime_error(std::string("SDL_Init failed: ") + SDL_GetError());
+   }
+@@ -118,7 +119,7 @@ Game::Game(std::filesystem::path savePath, platform::Rules rules) : rules_(rules
+   }
+   hub_ = std::make_unique<hub::HubSession>(*renderer_, kHubMapPath);
+ 
+-  save_ = SaveFile(savePath.empty() ? SaveFile::defaultPath() : std::move(savePath));
++  save_ = SaveFile(savePath.empty() ? SaveFile::defaultPath() : std::move(savePath), &storage_);
+   std::printf("Save file: %s\n", save_.path().string().c_str());  // information, not an error
+   const SaveFile::LoadResult loaded = save_.load();
+   if (loaded.status == SaveFile::LoadStatus::Loaded ||
+@@ -135,15 +136,18 @@ Game::Game(std::filesystem::path savePath, platform::Rules rules) : rules_(rules
+     }
+     input_.applySavedBindings(bindings);
+   }
+-  if (!loaded.message.empty()) {
+-    menuMessage_ = loaded.message;
++  // Storage that can't be read matters more than anything the files said.
++  const std::string notice =
++      storage_.readable() ? loaded.message : "Can't reach your saves - progress won't be kept";
++  if (!notice.empty()) {
++    menuMessage_ = notice;
+     messageTime_ = 8.f;
+   }
+   applyCosmetic();
+   rememberMapPieces();
+   applySettings();
+-  if (!loaded.message.empty()) {  // e.g. a recovered save: say so where the game starts
+-    toastMessage_ = loaded.message;
++  if (!notice.empty()) {  // e.g. a recovered save: say so where the game starts
++    toastMessage_ = notice;
+     toastTime_ = 8.f;
+   }
+   enterHub();
+@@ -224,12 +228,39 @@ bool Game::saveGame() {
+     return true;
+   } catch (const std::exception& e) {
+     std::fprintf(stderr, "Could not save: %s\n", e.what());
+-    toastMessage_ = "COULD NOT SAVE (see console)";
+-    toastTime_ = 4.f;
++    showSaveFailure();
+     return false;
+   }
+ }
+ 
++void Game::showSaveFailure() {
++  toastMessage_ = "COULD NOT SAVE (see console)";
++  toastTime_ = 4.f;
++  menuMessage_ = toastMessage_;  // menus show this one instead
++  messageTime_ = 4.f;
++}
++
++void Game::updateSaving(float dt) {
++  if (storage_.takeFailure()) {
++    saveDirty_ = true;  // try again
++    unsavedTime_ = 0.f;
++    showSaveFailure();
++  }
++  if (!saveDirty_ || rules_.autosaveSeconds <= 0.f) {
++    unsavedTime_ = 0.f;
++    return;
++  }
++  unsavedTime_ += dt;
++  if (unsavedTime_ >= rules_.autosaveSeconds) {
++    unsavedTime_ = 0.f;  // also after a failure, so it isn't retried every frame
++    saveGame();
++  }
++}
++
++void Game::flush() {
++  if (saveDirty_) saveGame();
++}
++
+ void Game::openPause(screens::PauseAction focus) {
+   enterMenu(State::Paused, screens::pauseRow(session_ != nullptr, focus));
+ }
+@@ -897,7 +928,7 @@ bool Game::tick() {
+ }
+ 
+ void Game::shutdown() {
+-  if (saveDirty_) saveGame();
++  flush();
+ }
+ 
+ void Game::handleEvents() {
+@@ -986,6 +1017,7 @@ void Game::update(float dt) {
+   uiTime_ += dt;
+   toastTime_ = std::max(0.f, toastTime_ - dt);
+   messageTime_ = std::max(0.f, messageTime_ - dt);
++  updateSaving(dt);
+   updateAudio();
+   if (state_ != State::Playing) clearHitStop();
+ 
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index d73b36c..f02e38d 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -45,7 +45,9 @@ class Game {
+ 
+     // `savePath` empty: the per-user save file. Tests pass their own so it is never touched.
+     // `rules`: this build's, unless a test asks for another platform's.
+-    explicit Game(std::filesystem::path savePath = {}, platform::Rules rules = platform::rules());
++    // `storage`: where saves are kept, this build's if null. It must outlive the game.
++    explicit Game(std::filesystem::path savePath = {}, platform::Rules rules = platform::rules(),
++                  SaveStorage* storage = nullptr);
+     ~Game();
+     Game(const Game&) = delete;
+     Game& operator=(const Game&) = delete;
+@@ -55,7 +57,9 @@ class Game {
+     // One frame: input, however many fixed updates are due, then drawing. False once the player
+     // has quit. The browser build calls this once per animation frame.
+     bool tick();
+-    // Writes anything unsaved. Call after the last tick().
++    // Writes anything unsaved now.
++    void flush();
++    // Call after the last tick().
+     void shutdown();
+ 
+   private:
+@@ -136,6 +140,8 @@ class Game {
+     void activatePause(screens::PauseAction action);
+     void startNewGame();
+     bool saveGame(); // false (and a toast) on failure
++    void updateSaving(float dt); // autosave, and failures reported late
++    void showSaveFailure();
+     void applySettings();
+     void applyAudioSettings();
+     void updateAudio();
+@@ -187,9 +193,11 @@ class Game {
+     ItemDatabase items_;
+     std::string toastMessage_;
+     ProgressState progress_;
++    SaveStorage& storage_;
+     SaveFile save_;
+     Settings settings_;
+     bool saveDirty_ = false; // something changed since the last write
++    float unsavedTime_ = 0.f; // how long it has been waiting
+     AudioManager audio_;
+     bool musicDucked_ = false;
+     float hitStop_ = 0.f; // remaining impact freeze (seconds)
+diff --git a/src/platform/Platform.hpp b/src/platform/Platform.hpp
+index 63945c9..a35c00f 100644
+--- a/src/platform/Platform.hpp
++++ b/src/platform/Platform.hpp
+@@ -1,4 +1,6 @@
+ #pragma once
++#include "save/SaveStorage.hpp"
++
+ #include <SDL3/SDL.h>
+ 
+ // What differs between the desktop game and the browser build. CMake compiles exactly one of
+@@ -15,11 +17,14 @@ struct Rules {
+     bool reservesBrowserKeys = false;
+     // Pauses and goes back like Escape, unless the player has bound it to something.
+     SDL_Scancode extraPauseKey = SDL_SCANCODE_UNKNOWN;
++    // Unsaved progress is written after this long; 0: only at the game's usual save points.
++    // A tab can be closed at any moment, with no chance to save on the way out.
++    float autosaveSeconds = 0.f;
+ };
+ 
+ constexpr Rules desktopRules() { return {}; }
+ // Escape also leaves browser fullscreen, and the game may not see that press, hence P.
+-constexpr Rules browserRules() { return {false, true, SDL_SCANCODE_P}; }
++constexpr Rules browserRules() { return {false, true, SDL_SCANCODE_P, 2.f}; }
+ 
+ // Ctrl, Alt and Command/Windows start browser shortcuts (Ctrl+W closes the tab, and W is
+ // Move up), and the function keys reload, search and open developer tools.
+@@ -39,6 +44,9 @@ bool canQuit();
+ // which SDL does not catch and which would stop the game from starting.
+ bool audioUsable();
+ 
++// Where this build's saves are kept. Lives as long as the program.
++SaveStorage& saveStorage();
++
+ // Creates the game and runs its frames; main() returns the result. On the desktop this returns
+ // when the player quits. In the browser it returns at once and the frames carry on afterwards.
+ int runGame();
+diff --git a/src/platform/PlatformNative.cpp b/src/platform/PlatformNative.cpp
+index 0887688..9655398 100644
+--- a/src/platform/PlatformNative.cpp
++++ b/src/platform/PlatformNative.cpp
+@@ -13,6 +13,11 @@ bool canQuit() { return true; }
+ 
+ bool audioUsable() { return true; } // SDL reports its own failures
+ 
++SaveStorage& saveStorage() {
++    static SaveStorage files; // a written file is already permanent
++    return files;
++}
++
+ int runGame() {
+     try {
+         Game game;
+diff --git a/src/platform/PlatformWeb.cpp b/src/platform/PlatformWeb.cpp
+index d477849..ca22121 100644
+--- a/src/platform/PlatformWeb.cpp
++++ b/src/platform/PlatformWeb.cpp
+@@ -11,6 +11,26 @@
+ namespace pp::platform {
+ namespace {
+ 
++// web/pre.js loads the saves before main() and does the syncing.
++EM_JS(int, savesReadable, (), { return Module['ppSaves'].readable ? 1 : 0; });
++EM_JS(void, commitSaves, (), { Module['ppSaves'].commit(); });
++EM_JS(int, takeSaveFailure, (), { return Module['ppSaves'].takeFailure() ? 1 : 0; });
++
++class BrowserStorage : public SaveStorage {
++  public:
++    bool readable() const override { return savesReadable() != 0; }
++    void commit() override { commitSaves(); }
++    bool takeFailure() override { return takeSaveFailure() != 0; }
++};
++
++// Closing a tab ends the program without warning. Being hidden is the last reliable notice.
++EM_JS(void, installSaveFlush, (), {
++    document.addEventListener('visibilitychange', function() {
++        if (document.visibilityState === 'hidden') _ppFlushSaves();
++    });
++    window.addEventListener('pagehide', function() { _ppFlushSaves(); });
++});
++
+ // Outlives main(), which returns as soon as the frame callback is registered.
+ std::unique_ptr<Game> game;
+ 
+@@ -59,12 +79,27 @@ void frame() {
+ 
+ } // namespace
+ 
++// Called from the page. No frames run in a hidden tab, so this can't wait for the next one.
++extern "C" EMSCRIPTEN_KEEPALIVE void ppFlushSaves() {
++    if (!game) return;
++    try {
++        game->flush();
++    } catch (const std::exception& e) {
++        fail(e.what());
++    }
++}
++
+ Rules rules() { return browserRules(); }
+ 
+ bool canQuit() { return false; }
+ 
+ bool audioUsable() { return canCreateAudioContext() != 0; }
+ 
++SaveStorage& saveStorage() {
++    static BrowserStorage storage;
++    return storage;
++}
++
+ int runGame() {
+     try {
+         game = std::make_unique<Game>();
+@@ -73,6 +108,7 @@ int runGame() {
+         return 1;
+     }
+     installAudioUnlock();
++    installSaveFlush();
+     // 0 fps: follow the display. false: return normally instead of unwinding the stack.
+     emscripten_set_main_loop(frame, 0, false);
+     return 0;
+diff --git a/src/save/SaveFile.cpp b/src/save/SaveFile.cpp
+index cc09def..6a19fdf 100644
+--- a/src/save/SaveFile.cpp
++++ b/src/save/SaveFile.cpp
+@@ -234,7 +234,10 @@ SaveFile::LoadResult SaveFile::load() const {
+       res.status = LoadStatus::Recovered;
+       res.message = haveMain ? "Your save was damaged - restored the previous one"
+                              : "Restored your previous save";
+-      if (haveMain) fs::rename(path_, sibling(".corrupt"), ec);  // keep the damaged file for inspection
++      if (haveMain) {
++        fs::rename(path_, sibling(".corrupt"), ec);  // keep the damaged file for inspection
++        commit();
++      }
+       std::fprintf(stderr, "save: %s (%s); recovered from backup\n", path_.string().c_str(),
+                    problem.c_str());
+       return res;
+@@ -244,7 +247,10 @@ SaveFile::LoadResult SaveFile::load() const {
+   }
+ 
+   // Nothing usable. Move the unreadable file aside so a new save can never destroy it.
+-  if (haveMain) fs::rename(path_, sibling(".unreadable"), ec);
++  if (haveMain) {
++    fs::rename(path_, sibling(".unreadable"), ec);
++    commit();
++  }
+   res.data = SaveData{};
+   res.status = LoadStatus::Unreadable;
+   res.message = "Could not read your save - starting fresh (old file kept)";
+@@ -272,6 +278,7 @@ void SaveFile::save(const SaveData& data) const {
+   }
+   fs::rename(tmp, path_, ec);
+   if (ec) throw std::runtime_error("cannot replace '" + path_.string() + "': " + ec.message());
++  commit();
+ }
+ 
+ void SaveFile::archive(const std::string& tag) const {
+@@ -281,6 +288,7 @@ void SaveFile::archive(const std::string& tag) const {
+   dst.replace_extension();
+   dst += "." + tag + ".json";
+   fs::copy_file(path_, dst, fs::copy_options::overwrite_existing, ec);
++  if (!ec) commit();
+ }
+ 
+ }  // namespace pp
+\ No newline at end of file
+diff --git a/src/save/SaveFile.hpp b/src/save/SaveFile.hpp
+index ae89eb2..4bb2f22 100644
+--- a/src/save/SaveFile.hpp
++++ b/src/save/SaveFile.hpp
+@@ -1,6 +1,7 @@
+ #pragma once
+ #include "input/InputManager.hpp"
+ #include "progress/ProgressState.hpp"
++#include "save/SaveStorage.hpp"
+ #include "settings/Settings.hpp"
+ #include <array>
+ #include <filesystem>
+@@ -27,7 +28,9 @@ public:
+   };
+ 
+   SaveFile() = default;
+-  explicit SaveFile(std::filesystem::path path) : path_(std::move(path)) {}
++  // `storage`, if given, is told whenever files change. It must outlive this object.
++  explicit SaveFile(std::filesystem::path path, SaveStorage* storage = nullptr)
++      : path_(std::move(path)), storage_(storage) {}
+ 
+   // Per-user data folder (survives reinstalling); falls back to the working directory.
+   static std::filesystem::path defaultPath();
+@@ -47,7 +50,13 @@ private:
+     return p;
+   }
+ 
++  // Tells the storage about changed files, unless it must not be written to.
++  void commit() const {
++    if (storage_ && storage_->readable()) storage_->commit();
++  }
++
+   std::filesystem::path path_;
++  SaveStorage* storage_ = nullptr;
+ };
+ 
+ }  // namespace pp
+\ No newline at end of file
+diff --git a/src/save/SaveStorage.hpp b/src/save/SaveStorage.hpp
+new file mode 100644
+index 0000000..a137887
+--- /dev/null
++++ b/src/save/SaveStorage.hpp
+@@ -0,0 +1,19 @@
++#pragma once
++
++namespace pp {
++
++// Where save files end up once they are written. On the desktop a written file is already
++// permanent, which is what this default does. The browser keeps files in memory, so its
++// version copies them into browser storage; a server backend would slot in here too.
++class SaveStorage {
++public:
++  virtual ~SaveStorage() = default;
++  // False: what was stored earlier could not be read, so nothing may be written over it.
++  virtual bool readable() const { return true; }
++  // Save files changed: make them permanent. May finish later.
++  virtual void commit() {}
++  // True once after a commit has failed.
++  virtual bool takeFailure() { return false; }
++};
++
++}  // namespace pp
+diff --git a/tests/system/GameTestAccess.hpp b/tests/system/GameTestAccess.hpp
+index c5fd467..9ad2ced 100644
+--- a/tests/system/GameTestAccess.hpp
++++ b/tests/system/GameTestAccess.hpp
+@@ -21,9 +21,10 @@ struct GameTestAccess {
+     using State = Game::State;
+ 
+     explicit GameTestAccess(const std::filesystem::path& save,
+-                            platform::Rules rules = platform::desktopRules()) {
++                            platform::Rules rules = platform::desktopRules(),
++                            SaveStorage* storage = nullptr) {
+         std::filesystem::current_path(test::assetPath("").parent_path().parent_path());
+-        game = std::make_unique<Game>(save, rules);
++        game = std::make_unique<Game>(save, rules, storage);
+         tick(); // swallow the window's start-up events
+     }
+ 
+@@ -212,6 +213,10 @@ struct GameTestAccess {
+     Settings& settings() { return game->settings_; }
+     InputManager& input() { return game->input_; }
+     void save() { game->saveGame(); }
++    void flush() { game->flush(); }
++    bool unsaved() const { return game->saveDirty_; }
++    void markUnsaved() { game->saveDirty_ = true; }
++    std::string toast() const { return game->toastTime_ > 0.f ? game->toastMessage_ : ""; }
+ 
+     // --- focus, visibility and platform rules ---
+     void windowEvent(Uint32 type) {
+diff --git a/tests/system/SavingTest.cpp b/tests/system/SavingTest.cpp
+new file mode 100644
+index 0000000..14762db
+--- /dev/null
++++ b/tests/system/SavingTest.cpp
+@@ -0,0 +1,84 @@
++// System: when the real Game writes its save, and what it says when the storage fails.
++#include "GameTestAccess.hpp"
++
++#include "save/SaveFile.hpp"
++
++#include <filesystem>
++
++using namespace pp;
++
++namespace {
++
++struct FakeStorage : SaveStorage {
++    bool ok = true;
++    bool failure = false;
++    int commits = 0;
++    bool readable() const override { return ok; }
++    void commit() override { ++commits; }
++    bool takeFailure() override {
++        const bool result = failure;
++        failure = false;
++        return result;
++    }
++};
++
++constexpr int kTwoSeconds = 121; // ticks, with one spare for rounding
++
++} // namespace
++
++class Saving : public ::testing::Test {
++  protected:
++    test::TempDir dir;
++    FakeStorage storage;
++};
++
++TEST_F(Saving, TheBrowserWritesUnsavedProgressSoon) {
++    GameTestAccess g{dir / "save.json", platform::browserRules(), &storage};
++    g.progress().restoreCoins(7);
++    g.markUnsaved();
++    g.tick(60);
++    EXPECT_EQ(storage.commits, 0);
++    g.tick(kTwoSeconds - 60);
++    EXPECT_EQ(storage.commits, 1);
++    EXPECT_FALSE(g.unsaved());
++    EXPECT_EQ(SaveFile(dir / "save.json").load().data.progress.coins(), 7);
++    g.tick(kTwoSeconds);
++    EXPECT_EQ(storage.commits, 1) << "nothing new to write";
++}
++
++TEST_F(Saving, TheDesktopKeepsItsSavePoints) {
++    GameTestAccess g{dir / "save.json", platform::desktopRules(), &storage};
++    g.markUnsaved();
++    g.tick(600);
++    EXPECT_EQ(storage.commits, 0);
++    EXPECT_TRUE(g.unsaved());
++}
++
++TEST_F(Saving, FlushWritesAtOnceAndOnlyWhatIsUnsaved) {
++    GameTestAccess g{dir / "save.json", platform::browserRules(), &storage};
++    g.flush();
++    EXPECT_EQ(storage.commits, 0);
++    g.markUnsaved();
++    g.flush();
++    EXPECT_EQ(storage.commits, 1);
++}
++
++TEST_F(Saving, AFailedCommitIsReportedAndRetried) {
++    GameTestAccess g{dir / "save.json", platform::browserRules(), &storage};
++    storage.failure = true;
++    g.tick();
++    EXPECT_EQ(g.toast(), "COULD NOT SAVE (see console)");
++    EXPECT_EQ(g.message(), "COULD NOT SAVE (see console)");
++    g.tick(kTwoSeconds);
++    EXPECT_EQ(storage.commits, 1);
++}
++
++TEST_F(Saving, UnreadableStorageWarnsAndIsLeftAlone) {
++    storage.ok = false;
++    GameTestAccess g{dir / "save.json", platform::browserRules(), &storage};
++    EXPECT_EQ(g.toast(), "Can't reach your saves - progress won't be kept");
++    g.markUnsaved();
++    g.tick(kTwoSeconds);
++    g.save();
++    EXPECT_EQ(storage.commits, 0);
++}
+diff --git a/tests/unit/save/SaveStorageTest.cpp b/tests/unit/save/SaveStorageTest.cpp
+new file mode 100644
+index 0000000..b6be15f
+--- /dev/null
++++ b/tests/unit/save/SaveStorageTest.cpp
+@@ -0,0 +1,80 @@
++// Unit: SaveFile tells its storage when files change, and only then.
++#include "save/SaveFile.hpp"
++
++#include "TestSupport.hpp"
++
++#include <gtest/gtest.h>
++
++#include <filesystem>
++#include <fstream>
++
++using namespace pp;
++
++namespace {
++
++struct FakeStorage : SaveStorage {
++  bool ok = true;
++  int commits = 0;
++  bool readable() const override { return ok; }
++  void commit() override { ++commits; }
++};
++
++void damage(const std::filesystem::path& file) { std::ofstream(file) << "not json"; }
++
++}  // namespace
++
++class SaveStorageHook : public ::testing::Test {
++protected:
++  test::TempDir dir;
++  FakeStorage storage;
++  SaveFile file{dir / "save.json", &storage};
++};
++
++TEST_F(SaveStorageHook, EverySaveIsCommitted) {
++  file.save({});
++  file.save({});
++  EXPECT_EQ(storage.commits, 2);
++}
++
++TEST_F(SaveStorageHook, ReadingChangesNothing) {
++  EXPECT_EQ(file.load().status, SaveFile::LoadStatus::Missing);
++  SaveFile(dir / "save.json").save({});
++  EXPECT_EQ(file.load().status, SaveFile::LoadStatus::Loaded);
++  EXPECT_EQ(storage.commits, 0);
++}
++
++TEST_F(SaveStorageHook, SettingAsideADamagedSaveIsCommitted) {
++  file.save({});
++  file.save({});  // leaves a .bak
++  damage(dir / "save.json");
++  storage.commits = 0;
++  EXPECT_EQ(file.load().status, SaveFile::LoadStatus::Recovered);
++  EXPECT_EQ(storage.commits, 1);
++}
++
++TEST_F(SaveStorageHook, SettingAsideAnUnreadableSaveIsCommitted) {
++  damage(dir / "save.json");
++  EXPECT_EQ(file.load().status, SaveFile::LoadStatus::Unreadable);
++  EXPECT_EQ(storage.commits, 1);
++}
++
++TEST_F(SaveStorageHook, ArchivingIsCommitted) {
++  file.archive("nothing-yet");
++  EXPECT_EQ(storage.commits, 0);
++  file.save({});
++  file.archive("copy");
++  EXPECT_EQ(storage.commits, 2);
++}
++
++TEST_F(SaveStorageHook, AFailedSaveIsNotCommitted) {
++  std::filesystem::create_directory(dir / "save.json.tmp");  // the temp file can't be opened
++  EXPECT_THROW(file.save({}), std::runtime_error);
++  EXPECT_EQ(storage.commits, 0);
++}
++
++TEST_F(SaveStorageHook, UnreadableStorageIsNeverWrittenTo) {
++  storage.ok = false;
++  file.save({});
++  file.archive("copy");
++  EXPECT_EQ(storage.commits, 0);
++}
+diff --git a/web/pre.js b/web/pre.js
+new file mode 100644
+index 0000000..9e4be41
+--- /dev/null
++++ b/web/pre.js
+@@ -0,0 +1,74 @@
++// Runs before the game. The browser build's files live in memory, so this copies the save
++// folder in from IndexedDB before main() and back out whenever the game asks.
++(function () {
++  // SDL_GetPrefPath() puts every game's folder under here.
++  var ROOT = '/libsdl';
++  // Some browsers can leave a database request unanswered. Don't wait for ever.
++  var LOAD_TIMEOUT_MS = 10000;
++
++  var syncing = false;
++  var again = false;  // files changed while a sync was running
++  var failed = false;
++
++  var saves = Module['ppSaves'] = {
++    // False until the stored files have been read. Syncing out makes the database match
++    // memory, so doing that without having read it would delete the player's save.
++    readable: false,
++
++    commit: function () {
++      if (!saves.readable) return;
++      if (syncing) {
++        again = true;
++        return;
++      }
++      syncing = true;
++      FS.syncfs(false, function (error) {
++        syncing = false;
++        if (error) {
++          failed = true;
++          console.error('Could not write saves to browser storage: ' + error);
++          IDBFS.quit();  // a lost connection is reopened by the next sync
++        }
++        if (again) {
++          again = false;
++          saves.commit();
++        }
++      });
++    },
++
++    takeFailure: function () {
++      var result = failed;
++      failed = false;
++      return result;
++    }
++  };
++
++  function load() {
++    var waiting = true;
++    var timer = null;
++
++    function finish(error) {
++      if (!waiting) return;  // too late: the game has started without the saves
++      waiting = false;
++      clearTimeout(timer);
++      saves.readable = !error;
++      if (error) console.error('Could not read saves from browser storage: ' + error);
++      removeRunDependency('pp-saves');
++    }
++
++    addRunDependency('pp-saves');  // holds back main()
++    try {
++      if (!window.indexedDB) throw new Error('IndexedDB is not available');
++      FS.mkdir(ROOT);
++      FS.mount(IDBFS, {}, ROOT);
++      timer = setTimeout(function () { finish(new Error('timed out')); }, LOAD_TIMEOUT_MS);
++      FS.syncfs(true, finish);
++    } catch (error) {
++      finish(error);
++    }
++  }
++
++  if (typeof Module['preRun'] === 'function') Module['preRun'] = [Module['preRun']];
++  Module['preRun'] = Module['preRun'] || [];
++  Module['preRun'].push(load);
++})();

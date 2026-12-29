@@ -25,5 +25,10 @@ CMakeCache.txt
 cmake_install.cmake
 compile_commands.json
 
+# Browser tests
+node_modules/
+test-results/
+playwright-report/
+
 # Personal CMake presets
 CMakeUserPresets.json

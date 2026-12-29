@@ -1,6 +1,7 @@
 #pragma once
 #include "input/InputManager.hpp"
 #include "progress/ProgressState.hpp"
+#include "save/SaveStorage.hpp"
 #include "settings/Settings.hpp"
 #include <array>
 #include <filesystem>
@@ -27,7 +28,9 @@ public:
   };
 
   SaveFile() = default;
-  explicit SaveFile(std::filesystem::path path) : path_(std::move(path)) {}
+  // `storage`, if given, is told whenever files change. It must outlive this object.
+  explicit SaveFile(std::filesystem::path path, SaveStorage* storage = nullptr)
+      : path_(std::move(path)), storage_(storage) {}
 
   // Per-user data folder (survives reinstalling); falls back to the working directory.
   static std::filesystem::path defaultPath();
@@ -47,7 +50,13 @@ private:
     return p;
   }
 
+  // Tells the storage about changed files, unless it must not be written to.
+  void commit() const {
+    if (storage_ && storage_->readable()) storage_->commit();
+  }
+
   std::filesystem::path path_;
+  SaveStorage* storage_ = nullptr;
 };
 
 }  // namespace pp

@@ -15,7 +15,23 @@ function(pp_configure_web_executable target)
   # relative "assets/..." paths work unchanged from the working directory "/".
   set(asset_dir "${PROJECT_SOURCE_DIR}/assets")
 
+  # The page around the canvas. It decides how big the game is; the game follows.
+  set(shell "${PROJECT_SOURCE_DIR}/web/shell.html")
+
+  # Its stylesheet and script, served beside it.
+  set(page_files "${PROJECT_SOURCE_DIR}/web/shell.css" "${PROJECT_SOURCE_DIR}/web/shell.js")
+  add_custom_command(TARGET ${target} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${page_files} "$<TARGET_FILE_DIR:${target}>"
+    VERBATIM
+  )
+
+  # Loads the saved files from browser storage before the game starts, and writes them back.
+  set(pre_js "${PROJECT_SOURCE_DIR}/web/pre.js")
+
   target_link_options(${target} PRIVATE
+    -lidbfs.js
+    "SHELL:--pre-js \"${pre_js}\""
+    "SHELL:--shell-file \"${shell}\""
     "SHELL:--preload-file \"${asset_dir}@/assets\""
     "SHELL:--exclude-file \"*.DS_Store\""
     -sALLOW_MEMORY_GROWTH=1
@@ -29,5 +45,17 @@ function(pp_configure_web_executable target)
   file(GLOB_RECURSE asset_files CONFIGURE_DEPENDS "${asset_dir}/*")
   set(manifest "${CMAKE_CURRENT_BINARY_DIR}/asset_manifest.txt")
   file(CONFIGURE OUTPUT "${manifest}" CONTENT "${asset_files}\n" @ONLY)
-  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}" ${asset_files})
+  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}" "${shell}" "${pre_js}"
+    ${page_files} ${asset_files})
+
+    # A static site in dist/, ready to upload (see docs/WEB.md). Not part of the default build.
+    add_custom_target(dist
+        COMMAND "${CMAKE_COMMAND}"
+            "-DPP_BUILD_DIR=$<TARGET_FILE_DIR:${target}>"
+            "-DPP_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
+            "-DPP_DIST_DIR=${PROJECT_SOURCE_DIR}/dist"
+            -P "${PROJECT_SOURCE_DIR}/cmake/PackageWeb.cmake"
+        COMMENT "Packaging dist/"
+        VERBATIM)
+    add_dependencies(dist ${target})
 endfunction()

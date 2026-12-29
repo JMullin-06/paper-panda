@@ -24,6 +24,35 @@ test code; only the game and `paperpanda_core` are produced.
 | Coverage | `-DPP_COVERAGE=ON`, run ctest, then `gcovr -r . --object-directory build --filter 'src/' --exclude-throw-branches --print-summary --html-details coverage.html` |
 | Release + tests | `-DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON` |
 
+## Web build
+
+`tests/web/` drives the real page with key presses and reads the save back from IndexedDB. The game
+has no test hooks. Build the web version first (see `WEB_PORT_AUDIT.md`), then, with Node.js 20+:
+
+```bash
+cd tests/web
+npm ci
+npx playwright install chromium        # add firefox and webkit to run those too
+npx playwright test --project=chromium
+npm run profile                        # size, load, frame cost, memory; -- --cpu=4 slows the CPU
+```
+
+`PP_WEB_DIR` tests another build folder (such as the packaged `dist/`), `PP_URL` tests a deployed
+site, and `PP_CHROMIUM` uses an installed Chromium.
+
+The walk to the boat is timed, not steered, so moving the boat or the HUB's starting spot, or
+changing walking speed, breaks "walks to the boat and starts level 1". The settings test expects
+Master volume to be first in the list and 80% on a new save.
+
+Check these by hand in Chrome, Edge, Firefox and Safari before a release:
+
+1. Sound is audible as soon as you press Play, and there is no crackle.
+2. Finish level 1, reload, and see that the coins and the unlocked level are still there.
+3. Fight with the arrow keys, diagonals included.
+4. Enter fullscreen, press Escape, and pause with P.
+5. Switch tabs during a level: it is paused when you return, with no key stuck.
+6. On a high-refresh display, the panda walks at the usual speed.
+
 ## Architecture
 
 ```

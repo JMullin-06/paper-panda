@@ -217,3 +217,251 @@ still work.
 Known until later phases: saves are lost on reload (Phase 6); the page is Emscripten's default
 shell (Phase 7); the game still tries to size its own window, and browser key conflicts are not
 handled (Phase 4).
+
+## Results: Phase 4 (December 28, 2026)
+
+### What changed
+
+- `platform::Rules` says whether the game owns its window, whether the browser keeps some keys, and
+  which extra pause key there is. Native tests run the real `Game` with the browser's rules.
+- `web/shell.html` is a minimal page: the canvas fills the window and the game letterboxes itself
+  inside it, at the display's pixel density. Phase 7 builds the real page on top of it.
+- In the browser the game no longer sizes its window, and Settings has no **Window size** or
+  **VSync** row. VSync off would replace display-paced frames with a `setTimeout` loop. The saved
+  desktop values are left alone.
+- Hiding the window or tab now pauses a level and releases held keys, on both platforms. Time spent
+  hidden is not replayed.
+- **P** pauses and goes back like Escape in the browser, unless the player has bound P to an action.
+- Ctrl, Alt, Command/Windows and F1–F12 can't be bound in the browser. A save that binds one gets
+  that action's default back.
+- Integer scaling falls back to fit when the canvas is smaller than 640×360, instead of drawing
+  nothing.
+
+### Evidence
+
+- Native: 498 of 498 tests in GCC Debug, GCC Release, Clang Debug and GCC with ASan/UBSan.
+- Headless Chromium, using a scratch copy with temporary logging and a key that starts level 1:
+  - The canvas matched the window at 1280×720, 900×800 and 500×300 and through live resizes, with a
+    2560×1440 backing store at 2×. A click hit the right button at 1× and 2×.
+  - Arrows and Space were cancelled, held or repeated, and a page made scrollable did not move.
+  - Simulated blur and hidden-tab events paused level 1 and released a held key.
+  - A one-second key press on the HUB walked 120–124 px with animation frames paced by a timer. The
+    headless browser drew at most 60 frames a second, so 120 Hz and above were **not** exercised.
+
+### Not verified
+
+Firefox, Safari and Edge; real high-refresh and high-DPI displays; a physical trackpad; a real tab
+switch (the events were simulated); arrow diagonals in combat.
+
+### Known limits
+
+- The game cancels every key it receives, so F5, F12 and Ctrl/Command shortcuts that a page is
+  allowed to block do nothing while it has focus.
+- In-game fullscreen and browser fullscreen are not reconciled yet (Phase 7).
+- Fatal errors appear only in the browser console until Phase 7.
+
+## Results: Phase 5 (December 28, 2026)
+
+### What changed
+
+- The web build resumes audio from inside key, pointer and touch events. SDL 3.2.8 only retries
+  from a timer on browsers that report `navigator.userActivation`, and never retries once audio
+  has started, so audio suspended later stayed silent.
+- If the browser cannot create an `AudioContext`, the game now starts without sound. Before, a
+  constructor that threw stopped the game from starting.
+- No build changes were needed for assets. The buffer stays at SDL's default of 2048 frames.
+
+### Evidence
+
+Headless Chromium, served from a `/deep/sub/path/` URL:
+
+- All 148 files under `assets/` are in `paperpanda.data`, byte for byte. No request returned 404
+  or higher (favicon ignored) and the console showed no missing-file warnings.
+- Blocked autoplay was simulated (context starts suspended, `resume()` refused outside an input
+  event). Before the fix it stayed suspended after a key press; after it, audio played.
+- A context suspended during play resumed on the next key press.
+- With no Web Audio, or a constructor that throws, the game started and logged one audio error.
+- In a temporary instrumented copy, levels 1 to 5 loaded in 4 to 11 ms. The menu, forest and boss
+  tracks were requested (the boss by moving the panda into its arena), pausing lowered the music
+  level to about 30%, and zero music or master volume was silent.
+- Buffer: at 60 frames a second no audio blocks were dropped, level loads included. At about
+  30 frames a second (software rendering), roughly 10% were late with 2048 frames and 2 to 3%
+  with 4096. 4096 would delay every sound effect by about another 45 ms.
+
+### Not verified
+
+Nothing was listened to: output was measured as signal level. Firefox, Safari (including the real
+autoplay rule simulated above), Edge and physical audio hardware were not tried.
+
+### Known limits
+
+- If slow machines crackle, set `SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES` to `2048` before opening
+  audio on the web (SDL doubles it).
+- Music keeps playing while the tab is hidden.
+- The resume code uses SDL's internal `Module.SDL3.audioContext`. Check it when updating SDL.
+- The browser warns that `ScriptProcessorNode`, which SDL uses, is deprecated.
+
+## Results: Phase 6 (December 28, 2026)
+
+### What changed
+
+- `web/pre.js` mounts IndexedDB storage (IDBFS) at `/libsdl`, reads it before `main()`, and queues
+  writes so only one sync runs at a time.
+- `SaveStorage` is the one interface between saving and where saves are kept. `SaveFile` calls it
+  after it writes, archives or moves a file. On the desktop it does nothing.
+- In the browser, unsaved progress is written after 2 seconds, and at once when the tab is hidden.
+  The desktop keeps its old save points.
+- If browser storage can't be read (or has not answered after 10 seconds), the game says so, still
+  runs, and never writes to storage. A failed write shows a message and is retried.
+- The save format and the desktop save path are unchanged.
+
+### Evidence
+
+- Native GCC Debug: 510 of 510 tests (12 new).
+- Web release build with Emscripten 4.0.9 and Binaryen 123, run in headless Chromium:
+  - A changed setting survived a reload and a new browser process. A planted save with coins,
+    unlocks, levels, checkpoint, relics, map piece, upgrades, cosmetic, settings and a binding
+    kept every value through a load and a rewrite. A version 1 save loaded.
+  - A damaged save was recovered from its backup. With both damaged, both were kept for inspection.
+  - With `open` throwing, no IndexedDB, `open` never answering and reads failing, the game started
+    and the stored save was unchanged afterwards.
+  - A simulated quota error showed the message, and the save was written once storage worked again.
+  - Progress survived closing the tab 3 seconds after a change, or 0.5 seconds after a simulated
+    hidden-tab event. A temporary test hook supplied the progress.
+
+### Not verified
+
+Firefox, Safari and Edge; real private-browsing modes; a real tab switch or a real tab close by
+hand; progress earned by playing a level in the browser.
+
+### Known limits
+
+- **A tab closed, reloaded or navigated away right after a change loses that change.** This
+  happened in every such trial, because the write to IndexedDB had no time to finish. The autosave
+  delay keeps the window to about 2 seconds.
+- Two tabs of the game overwrite each other's progress: the last one to save wins.
+- The browser can clear site storage, and private windows drop it when closed.
+- The database is named `/libsdl`, so other Emscripten SDL games on the same origin share it.
+- A desktop save can't be imported into the browser.
+
+## Results: Phase 7 (December 28, 2026)
+
+### What changed
+
+- `web/shell.html`, `shell.css` and `shell.js` make the page: a 16:9 game area, loading progress,
+  a Play button, a Fullscreen button, a controls list and error messages. The build copies the
+  stylesheet and script beside `paperpanda.html`, so deploy all six files.
+- `main()` waits for the Play button, so the game starts, and opens audio, inside a click or
+  key press.
+- The page owns fullscreen. The Settings row and F11 ask it through `platform::PageScreen`. The
+  saved desktop fullscreen choice is neither applied nor changed in the browser.
+- The page stops the fullscreen event reaching SDL. When SDL saw it, the canvas stopped resizing
+  and the picture stretched on screens that are not 16:9.
+- Where the browser has Keyboard Lock, Escape goes to the game in fullscreen. Elsewhere the page
+  says to pause with P.
+- Without WebGL or WebAssembly exceptions, or from `file://`, the page explains instead of starting.
+
+### Evidence
+
+- Native: 513 of 513 tests in GCC Debug, GCC Release, Clang Debug and GCC with ASan/UBSan
+  (3 new), with no compiler warnings.
+- Web release build with Emscripten 4.0.9, in headless Chromium, served from a subpath:
+  - A slowed download moved the progress bar. Missing `.wasm`, `.data` and `.js` files, `file://`,
+    a missing `WebAssembly.Tag`, disabled WebGL and a simulated lost context each showed a message.
+  - Pressing Enter on Play started the game with a running audio context.
+  - The canvas buffer matched its on-screen size in and out of fullscreen at 1x and 2x, including
+    16:10 and wide screens.
+  - The button, the Settings row and F11 entered and left fullscreen. A saved setting survived a
+    reload.
+
+### Not verified
+
+Firefox, Safari and Edge; holding Escape under Keyboard Lock; fullscreen on a real monitor; a real
+network failure partway through a download; audible sound.
+
+### Known limits
+
+- The controls list on the page shows the default keys, not rebound ones.
+- Pixel scaling set to Integer draws at 1x with a wide border while the game area is smaller
+  than 1280x720.
+- The page hides SDL from fullscreen events. Recheck this when updating SDL.
+
+## Results: Phase 8 (December 28, 2026)
+
+### What changed
+
+- `tests/web/` has a Playwright smoke test and a profiler. See `TESTING.md`.
+- CI builds the web target and runs the smoke test. Firefox and WebKit may fail without failing
+  the workflow until they have passed there once. CI itself has not run yet.
+- Fixed: `main()` did not run inside the Play click, despite what Phase 7 recorded. Emscripten
+  starts it from a timer while `Module.setStatus` exists. The page now removes `setStatus` first.
+
+### Compatibility
+
+| | Chromium 1243 | Firefox 162 | WebKitGTK 2.52.6 | Safari | Edge |
+| --- | --- | --- | --- | --- | --- |
+| Load, Play, draw | Pass | Pass | Pass | Not tested | Not tested |
+| Keyboard; setting kept across reload | Pass | Pass | Pass | Not tested | Not tested |
+| Walk to boat, start level 1 | Pass | Pass | Pass | Not tested | Not tested |
+| Audio context running after Play | Pass | Pass | Pass | Not tested | Not tested |
+| Fullscreen button | Not rerun (Phase 7) | Pass | Pass | Not tested | Not tested |
+
+Chromium ran headless under Playwright. Firefox and WebKitGTK ran under Selenium on a virtual
+display and sound device. WebKitGTK shares Safari's engine but is not Safari.
+
+Nowhere tested: audible sound, combat, levels 2 to 5, mouse menus, a real tab switch, high-refresh
+or high-DPI displays.
+
+### Performance
+
+Chromium with software rendering on a 2-core Linux container. **Frame rates from it say nothing
+about real hardware**; the game's own cost per frame is the more useful figure.
+
+| Measure | Full speed | CPU slowed 4x |
+| --- | --- | --- |
+| Click Play to started | about 0.2 s | about 0.6 s |
+| Frame cost in level 1, median / 95th percentile | 0.3 / 0.5 ms | 1.4 / 5.4 ms |
+| Page ready at 10 Mbit/s | about 3.7 s | about 3.8 s |
+
+- Download: 4.1 MB uncompressed, 1.75 MB with gzip, 1.25 MB with Brotli. Serve it compressed
+  (Phase 9).
+- WebAssembly memory stayed at 17.4 MB through 21 visits to level 1. The JavaScript heap went from
+  2.7 to 3.0 MB.
+
+## Results: Phase 9 (December 28, 2026)
+
+### What changed
+
+- `cmake --build --preset web-release --target dist` writes a static site to `dist/`
+  (`cmake/PackageWeb.cmake`): `index.html`, and everything else in `build/<hash>/`.
+- `web/shell.js` sets `locateFile`, so the `.wasm` and `.data` load from the script's folder.
+- Cache rules for Netlify and Cloudflare Pages (`web/host/_headers`) and Vercel
+  (`web/host/vercel.json`); a manually started GitHub Pages workflow.
+- CI packages `dist/` and runs the Chromium smoke test against it as well.
+- The smoke tests accept a packaged folder (`PP_WEB_DIR`) or a deployed site (`PP_URL`).
+- New `README.md` and `docs/WEB.md`.
+
+### Evidence
+
+- Clean clone: `dist` built with the documented commands and Emscripten 4.0.9; native-release
+  preset, 513/513 tests passed.
+- Chromium smoke tests, 5/5 each: unpackaged build, `dist/` under `/game/`, and `dist/` served by
+  `wrangler pages dev` (Cloudflare's local emulator) through `PP_URL`.
+- In that emulator: `.wasm` was `application/wasm` with Brotli; files under `build/` were
+  `immutable`; `index.html` was revalidated; `.data` was not compressed.
+- Redeploy over the same address with a changed file: the new folder loaded, with no failed
+  requests, and the saved volume was kept. In 5 of 6 runs a further change was also saved; in the
+  first run the value stayed at the old setting. The cause was not found (a missed key press is the
+  likely one).
+
+### Not verified
+
+- **No public deployment.** No host account was available, so the phase's "done when" is open.
+- The GitHub Pages workflow and the CI changes have not run.
+- Netlify and Vercel config and CLI commands, and compression on any real host.
+- Firefox and WebKit against `dist/`.
+
+### Known limits
+
+- On GitHub Pages `index.html` may be cached briefly after a release and point at removed files.
+- A page left open across a release has already loaded its files; no update prompt is shown.
