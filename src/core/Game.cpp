@@ -361,7 +361,8 @@ void Game::adjustSetting(int index, int dir, bool confirm) {
     case screens::SettingsEffect::Volume: applyAudioSettings(); break;  // sliders act at once
     case screens::SettingsEffect::Display: applySettings(); break;
   }
-  saveDirty_ = true;
+  if (rules_.autosaveSeconds > 0.f) saveGame();
+  else saveDirty_ = true;
   audio_.play(Sfx::MenuMove);         // doubles as a volume preview
   enterMenu(State::Settings, index);  // rebuild the rows so the values refresh
 }
