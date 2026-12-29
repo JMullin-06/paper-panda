@@ -1,0 +1,115 @@
+From cdbf1efe74ab9b50d286d81ac85a29ef820a6e1d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 07:28:42 +0000
+Subject: [PATCH] Fix web smoke tests on machines without sound output
+
+The notice that the game is running without sound was written to stderr, which the
+browser build reports with console.error, and the smoke tests that check for console
+errors failed on it. Print it to stdout instead.
+
+Add a smoke test with audio unavailable, report failures as GitHub annotations, and
+fail early with the page's own message when it cannot load.
+---
+ src/audio/AudioManager.cpp     | 11 ++++++++---
+ tests/web/game.js              |  6 +++++-
+ tests/web/playwright.config.js |  3 ++-
+ tests/web/smoke.spec.js        | 13 +++++++++++++
+ 4 files changed, 28 insertions(+), 5 deletions(-)
+
+diff --git a/src/audio/AudioManager.cpp b/src/audio/AudioManager.cpp
+index 336f77f..6fe0648 100644
+--- a/src/audio/AudioManager.cpp
++++ b/src/audio/AudioManager.cpp
+@@ -13,6 +13,11 @@ using json = nlohmann::json;
+ 
+ namespace {
+ void warn(const std::string& msg) { std::fprintf(stderr, "audio: %s\n", msg.c_str()); }
++// A machine without sound output is supported, so this is not an error. It goes to stdout because
++// the browser build reports everything on stderr with console.error.
++void silent(const std::string& why) {
++  std::fprintf(stdout, "audio: %s; running without sound\n", why.c_str());
++}
+ }  // namespace
+ 
+ std::shared_ptr<AudioManager::Clip> AudioManager::loadClip(const std::filesystem::path& path) const {
+@@ -87,11 +92,11 @@ bool AudioManager::init(const std::filesystem::path& soundsFile) {
+   }
+ 
+   if (!platform::audioUsable()) {
+-    warn("no audio output is available; running without sound");
++    silent("no audio output is available");
+     return false;
+   }
+   if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+-    warn(std::string("audio subsystem failed: ") + SDL_GetError() + "; running without sound");
++    silent(std::string("audio subsystem failed: ") + SDL_GetError());
+     return false;
+   }
+   audioSubsystem_ = true;
+@@ -100,7 +105,7 @@ bool AudioManager::init(const std::filesystem::path& soundsFile) {
+   stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec,
+                                       &AudioManager::streamCallback, this);
+   if (!stream_) {
+-    warn(std::string("cannot open the audio device: ") + SDL_GetError() + "; running without sound");
++    silent(std::string("cannot open the audio device: ") + SDL_GetError());
+     SDL_QuitSubSystem(SDL_INIT_AUDIO);
+     audioSubsystem_ = false;
+     return false;
+diff --git a/tests/web/game.js b/tests/web/game.js
+index 301f88c..6fd8e9e 100644
+--- a/tests/web/game.js
++++ b/tests/web/game.js
+@@ -9,7 +9,11 @@ const SETTLE_MS = 400;
+ 
+ async function open(page) {
+   await page.goto(ENTRY);
+-  await page.locator('#play').waitFor({ state: 'visible', timeout: 60_000 });
++  // Stop as soon as the page reports an error, and say what it was.
++  await page.locator('#play:visible, #error:visible').waitFor({ timeout: 60_000 });
++  if (await page.locator('#error').isVisible()) {
++    throw new Error(`The page failed to load: ${await page.locator('#error').innerText()}`);
++  }
+ }
+ 
+ async function play(page) {
+diff --git a/tests/web/playwright.config.js b/tests/web/playwright.config.js
+index 348cbf4..1ce99a3 100644
+--- a/tests/web/playwright.config.js
++++ b/tests/web/playwright.config.js
+@@ -14,7 +14,8 @@ module.exports = defineConfig({
+   expect: { timeout: 15_000 },
+   workers: 1, // the game is timed: two at once slow each other down
+   forbidOnly: !!process.env.CI,
+-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
++  // 'github' puts each failure's message on the run page; the full logs need a sign-in.
++  reporter: process.env.CI ? [['list'], ['github'], ['html', { open: 'never' }]] : 'list',
+   use: {
+     baseURL: deployed || `http://127.0.0.1:${port}/game/`,
+     viewport: { width: 1280, height: 800 },
+diff --git a/tests/web/smoke.spec.js b/tests/web/smoke.spec.js
+index 3b3f7b4..81292d7 100644
+--- a/tests/web/smoke.spec.js
++++ b/tests/web/smoke.spec.js
+@@ -30,6 +30,19 @@ test('loads, starts from Play and draws the game', async ({ page, browserName })
+   expect(problems).toEqual([]);
+ });
+ 
++// A machine with no sound output, as CI runners can be. The game must run without reporting errors.
++test('runs without sound output', async ({ page }) => {
++  await page.addInitScript(() => {
++    window.AudioContext = window.webkitAudioContext = function () {
++      throw new Error('no audio device');
++    };
++  });
++  await game.open(page);
++  await game.play(page);
++  await expect(page.locator('#error')).toBeHidden();
++  expect(problems).toEqual([]);
++});
++
+ // Audio is opened by main(), and the strictest browsers only allow that from inside a click.
+ test('the game starts inside the Play click', async ({ page }) => {
+   await game.open(page);
+-- 
+2.43.0
+

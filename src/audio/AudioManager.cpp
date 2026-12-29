@@ -13,6 +13,11 @@ using json = nlohmann::json;
 
 namespace {
 void warn(const std::string& msg) { std::fprintf(stderr, "audio: %s\n", msg.c_str()); }
+// A machine without sound output is supported, so this is not an error. It goes to stdout because
+// the browser build reports everything on stderr with console.error.
+void silent(const std::string& why) {
+  std::fprintf(stdout, "audio: %s; running without sound\n", why.c_str());
+}
 }  // namespace
 
 std::shared_ptr<AudioManager::Clip> AudioManager::loadClip(const std::filesystem::path& path) const {
@@ -87,11 +92,11 @@ bool AudioManager::init(const std::filesystem::path& soundsFile) {
   }
 
   if (!platform::audioUsable()) {
-    warn("no audio output is available; running without sound");
+    silent("no audio output is available");
     return false;
   }
   if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-    warn(std::string("audio subsystem failed: ") + SDL_GetError() + "; running without sound");
+    silent(std::string("audio subsystem failed: ") + SDL_GetError());
     return false;
   }
   audioSubsystem_ = true;
@@ -100,7 +105,7 @@ bool AudioManager::init(const std::filesystem::path& soundsFile) {
   stream_ = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec,
                                       &AudioManager::streamCallback, this);
   if (!stream_) {
-    warn(std::string("cannot open the audio device: ") + SDL_GetError() + "; running without sound");
+    silent(std::string("cannot open the audio device: ") + SDL_GetError());
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
     audioSubsystem_ = false;
     return false;

@@ -30,6 +30,19 @@ test('loads, starts from Play and draws the game', async ({ page, browserName })
   expect(problems).toEqual([]);
 });
 
+// A machine with no sound output, as CI runners can be. The game must run without reporting errors.
+test('runs without sound output', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.AudioContext = window.webkitAudioContext = function () {
+      throw new Error('no audio device');
+    };
+  });
+  await game.open(page);
+  await game.play(page);
+  await expect(page.locator('#error')).toBeHidden();
+  expect(problems).toEqual([]);
+});
+
 // Audio is opened by main(), and the strictest browsers only allow that from inside a click.
 test('the game starts inside the Play click', async ({ page }) => {
   await game.open(page);

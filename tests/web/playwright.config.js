@@ -14,7 +14,8 @@ module.exports = defineConfig({
   expect: { timeout: 15_000 },
   workers: 1, // the game is timed: two at once slow each other down
   forbidOnly: !!process.env.CI,
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  // 'github' puts each failure's message on the run page; the full logs need a sign-in.
+  reporter: process.env.CI ? [['list'], ['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: deployed || `http://127.0.0.1:${port}/game/`,
     viewport: { width: 1280, height: 800 },

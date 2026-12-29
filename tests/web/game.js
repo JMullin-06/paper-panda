@@ -9,7 +9,11 @@ const SETTLE_MS = 400;
 
 async function open(page) {
   await page.goto(ENTRY);
-  await page.locator('#play').waitFor({ state: 'visible', timeout: 60_000 });
+  // Stop as soon as the page reports an error, and say what it was.
+  await page.locator('#play:visible, #error:visible').waitFor({ timeout: 60_000 });
+  if (await page.locator('#error').isVisible()) {
+    throw new Error(`The page failed to load: ${await page.locator('#error').innerText()}`);
+  }
 }
 
 async function play(page) {
