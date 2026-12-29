@@ -92,7 +92,8 @@ var Module = (function () {
   }
 
   function focusGame() {
-    if (started && !failed) canvas.focus({ preventScroll: true });
+    var typing = document.activeElement && document.activeElement.closest('#account');
+    if (started && !failed && !typing) canvas.focus({ preventScroll: true });
   }
 
   function onFullscreenChange() {
@@ -125,6 +126,11 @@ var Module = (function () {
     setFullscreen(!isFullscreen());
     focusGame();
   });
+  // With the keyboard limited to the canvas (login builds), a click must give it focus.
+  canvas.addEventListener('pointerdown', function () {
+    if (!document.getElementById('account')) focusGame();
+  });
+
   // SDL must not hear of this. Once it believes its window is fullscreen it stops resizing the
   // canvas, and the picture stretches when the screen changes shape. To SDL, going fullscreen is
   // just the canvas changing size. Capturing on the window runs before SDL's own listener.

@@ -54,6 +54,26 @@ curl -k -b cookies.txt https://localhost:8788/api/session
 The first prints the new account; the second prints it again, from the cookie. `cookies.txt` holds a
 live session, so delete it afterwards.
 
+## The login screens
+
+They are only in builds made with `PP_ACCOUNTS`:
+
+```bash
+emcmake cmake --preset web-release -DPP_ACCOUNTS=ON
+cmake --build --preset web-release --target dist
+```
+
+CMake remembers the option in the build folder; pass `-DPP_ACCOUNTS=OFF` to go back. Run the game
+with both servers as above (`https://localhost:8788`). The browser tests need no servers:
+
+```bash
+cd tests/web
+PP_ACCOUNTS=1 npx playwright test login.spec.js      # PowerShell: $env:PP_ACCOUNTS = "1"
+```
+
+The other browser tests expect a build without it. The Cloudflare workflow turns it on for the
+`login-development` preview only.
+
 ## Set up Cloudflare (once)
 
 Do **preview** first. Run these in `backend/`.

@@ -287,7 +287,7 @@ deploying. Daily limits reset at 00:00 UTC.
 | Check | Result at `56e9365` |
 |---|---|
 | `cmake --preset native-debug`, build, `ctest --preset native-debug` (GCC 13.3, Ubuntu 24.04) | 517 of 517 passed: 315 unit, 119 integration, 83 system. One compiler warning, in SDL's own code |
-| `web-release` build and Playwright tests | **Not run.** The audit machine could not download Emscripten |
+| `web-release` build and Playwright tests, measured at `0f4793e` (Phase 3, no game changes) | Built with Emscripten 4.0.9; 6 of 6 passed on Chromium |
 
 Record the web result before Phase 4 by running the commands in `docs/WEB.md` and
 `docs/TESTING.md`, or from a CI run.

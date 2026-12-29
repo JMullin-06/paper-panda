@@ -1,4 +1,5 @@
 #pragma once
+#include "account/AccountService.hpp"
 #include "audio/AudioManager.hpp"
 #include "core/Camera.hpp"
 #include "core/SdlDeleters.hpp"
@@ -19,6 +20,7 @@
 #include "ui/Menu.hpp"
 #include "ui/Navigator.hpp"
 #include "ui/Transition.hpp"
+#include "ui/screens/AccountScreen.hpp"
 #include "ui/screens/InventoryScreen.hpp"
 #include "ui/screens/LevelSelectScreen.hpp"
 #include "ui/screens/MapScreen.hpp"
@@ -47,8 +49,11 @@ class Game {
     // `rules`: this build's, unless a test asks for another platform's.
     // `storage`: where saves are kept, this build's if null. It must outlive the game.
     // `page`: fullscreen when the page owns the window, this build's if null. Same lifetime.
+    // `accounts`: this build's if null; with one that is available, the game opens on the login
+    // screen. Same lifetime.
     explicit Game(std::filesystem::path savePath = {}, platform::Rules rules = platform::rules(),
-                  SaveStorage* storage = nullptr, platform::PageScreen* page = nullptr);
+                  SaveStorage* storage = nullptr, platform::PageScreen* page = nullptr,
+                  account::AccountService* accounts = nullptr);
     ~Game();
     Game(const Game&) = delete;
     Game& operator=(const Game&) = delete;
@@ -87,8 +92,12 @@ class Game {
         AbilityIntro,
         MapPieceReward,
         LevelComplete,
-        Dead
+        Dead,
+        // Before the game: no world is shown or running
+        Login,
+        Register
     };
+    static bool isAccount(State s) { return s == State::Login || s == State::Register; }
     // Level screens that show buttons over the game.
     static bool isOverlay(State s) {
         return s == State::AbilityIntro || s == State::MapPieceReward || s == State::LevelComplete ||
@@ -133,6 +142,9 @@ class Game {
     std::vector<std::string> overlayLines() const;
 
     void enterHub();
+
+    void updateAccount(float dt);
+    void renderAccount(Renderer& r);
 
     // Menus
     void enterMenu(State menuState, int selected = 0);
@@ -199,6 +211,9 @@ class Game {
     SaveStorage& storage_;
     platform::PageScreen& page_;
     bool shownFullscreen_ = false; // as the settings menu last drew it
+    account::AccountService& accounts_;
+    std::unique_ptr<screens::AccountScreen> account_; // null once signed in, or without accounts
+    Texture loginPage_, registerPage_;                // after the renderer, like all textures
     SaveFile save_;
     Settings settings_;
     bool saveDirty_ = false; // something changed since the last write

@@ -25,6 +25,10 @@ phase keeps native and web builds working, adds tests, updates these documents a
   slowest 1821 ms.
 - Phase 3: done in code and local tests. The cookie has been checked over local HTTPS with curl, not
   yet in a browser.
+- Phase 4: done. Login and create-account screens, behind the `PP_ACCOUNTS` CMake option (off by
+  default until Phase 5 settles the hosts without a backend). Signing in goes to the HUB with this
+  browser's save; a reload asks again. Browser tests answer the API themselves and ran on Chromium
+  only. CI does not build with `PP_ACCOUNTS` yet.
 
 ## Needed from the repository owner
 

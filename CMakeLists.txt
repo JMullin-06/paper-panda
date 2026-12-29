@@ -143,6 +143,7 @@ add_library(paperpanda_core STATIC
   src/ui/SelectMenus.cpp
   src/ui/screens/InventoryScreen.cpp
   src/ui/screens/ShopScreen.cpp
+  src/ui/screens/AccountScreen.cpp
   src/ui/screens/TabbedList.cpp
   src/ui/screens/PandaPreview.cpp
   src/ui/screens/ScreenText.cpp
@@ -173,6 +174,10 @@ add_library(paperpanda_core STATIC
 # Exactly one platform layer (main loop, what the player may do).
 if(EMSCRIPTEN)
   target_sources(paperpanda_core PRIVATE src/platform/PlatformWeb.cpp)
+  if(PP_ACCOUNTS)
+    # Only this file differs between the two builds.
+    set_source_files_properties(src/platform/PlatformWeb.cpp PROPERTIES COMPILE_DEFINITIONS PP_ACCOUNTS)
+  endif()
 else()
   target_sources(paperpanda_core PRIVATE src/platform/PlatformNative.cpp)
 endif()

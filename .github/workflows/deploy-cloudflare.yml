@@ -36,7 +36,8 @@ jobs:
           sudo apt-get install -y ninja-build
 
       - name: Configure web release
-        run: emcmake cmake --preset web-release
+        # The login screen needs the account API, so only the login branch's preview has it for now.
+        run: emcmake cmake --preset web-release -DPP_ACCOUNTS=${{ github.ref_name == 'login-development' && 'ON' || 'OFF' }}
 
       - name: Build and package browser game
         run: cmake --build --preset web-release --target dist --parallel 2

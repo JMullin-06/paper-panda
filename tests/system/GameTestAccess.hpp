@@ -23,9 +23,10 @@ struct GameTestAccess {
     explicit GameTestAccess(const std::filesystem::path& save,
                             platform::Rules rules = platform::desktopRules(),
                             SaveStorage* storage = nullptr,
-                            platform::PageScreen* page = nullptr) {
+                            platform::PageScreen* page = nullptr,
+                            account::AccountService* accounts = nullptr) {
         std::filesystem::current_path(test::assetPath("").parent_path().parent_path());
-        game = std::make_unique<Game>(save, rules, storage, page);
+        game = std::make_unique<Game>(save, rules, storage, page, accounts);
         tick(); // swallow the window's start-up events
     }
 

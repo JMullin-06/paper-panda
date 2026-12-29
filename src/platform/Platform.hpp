@@ -1,4 +1,5 @@
 #pragma once
+#include "account/AccountService.hpp"
 #include "save/SaveStorage.hpp"
 
 #include <SDL3/SDL.h>
@@ -59,6 +60,10 @@ bool audioUsable();
 
 // Where this build's saves are kept. Lives as long as the program.
 SaveStorage& saveStorage();
+
+// This build's accounts; unavailable on the desktop, and in a browser build without
+// PP_ACCOUNTS. Lives as long as the program.
+account::AccountService& accountService();
 
 // Creates the game and runs its frames; main() returns the result. On the desktop this returns
 // when the player quits. In the browser it returns at once and the frames carry on afterwards.

@@ -7,6 +7,10 @@
 add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fwasm-exceptions>)
 add_link_options(-fwasm-exceptions)
 
+# Off by default: it needs the account API (backend/) behind the same address, which a static
+# host does not have.
+option(PP_ACCOUNTS "Browser build: open on a login screen" OFF)
+
 # Link settings for the game's page: paperpanda.html/.js/.wasm/.data
 function(pp_configure_web_executable target)
   set_target_properties(${target} PROPERTIES SUFFIX ".html")
@@ -27,6 +31,13 @@ function(pp_configure_web_executable target)
 
   # Loads the saved files from browser storage before the game starts, and writes them back.
   set(pre_js "${PROJECT_SOURCE_DIR}/web/pre.js")
+
+  if(PP_ACCOUNTS)
+    # The login form. Its styles are in shell.css.
+    set(accounts_js "${PROJECT_SOURCE_DIR}/web/accounts.js")
+    target_link_options(${target} PRIVATE "SHELL:--pre-js \"${accounts_js}\"")
+    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${accounts_js}")
+  endif()
 
   target_link_options(${target} PRIVATE
     -lidbfs.js

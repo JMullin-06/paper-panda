@@ -39,6 +39,8 @@ constexpr const char* kMapArtPath = "assets/ui/map";
 constexpr float kMapRevealTime = 1.2f; // seconds for a new piece to arrive
 constexpr const char* kItemsPath = "assets/data/items.json";
 constexpr const char* kMenuArtPath = "assets/ui";
+constexpr const char* kLoginPagePath = "assets/ui/login_page.png";
+constexpr const char* kRegisterPagePath = "assets/ui/register_page.png";
 
 constexpr float kIntroRiseTime = 0.6f;    // icon floats up over the panda
 constexpr float kIntroPanelDelay = 0.6f;  // the tutorial panel appears after the icon rises
@@ -69,9 +71,10 @@ float hitStopFor(Sfx s) {
 }  // namespace
 
 Game::Game(std::filesystem::path savePath, platform::Rules rules, SaveStorage* storage,
-           platform::PageScreen* page)
+           platform::PageScreen* page, account::AccountService* accounts)
     : rules_(rules), storage_(storage ? *storage : platform::saveStorage()),
-      page_(page ? *page : platform::pageScreen()) {
+      page_(page ? *page : platform::pageScreen()),
+      accounts_(accounts ? *accounts : platform::accountService()) {
   if (!SDL_Init(SDL_INIT_VIDEO)) {
     throw std::runtime_error(std::string("SDL_Init failed: ") + SDL_GetError());
   }
@@ -153,7 +156,14 @@ Game::Game(std::filesystem::path savePath, platform::Rules rules, SaveStorage* s
     toastMessage_ = notice;
     toastTime_ = 8.f;
   }
-  enterHub();
+  if (accounts_.available()) {
+    loginPage_ = renderer_->loadImage(kLoginPagePath);
+    registerPage_ = renderer_->loadImage(kRegisterPagePath);
+    account_ = std::make_unique<screens::AccountScreen>(accounts_);
+    state_ = State::Login;
+  } else {
+    enterHub();
+  }
 }
 
 Game::~Game() {
@@ -166,6 +176,8 @@ Game::~Game() {
   mapArt_.reset();
   levelArt_.reset();
   uiThemes_.reset();
+  loginPage_ = Texture{};
+  registerPage_ = Texture{};
   renderer_.reset();
   window_.reset();
   SDL_Quit();
@@ -1051,6 +1063,10 @@ void Game::pauseIfPlaying() {
 void Game::update(float dt) {
   fade_.update(dt);
   uiTime_ += dt;
+  if (isAccount(state_)) {  // before the timers: a notice about the save waits for the HUB
+    updateAccount(dt);
+    return;
+  }
   toastTime_ = std::max(0.f, toastTime_ - dt);
   messageTime_ = std::max(0.f, messageTime_ - dt);
   updateSaving(dt);
@@ -1482,6 +1498,11 @@ void Game::render(float alpha) {
   Renderer& r = *renderer_;
   r.beginFrame({235, 225, 200, 255});  // paper-ish background
 
+  if (isAccount(state_)) {
+    renderAccount(r);
+    return;
+  }
+
   if (!isMenu(state_) && !session_) {  // on the HUB, perhaps with a small menu over it
     hub_->render(r, camera_, hubSheet_, clock_.lighting());
     if (debugOverlay_) r.drawLabel(6.f, 6.f, timeOfDayText());
@@ -1557,6 +1578,26 @@ void Game::render(float alpha) {
   if (isOverlay(state_)) drawOverlay(r, alpha);
   if (isPanel(state_)) renderPanel(r);
   finishFrame(r);
+}
+
+void Game::updateAccount(float dt) {
+  updateAudio();
+  if (!account_->update(dt, renderer_->presentationArea())) {
+    state_ = account_->form() == account::Form::Login ? State::Login : State::Register;
+    return;
+  }
+  const std::string name = account_->username();
+  account_.reset();
+  if (toastTime_ <= 0.f) {
+    toastMessage_ = "Welcome, " + name + "!";
+    toastTime_ = 4.f;
+  }
+  enterHub();
+}
+
+void Game::renderAccount(Renderer& r) {
+  account_->render(r, account_->form() == account::Form::Login ? loginPage_ : registerPage_);
+  r.endFrame();  // no coin counters: nobody is playing yet
 }
 
 void Game::finishFrame(Renderer& r) {
