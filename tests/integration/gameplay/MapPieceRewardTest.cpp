@@ -21,7 +21,7 @@ class MapPieceReward : public test::HeadlessTest {
   protected:
     void TearDown() override { session.reset(); }  // before the renderer (suite teardown)
 
-    void open(const LevelRecord& record = {}, const std::string& reward = "map_bamboo_forest") {
+    void open(const LevelRecord& record = {}, const std::string& reward = "map_sunken_temple") {
         Loadout loadout;
         loadout.abilities.sword = true;
         loadout.maxHealth = 1000;

@@ -15,7 +15,7 @@ std::vector<MenuItem> worldSelectItems(const WorldDatabase& db, const ProgressSt
         if (!unlocked) {
             // Only the next island in line says what opens it; later ones are just locked.
             const bool next =
-                progress.worldUnlocked(db, i - 1) && !db.worlds()[i - 1].mapPiece.empty();
+                progress.worldUnlocked(db, i - 1) && !w.mapPiece.empty();
             status = next ? "MAP PIECE REQUIRED" : "LOCKED";
         } else if (!playable) {
             status = "COMING SOON";

@@ -8,9 +8,11 @@ bool colosseumOpen(const ProgressState& progress, const WorldDatabase& worlds) {
         return true;
     if (worlds.worlds().size() <= kSecondIsland)
         return false;
+    // Beating the second island's boss is what opens the third one.
+    if (worlds.worlds().size() > kSecondIsland + 1)
+        return progress.worldUnlocked(worlds, kSecondIsland + 1);
     const WorldDef& w = worlds.worlds()[kSecondIsland];
-    // The same rule that opens the third island: its boss's map piece, else its last level.
-    return w.mapPiece.empty() ? progress.levelComplete(w.id, w.levelCount) : progress.ownsMapPiece(w.mapPiece);
+    return progress.levelComplete(w.id, w.levelCount);
 }
 
 std::vector<std::string> colosseumLines(bool open) {

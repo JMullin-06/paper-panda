@@ -15,7 +15,7 @@ TEST(AdventureProgress, EightIslandsUnlockOneMapPieceAtATime) {
     ASSERT_EQ(db.worlds().size(), 8u);
     ProgressState progress;
     for (std::size_t i = 0; i + 1 < db.worlds().size(); ++i) {
-        const std::string& piece = db.worlds()[i].mapPiece;
+        const std::string piece = ProgressState::bossMapPiece(db, i);
         ASSERT_NE(items.mapPiece(piece), nullptr) << piece;
         EXPECT_FALSE(progress.worldUnlocked(db, i + 1)) << i;
         progress.addMapPiece(piece);

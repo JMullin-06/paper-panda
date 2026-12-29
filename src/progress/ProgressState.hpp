@@ -97,6 +97,12 @@ public:
 
   // --- Map pieces: dropped by island bosses, they open the way to the next island ---
   bool addMapPiece(const std::string& id) { return mapPieces_.insert(id).second; }
+  // Adds the pieces this progress is owed: those a new game starts with (which do not count as
+  // progress) and, for saves from before bosses dropped the next island's piece, the piece past
+  // every island already completed. Safe to call again.
+  void grantMapPieces(const WorldDatabase& db);
+  // The piece the boss of this island drops: the next island's. Empty after the last one.
+  static std::string bossMapPiece(const WorldDatabase& db, std::size_t worldIndex);
   bool ownsMapPiece(const std::string& id) const { return mapPieces_.count(id) > 0; }
   const std::set<std::string>& mapPieces() const { return mapPieces_; }
   // How many of the islands' pieces are on the Adventure Map.
@@ -135,6 +141,7 @@ private:
   std::set<std::string> relics_;
   int relicsSpent_ = 0;
   std::set<std::string> mapPieces_;
+  std::set<std::string> startingPieces_;  // held from the start; see hasProgress()
   std::map<std::string, int> upgrades_;
   std::set<std::string> cosmetics_;
   std::string equipped_;

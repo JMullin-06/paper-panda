@@ -86,6 +86,7 @@ class HubSession {
     float time_ = 0.f; // drives the small animations; stands still while the game is paused
     std::map<std::string, SpriteSheet> art_; // shared by everything of the same name
     std::vector<Landmark> landmarks_;        // and props; all solid, sorted back to front
+    std::vector<Landmark> scenery_;          // the mountains; drawn with the ground
     std::vector<PlaceArea> places_;
     std::map<std::string, Texture> glows_;
     ParticleSystem motes_; // the Shrine's magic

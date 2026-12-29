@@ -1,4 +1,5 @@
 #include "progress/ProgressState.hpp"
+#include <algorithm>
 #include <charconv>
 #include <cstdio>
 
@@ -14,6 +15,22 @@ void ProgressState::markLevelComplete(const std::string& worldId, int levelNumbe
   LevelRecord& r = levels_[levelKey(worldId, levelNumber)];
   r.complete = true;
   r.checkpoint = -1;  // a replay starts from the beginning
+}
+
+std::string ProgressState::bossMapPiece(const WorldDatabase& db, std::size_t worldIndex) {
+  return worldIndex + 1 < db.worlds().size() ? db.worlds()[worldIndex + 1].mapPiece : std::string{};
+}
+
+void ProgressState::grantMapPieces(const WorldDatabase& db) {
+  for (std::size_t i = 0; i < db.worlds().size(); ++i) {
+    const WorldDef& w = db.worlds()[i];
+    if (w.startsCharted && !w.mapPiece.empty()) {
+      startingPieces_.insert(w.mapPiece);
+      addMapPiece(w.mapPiece);
+    }
+    const std::string next = bossMapPiece(db, i);
+    if (!next.empty() && levelComplete(w.id, w.levelCount)) addMapPiece(next);
+  }
 }
 
 bool ProgressState::claimMapPiece(const std::string& worldId, int levelNumber, const std::string& pieceId) {
@@ -36,10 +53,11 @@ int ProgressState::completedCount(const WorldDef& world) const {
 
 bool ProgressState::worldUnlocked(const WorldDatabase& db, std::size_t worldIndex) const {
   if (debugUnlockAll || worldIndex == 0) return true;
-  const WorldDef& prev = db.worlds().at(worldIndex - 1);
-  // A world opens with the map piece its predecessor's boss drops. Worlds that define no
-  // piece fall back to "the previous world's last level (its boss) is complete".
-  if (!prev.mapPiece.empty()) return ownsMapPiece(prev.mapPiece);
+  const WorldDef& world = db.worlds().at(worldIndex);
+  // A world opens with its own map piece, which its predecessor's boss drops. Worlds that
+  // define no piece fall back to "the previous world's last level (its boss) is complete".
+  if (!world.mapPiece.empty()) return ownsMapPiece(world.mapPiece);
+  const WorldDef& prev = db.worlds()[worldIndex - 1];
   return levelComplete(prev.id, prev.levelCount);
 }
 
@@ -87,7 +105,9 @@ std::optional<std::pair<std::string, int>> ProgressState::lastPlayed() const {
 
 bool ProgressState::hasProgress() const {
   return !levels_.empty() || coins_ > 0 || !lastPlayed_.empty() || abilities_.sword ||
-         abilities_.doubleJump || abilities_.boomerang || !mapPieces_.empty();
+         abilities_.doubleJump || abilities_.boomerang ||
+         std::any_of(mapPieces_.begin(), mapPieces_.end(),
+                     [&](const std::string& id) { return startingPieces_.count(id) == 0; });
 }
 
 void ProgressState::resetWorldRecordsKeepingHearts(const std::string& worldId) {

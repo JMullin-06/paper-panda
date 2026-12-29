@@ -310,7 +310,7 @@ class MapPieceUnlock : public ::testing::Test {
     void SetUp() override {
         file = dir.write("worlds.json", R"({"worlds":[
           {"id":"a","name":"A","levelCount":2,"levelPattern":"a/{NN}.tmj","mapPiece":"map_a"},
-          {"id":"b","name":"B","levelCount":2,"levelPattern":"b/{NN}.tmj"},
+          {"id":"b","name":"B","levelCount":2,"levelPattern":"b/{NN}.tmj","mapPiece":"map_b"},
           {"id":"c","name":"C","levelCount":2,"levelPattern":"c/{NN}.tmj"}]})");
         db = WorldDatabase::load(file);
     }
@@ -320,24 +320,30 @@ class MapPieceUnlock : public ::testing::Test {
     ProgressState p;
 };
 
-TEST_F(MapPieceUnlock, NextWorldNeedsThePieceNotJustTheBossLevel) {
+TEST_F(MapPieceUnlock, NextWorldNeedsItsPieceNotJustTheBossLevel) {
     p.markLevelComplete("a", 1);
     p.markLevelComplete("a", 2);
     EXPECT_FALSE(p.worldUnlocked(db, 1)) << "boss level done but the piece was not collected";
-    p.addMapPiece("map_a");
+    p.addMapPiece("map_b");
     EXPECT_TRUE(p.worldUnlocked(db, 1));
 }
 
-TEST_F(MapPieceUnlock, ThePieceAloneUnlocksTheNextWorld) {
+TEST_F(MapPieceUnlock, AnIslandsOwnPieceUnlocksIt) {
     p.addMapPiece("map_a");
+    EXPECT_FALSE(p.worldUnlocked(db, 1));
+    p.addMapPiece("map_b");
     EXPECT_TRUE(p.worldUnlocked(db, 1));
-    EXPECT_FALSE(p.worldUnlocked(db, 2)) << "world b defines no piece: it still needs its last level";
+    EXPECT_FALSE(p.worldUnlocked(db, 2)) << "world c defines no piece: it needs b's last level";
 }
 
 TEST_F(MapPieceUnlock, WorldsWithoutAPieceKeepTheLastLevelRule) {
-    p.addMapPiece("map_a");
     p.markLevelComplete("b", 2);
     EXPECT_TRUE(p.worldUnlocked(db, 2));
+}
+
+TEST_F(MapPieceUnlock, ABossDropsTheNextIslandsPiece) {
+    EXPECT_EQ(ProgressState::bossMapPiece(db, 0), "map_b");
+    EXPECT_EQ(ProgressState::bossMapPiece(db, 2), "") << "nothing after the last island";
 }
 
 TEST(ProgressState, ResetWorldRecordsKeepsOnlyHeartsAndOnlyForThatWorld) {

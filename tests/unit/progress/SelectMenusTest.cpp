@@ -29,7 +29,7 @@ TEST_F(SelectMenus, OnlyTheNextIslandAsksForTheMapPiece) {
 }
 
 TEST_F(SelectMenus, ClaimingTheMapPieceMovesTheRequirementAlong) {
-    progress.claimMapPiece("bamboo_forest", 5, "map_bamboo_forest");
+    progress.claimMapPiece("bamboo_forest", 5, "map_sunken_temple");
     const auto items = worldSelectItems(db, progress);
     EXPECT_EQ(items[1].status, "COMING SOON"); // open, but it has no levels yet
     EXPECT_EQ(items[2].status, "MAP PIECE REQUIRED");
@@ -48,7 +48,7 @@ TEST_F(SelectMenus, LevelSelectShowsFiveRowsAndMarksCompletedOnes) {
 }
 
 TEST_F(SelectMenus, ClaimingTheMapPieceMarksTheBossLevelDone) {
-    progress.claimMapPiece("bamboo_forest", 5, "map_bamboo_forest");
+    progress.claimMapPiece("bamboo_forest", 5, "map_sunken_temple");
     EXPECT_EQ(levelSelectItems(shipped(db.worlds().front()), progress)[4].status, "DONE");
 }
 

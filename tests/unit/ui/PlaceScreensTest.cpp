@@ -13,9 +13,9 @@ using namespace pp;
 TEST(PlaceScreens, TheColosseumOpensAfterTheSecondIsland) {
     const WorldDatabase worlds = WorldDatabase::load(test::assetPath("data/worlds.json"));
     ProgressState progress;
-    progress.addMapPiece(worlds.worlds()[0].mapPiece);
-    EXPECT_FALSE(screens::colosseumOpen(progress, worlds));
     progress.addMapPiece(worlds.worlds()[1].mapPiece);
+    EXPECT_FALSE(screens::colosseumOpen(progress, worlds));
+    progress.addMapPiece(worlds.worlds()[2].mapPiece);
     EXPECT_TRUE(screens::colosseumOpen(progress, worlds));
 }
 

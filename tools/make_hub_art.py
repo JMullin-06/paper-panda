@@ -15,43 +15,17 @@ from make_sample_content import TILE, TILESET_DIR, point_obj, rect_obj, write_pn
 # ---------------------------------------------------------------------------
 # The HUB (top down): a town ringed by mountains, with a port through the western wall.
 # Gids are listed below. Roads, squares and doorsteps each have their own paving; the mountains
-# are 2x2 peaks with plain rock filling what is left over.
+# are tall overlapping sprites standing on plain rock.
 # ---------------------------------------------------------------------------
 HUB_DIR = "assets/hub"
 HUB_W, HUB_H = 32, 22
 (GRASS_T, FLOWERS, ROAD, PLAZA, WATER, ROCK, DOCK, FOUNDATION, PAVING, ENTRANCE, STAIRS,
  INLAY, GARDEN, MEADOW, WATER_N, WATER_E, WATER_S) = range(1, 18)
-PEAK_A, PEAK_B = 18, 22  # each is four gids: top left, top right, bottom left, bottom right
-TILE_KINDS = 25
+TILE_KINDS = 17
 
 
 def rnd(x, y, k):
     return (x * 73 + y * 151 + k * 37 + x * y * 11) % 97
-
-
-def peak_pixel(x, y, apex, height):
-    """A 64x64 mountain: lit western face, shaded eastern face, snow, and a cliff at its foot."""
-    grain = rnd(x // 2, y // 2, apex) > 80
-    c = (80, 74, 82) if grain else (90, 84, 92)  # the range behind
-    top = 60 - height
-    half = (y - top) * .68
-    if y >= top and abs(x - apex) <= half:
-        ridge = apex + ((y - top) // 7 % 2) * 3 - 1
-        west = x <= ridge
-        c = (156, 142, 134) if west else (112, 100, 106)
-        if y < top + 15 + (x * 5 % 7):
-            c = (232, 232, 238) if west else (178, 182, 198)
-        elif grain:
-            c = shade(c, -18)
-        elif (x + y * 2 if west else x - y * 2) % 19 == 0:  # gullies
-            c = shade(c, -28)
-        if half - abs(x - apex) < 1.5:
-            c = (62, 54, 64)
-    if y > 54 + rnd(x // 5, 0, apex) % 4:  # the cliff foot
-        c = (74, 64, 70) if (x + rnd(x // 7, 1, 3)) % 9 < 2 else (104, 92, 94)
-        if y > 61:
-            c = (58, 50, 58)
-    return c
 
 
 def ground_pixel(kind, x, y):
@@ -136,10 +110,6 @@ def ground_pixel(kind, x, y):
         return c
     if kind == FOUNDATION:  # dressed stone under a building
         return (146, 138, 128) if y % 16 and (x + 8 * (y // 16)) % 32 else (112, 104, 98)
-    for first, apex, height in ((PEAK_A, 30, 58), (PEAK_B, 36, 48)):
-        if first <= kind < first + 4:
-            i = kind - first
-            return peak_pixel(x + TILE * (i % 2), y + TILE * (i // 2), apex, height)
     raise ValueError(kind)
 
 
@@ -388,8 +358,11 @@ def art_shop():
     a.rect(84, 154, 8, 8, GOLD)
 
     # Striped awning above the door, then the hanging coin sign.
-    for i in range(10):
-        u0, u1 = .36 + i * .04, .36 + (i + 1) * .04
+    # Centred over the door (u .42 to .70), with an odd number of stripes so both ends match.
+    stripes, first, last = 9, .36, .76
+    width = (last - first) / stripes
+    for i in range(stripes):
+        u0, u1 = first + i * width, first + (i + 1) * width
         c = RED if i % 2 == 0 else CREAM
         (x0, y0), (x1, y1) = wall_point(u0, 1.0), wall_point(u1, 1.0)
         (x2, y2), (x3, y3) = wall_point(u1, .70), wall_point(u0, .70)
@@ -731,6 +704,12 @@ def draw_order(objects):
             for name, fx, fy, fw, fh, art in sorted(objects, key=lambda o: o[2] + o[4])]
 
 
+def write_mountain_art():
+    for seed, (name, spec) in enumerate(MOUNTAINS.items()):
+        art = art_mountain(*spec, seed + 3)
+        write_png(f"{ART_DIR}/{name}.png", art.w, art.h, art.px)
+
+
 def write_hub_art():
     """Writes every picture and returns them by name."""
     os.makedirs(ART_DIR, exist_ok=True)
@@ -761,9 +740,128 @@ def write_glows(arts, objects):
         write_png(f"{ART_DIR}/{name}_glow.png", art.w, art.h, px)
 
 
+# --- Mountains --------------------------------------------------------------------------------
+# name: (width, height, where the summit is across the width, pines at the foot, hazy)
+MOUNTAINS = {
+    "peak_tall": (84, 66, .46, 3, False),
+    "peak_broad": (96, 58, .56, 4, False),
+    "peak_far": (80, 46, .50, 0, True),
+    "peak_side": (64, 68, .44, 2, False),
+    "peak_side_b": (64, 60, .58, 1, False),
+    "crag": (40, 32, .45, 0, False),
+}
+
+
+def art_mountain(w, h, lean, pines, hazy, seed):
+    """A mountain seen from the front and a little above: a ridge running down from the summit
+    divides the sunlit western face from the shaded eastern one, gullies follow the slope, and
+    it throws a shadow on the ground to the east."""
+    a = Canvas(w, h)
+    foot = h - 4
+    top = (w * lean, 0.0)
+
+    def jag(p, q, steps, amount, k):
+        out = []
+        for i in range(steps + 1):
+            t = i / steps
+            wobble = 0 if i in (0, steps) else (rnd(i, k, seed) % 9 - 4) / 4 * amount
+            out.append((p[0] + (q[0] - p[0]) * t + wobble, p[1] + (q[1] - p[1]) * t + wobble * .6))
+        return out
+
+    west = jag(top, (1, foot - 3), 7, 3.0, 1)
+    east = jag(top, (w - 3, foot - 3), 7, 3.0, 2)
+    ridge = jag(top, (w * (lean + .10), foot + 2), 6, 4.5, 3)
+    base_w = [(w * .14, foot + 1), (w * .30, foot - 1)]
+    base_e = [(w * .80, foot + 1), (w * .92, foot - 1)]
+
+    def faded(c):  # the far range pales into the air
+        return tuple((v * 2 + m) // 3 for v, m in zip(c, (128, 140, 166))) if hazy else c
+
+    # The shadow goes down first, so the rock covers its near end.
+    a.poly([(w * .45, foot - 9), (w, foot - 3), (w, h), (w * .5, h)], (24, 18, 30, 80))
+
+    lit, dark = (166, 146, 130), (100, 86, 100)
+    west_face = west + base_w + ridge[::-1]
+    east_face = east + base_e[::-1] + ridge[::-1]
+    a.poly(west_face, faded(lit))
+    a.poly(east_face, faded(dark))
+    # A buttress on each face, turned a little to and from the sun.
+    a.poly([west[2], (w * lean * .62, foot - 1), (w * .07, foot - 1)], faded(shade(lit, -24)))
+    a.poly([ridge[2], (w * (lean + .34), foot), (w * (lean + .13), foot + 1)],
+           faded(shade(dark, 24)))
+    for k, (start, end) in enumerate(((west[2], (w * lean * .70, foot - 6)),
+                                      (ridge[2], (w * lean * .90, foot - 4)),
+                                      (east[3], (w * .78, foot - 5)),
+                                      (ridge[3], (w * (lean + .22), foot - 3)))):
+        pts = jag(start, end, 3, 2.0, 5 + k)
+        for p, q in zip(pts, pts[1:]):
+            a.line(int(p[0]), int(p[1]), int(q[0]), int(q[1]),
+                   faded((122, 102, 96) if p[0] < w * lean else (74, 62, 80)), 1)
+    # Snow: whatever of the two faces is above a ragged line.
+    line = h * .30
+
+    def snow(x, y):
+        if y > line + (rnd(int(x) // 4, seed, 4) % 11) - 4 or a.px[int(y)][int(x)][3] != 255:
+            return None
+        ry = min(range(len(ridge)), key=lambda i: abs(ridge[i][1] - y))
+        return faded((244, 244, 250) if x < ridge[ry][0] else (174, 182, 212))
+
+    a.paint(snow)
+    # Light catches the western skyline and the ridge; the eastern skyline is in shadow.
+    for pts, c in ((west, (206, 188, 166)), (ridge, (196, 172, 150)), (east, (58, 48, 64))):
+        for p, q in zip(pts, pts[1:]):
+            a.line(int(p[0]), int(p[1]), int(q[0]), int(q[1]), faded(c), 1)
+    # Darker towards the ground, with fallen boulders along the foot.
+    for y in range(foot - 8, h):
+        for x in range(w):
+            if a.px[y][x][3] == 255:
+                a.put(x, y, shade(a.px[y][x], -(y - foot + 8) * 3))
+    for i in range(max(3, w // 14)):
+        x = int(w * .08) + i * int(w * .84) // max(3, w // 14) + rnd(i, 7, seed) % 5
+        y, r = foot - 1 + rnd(i, 9, seed) % 3, 2 + rnd(i, 8, seed) % 3
+        a.poly([(x - r - 1, y + 2), (x - r // 2, y - r), (x + r // 2 + 1, y - r + 1),
+                (x + r + 2, y + 2)], faded((78, 66, 78)))
+        a.poly([(x - r, y + 1), (x - r // 2, y - r + 1), (x + 1, y + 1)], faded((136, 120, 112)))
+    for i in range(pines):
+        x = int(w * (.12 + .72 * (i + .5) / pines)) + rnd(i, 11, seed) % 7 - 3
+        y = foot - rnd(i, 13, seed) % 4
+        a.rect(x, y, 2, 3, (70, 48, 40))
+        a.poly([(x - 4, y + 1), (x + 1, y - 11), (x + 6, y + 1)], (44, 84, 62))
+        a.poly([(x - 4, y + 1), (x + 1, y - 11), (x + 1, y + 1)], (72, 120, 76))
+    return a
+
+
+def mountain_spots():
+    """Where the mountains stand: (name, middle x, bottom y)."""
+    spots = []
+    # North: a hazy far range, and a nearer one staggered in front of it.
+    for i, x in enumerate(range(14, 1040, 58)):
+        spots.append(("peak_far", x, 46 + (i * 7) % 5))
+    for i, x in enumerate(range(30, 1020, 68)):
+        spots.append((("peak_tall", "peak_broad")[i % 2], x, 68 - (i * 5) % 4))
+    # West and east walls, each summit in front of the foot of the one behind.
+    for i, y in enumerate((112, 146, 182, 218, 254, 288)):
+        spots.append((("peak_side", "peak_side_b")[i % 2], 192, y))
+    spots.append(("crag", 196, 448))  # small, so it does not rise into the pass
+    for i, y in enumerate((482, 516, 552, 588, 622)):
+        spots.append((("peak_side_b", "peak_side")[i % 2], 192, y))
+    for i, y in enumerate(range(112, 641, 35)):
+        spots.append((("peak_side_b", "peak_side")[i % 2], 992, y))
+    # South: low enough that nothing rises into town.
+    for i, x in enumerate(range(10, 1030, 62)):
+        spots.append(("peak_far", x, 686 + (i * 7) % 4))
+    for i, x in enumerate(range(30, 1040, 74)):
+        spots.append((("peak_broad", "peak_side_b")[i % 2], x, 704))
+    # The rocks sheltering the pier.
+    spots += [("crag", 140, 224), ("crag", 118, 256), ("crag", 86, 288), ("crag", 140, 284),
+              ("crag", 86, 448), ("crag", 140, 448), ("crag", 118, 480), ("crag", 140, 512)]
+    return spots
+
+
 def write_hub():
     write_hub_tiles()
     arts = write_hub_art()
+    write_mountain_art()
     os.makedirs(HUB_DIR, exist_ok=True)
     ground = [[ROCK] * HUB_W for _ in range(HUB_H)]
 
@@ -822,7 +920,7 @@ def write_hub():
     fill(24, 9, 24, 12, ENTRANCE)  # the shop front
     fill(16, 14, 20, 14, ENTRANCE)  # and the shrine gate
 
-    # Surf where water meets rock, then peaks wherever a 2x2 block of rock is free.
+    # Surf where water meets rock.
     for r in range(HUB_H):
         for c in range(5):
             if ground[r][c] != WATER:
@@ -833,14 +931,6 @@ def write_hub():
                 ground[r][c] = WATER_S
             elif ground[r][c + 1] == ROCK:
                 ground[r][c] = WATER_E
-    for r in range(HUB_H - 1):
-        for c in range(HUB_W - 1):
-            block = ((r, c), (r, c + 1), (r + 1, c), (r + 1, c + 1))
-            if all(ground[y][x] == ROCK for y, x in block):
-                first = PEAK_A if rnd(c // 2, r // 2, 1) % 2 else PEAK_B
-                for i, (y, x) in enumerate(block):
-                    ground[y][x] = first + i
-
     objects, oid = [], 1
 
     def add(obj):
@@ -875,6 +965,10 @@ def write_hub():
             props = {"faces": "south"} if kind.startswith("house") else None
             add(rect_obj(0, kind, "Prop", x - w // 2, base - h, w, h, props))
 
+    # Scenery only: the rock tiles under the mountains are what is solid.
+    for name, x, base in mountain_spots():
+        add(rect_obj(0, name, "Scenery", x - 8, base - 4, 16, 4))
+
     def layer(lid, name, solid, keep):
         return {"id": lid, "name": name, "type": "tilelayer", "x": 0, "y": 0,
                 "width": HUB_W, "height": HUB_H, "opacity": 1, "visible": True,
@@ -883,7 +977,7 @@ def write_hub():
 
     write_glows(arts, objects)
 
-    blocking = {WATER, WATER_N, WATER_E, WATER_S, ROCK, *range(PEAK_A, PEAK_B + 4)}
+    blocking = {WATER, WATER_N, WATER_E, WATER_S, ROCK}
     data = {"compressionlevel": -1, "infinite": False, "width": HUB_W, "height": HUB_H,
             "tilewidth": TILE, "tileheight": TILE, "orientation": "orthogonal",
             "renderorder": "right-down", "type": "map", "version": "1.10",

@@ -12,7 +12,10 @@ struct WorldDef {
     std::string name;
     int levelCount = kLevelsPerWorld;
     std::string levelPattern; // contains the token "{NN}" for the 2-digit level number
-    std::string mapPiece;     // id (items.json) of the map piece this world's boss drops; may be empty
+    // id (items.json) of the map piece that charts this island and so opens it. The boss of the
+    // island before drops it. May be empty.
+    std::string mapPiece;
+    bool startsCharted = false;  // a new game already holds this island's piece
 
     // The island's piece of the adventure map: a cell of its 3x3 grid. (1, 1) is the HUB.
     int mapCol = 0, mapRow = 1;

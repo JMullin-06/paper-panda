@@ -1,0 +1,3249 @@
+From 8e8df3b913476aa080dac449e888ebfc21879fc7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 17:34:30 +0000
+Subject: [PATCH] Center the shop awnings, layer the HUB mountains, chart
+ islands with their own map piece
+
+- Item Shop: odd stripe counts on the menu awning, crest and building awning, so a
+  stripe sits in the middle and both ends match.
+- HUB: replace the flat 2x2 peak tiles with overlapping mountain sprites (lit and shaded
+  faces, snow, pines, ground shadows), drawn back to front. Collision is unchanged.
+- Map: a piece now opens its own island. A new game holds the Bamboo Forest piece and
+  each boss drops the next island's. Saves that already beat a boss are caught up.
+---
+ assets/data/items.json                        |   16 +-
+ assets/data/worlds.json                       |    2 +-
+ assets/hub/hub.tmj                            | 1478 ++++++++++++++---
+ assets/sprites/hub/crag.png                   |  Bin 0 -> 694 bytes
+ assets/sprites/hub/peak_broad.png             |  Bin 0 -> 1232 bytes
+ assets/sprites/hub/peak_far.png               |  Bin 0 -> 946 bytes
+ assets/sprites/hub/peak_side.png              |  Bin 0 -> 1007 bytes
+ assets/sprites/hub/peak_side_b.png            |  Bin 0 -> 972 bytes
+ assets/sprites/hub/peak_tall.png              |  Bin 0 -> 1185 bytes
+ assets/sprites/hub/shop.png                   |  Bin 2334 -> 2287 bytes
+ assets/tilesets/hub.tsj                       |    6 +-
+ assets/tilesets/hub_tiles.png                 |  Bin 4476 -> 2629 bytes
+ assets/ui/shop_crest.png                      |  Bin 784 -> 777 bytes
+ assets/ui/shop_page.png                       |  Bin 9179 -> 9227 bytes
+ src/core/Game.cpp                             |    7 +-
+ src/hub/HubSession.cpp                        |   18 +
+ src/hub/HubSession.hpp                        |    1 +
+ src/progress/ProgressState.cpp                |   30 +-
+ src/progress/ProgressState.hpp                |    7 +
+ src/ui/SelectMenus.cpp                        |    2 +-
+ src/ui/screens/PlaceScreens.cpp               |    6 +-
+ src/world/WorldDatabase.cpp                   |    1 +
+ src/world/WorldDatabase.hpp                   |    5 +-
+ .../gameplay/MapPieceRewardTest.cpp           |    2 +-
+ tests/system/AdventureFlowTest.cpp            |    4 +-
+ tests/system/AdventureMapTest.cpp             |   32 +-
+ tests/system/MenuNavigationTest.cpp           |   10 +-
+ tests/unit/progress/AdventureProgressTest.cpp |    2 +-
+ tests/unit/progress/ProgressStateTest.cpp     |   18 +-
+ tests/unit/progress/SelectMenusTest.cpp       |    4 +-
+ tests/unit/ui/MapScreenTest.cpp               |   11 +-
+ tests/unit/ui/PlaceScreensTest.cpp            |    4 +-
+ tools/make_hub_art.py                         |  182 +-
+ tools/make_menu_art.py                        |   16 +-
+ 34 files changed, 1572 insertions(+), 292 deletions(-)
+ create mode 100644 assets/sprites/hub/crag.png
+ create mode 100644 assets/sprites/hub/peak_broad.png
+ create mode 100644 assets/sprites/hub/peak_far.png
+ create mode 100644 assets/sprites/hub/peak_side.png
+ create mode 100644 assets/sprites/hub/peak_side_b.png
+ create mode 100644 assets/sprites/hub/peak_tall.png
+
+diff --git a/assets/data/items.json b/assets/data/items.json
+index a172c82..2d9a567 100644
+--- a/assets/data/items.json
++++ b/assets/data/items.json
+@@ -9,21 +9,21 @@
+   ],
+   "mapPieces": [
+     { "id": "map_bamboo_forest", "name": "Bamboo Forest Map Piece",
+-      "description": "A torn piece of the ancient map. It charts the sea route onward from the Bamboo Forest." },
++      "description": "A torn piece of the ancient map. It charts the sea route to the Forgotten Bamboo Forest." },
+     { "id": "map_sunken_temple", "name": "Sunken Temple Map Piece",
+-      "description": "A torn piece of the ancient map. It charts the sea route onward from the Sunken Temple." },
++      "description": "A torn piece of the ancient map. It charts the sea route to the Sunken Temple." },
+     { "id": "map_frozen_peaks", "name": "Frozen Peaks Map Piece",
+-      "description": "A torn piece of the ancient map. It charts the sea route onward from the Frozen Peaks." },
++      "description": "A torn piece of the ancient map. It charts the sea route to the Frozen Peaks." },
+     { "id": "map_crimson_wasteland", "name": "Crimson Wasteland Map Piece",
+-      "description": "A torn piece of the ancient map. It charts the sea route onward from the Crimson Wasteland." },
++      "description": "A torn piece of the ancient map. It charts the sea route to the Crimson Wasteland." },
+     { "id": "map_shadow_fortress", "name": "Shadow Fortress Map Piece",
+-      "description": "A torn piece of the ancient map. It charts the sea route onward from the Shadow Fortress." },
++      "description": "A torn piece of the ancient map. It charts the sea route to the Shadow Fortress." },
+     { "id": "map_island_6", "name": "Island 6 Map Piece",
+-      "description": "A torn piece of the ancient map. It charts the sea route onward from Island 6." },
++      "description": "A torn piece of the ancient map. It charts the sea route to Island 6." },
+     { "id": "map_island_7", "name": "Island 7 Map Piece",
+-      "description": "A torn piece of the ancient map. It charts the sea route onward from Island 7." },
++      "description": "A torn piece of the ancient map. It charts the sea route to Island 7." },
+     { "id": "map_island_8", "name": "Island 8 Map Piece",
+-      "description": "A torn piece of the ancient map. It charts the sea route onward from Island 8." }
++      "description": "A torn piece of the ancient map. It charts the sea route to Island 8." }
+   ],
+   "upgrades": [
+     { "id": "sword_edge", "name": "Sharpened Edge",
+diff --git a/assets/data/worlds.json b/assets/data/worlds.json
+index 75fe2d0..a2aa5e2 100644
+--- a/assets/data/worlds.json
++++ b/assets/data/worlds.json
+@@ -1,7 +1,7 @@
+ {
+   "worlds": [
+     { "id": "bamboo_forest",     "name": "The Forgotten Bamboo Forest", "levelCount": 5,
+-      "levelPattern": "assets/levels/bamboo_forest/level_{NN}.tmj", "mapPiece": "map_bamboo_forest", "map": { "cell": [0, 1], "theme": "bamboo" } },
++      "levelPattern": "assets/levels/bamboo_forest/level_{NN}.tmj", "mapPiece": "map_bamboo_forest", "startsCharted": true, "map": { "cell": [0, 1], "theme": "bamboo" } },
+     { "id": "sunken_temple",     "name": "The Sunken Temple",           "levelCount": 5,
+       "levelPattern": "assets/levels/sunken_temple/level_{NN}.tmj", "mapPiece": "map_sunken_temple", "map": { "cell": [0, 0], "theme": "temple" } },
+     { "id": "frozen_peaks",      "name": "The Frozen Peaks",            "levelCount": 5,
+diff --git a/assets/hub/hub.tmj b/assets/hub/hub.tmj
+index c9cc118..ffa8eda 100644
+--- a/assets/hub/hub.tmj
++++ b/assets/hub/hub.tmj
+@@ -11,7 +11,7 @@
+  "version": "1.10",
+  "tiledversion": "1.10.2",
+  "nextlayerid": 4,
+- "nextobjectid": 60,
++ "nextobjectid": 160,
+  "properties": [
+   {
+    "name": "noExit",
+@@ -768,77 +768,77 @@
+     }
+    ],
+    "data": [
+-    18,
+-    19,
+-    18,
+-    19,
+-    22,
+-    23,
+-    22,
+-    23,
+-    22,
+-    23,
+-    22,
+-    23,
+-    18,
+-    19,
+-    18,
+-    19,
+-    18,
+-    19,
+-    18,
+-    19,
+-    22,
+-    23,
+-    22,
+-    23,
+-    22,
+-    23,
+-    22,
+-    23,
+-    18,
+-    19,
+-    18,
+-    19,
+-    20,
+-    21,
+-    20,
+-    21,
+-    24,
+-    25,
+-    24,
+-    25,
+-    24,
+-    25,
+-    24,
+-    25,
+-    20,
+-    21,
+-    20,
+-    21,
+-    20,
+-    21,
+-    20,
+-    21,
+-    24,
+-    25,
+-    24,
+-    25,
+-    24,
+-    25,
+-    24,
+-    25,
+-    20,
+-    21,
+-    20,
+-    21,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
+     15,
+     15,
+     15,
+     15,
+     15,
+-    18,
+-    19,
++    6,
++    6,
+     0,
+     0,
+     0,
+@@ -862,15 +862,15 @@
+     0,
+     0,
+     0,
+-    22,
+-    23,
++    6,
++    6,
+     5,
+     5,
+     5,
+     5,
+     16,
+-    20,
+-    21,
++    6,
++    6,
+     0,
+     0,
+     0,
+@@ -894,15 +894,15 @@
+     0,
+     0,
+     0,
+-    24,
+-    25,
++    6,
++    6,
+     5,
+     5,
+     5,
+     5,
+     16,
+-    22,
+-    23,
++    6,
++    6,
+     0,
+     0,
+     0,
+@@ -926,15 +926,15 @@
+     0,
+     0,
+     0,
+-    22,
+-    23,
++    6,
++    6,
+     5,
+     5,
+     5,
+     5,
+     17,
+-    24,
+-    25,
++    6,
++    6,
+     0,
+     0,
+     0,
+@@ -958,14 +958,14 @@
+     0,
+     0,
+     0,
+-    24,
+-    25,
++    6,
++    6,
+     5,
+     5,
+     5,
+     17,
+-    18,
+-    19,
++    6,
++    6,
+     6,
+     0,
+     0,
+@@ -990,14 +990,14 @@
+     0,
+     0,
+     0,
+-    18,
+-    19,
++    6,
++    6,
+     5,
+     5,
+     17,
+     6,
+-    20,
+-    21,
++    6,
++    6,
+     6,
+     0,
+     0,
+@@ -1022,8 +1022,8 @@
+     0,
+     0,
+     0,
+-    20,
+-    21,
++    6,
++    6,
+     5,
+     16,
+     6,
+@@ -1054,8 +1054,8 @@
+     0,
+     0,
+     0,
+-    22,
+-    23,
++    6,
++    6,
+     5,
+     0,
+     0,
+@@ -1086,8 +1086,8 @@
+     0,
+     0,
+     0,
+-    24,
+-    25,
++    6,
++    6,
+     5,
+     5,
+     5,
+@@ -1118,8 +1118,8 @@
+     0,
+     0,
+     0,
+-    18,
+-    19,
++    6,
++    6,
+     5,
+     5,
+     5,
+@@ -1150,8 +1150,8 @@
+     0,
+     0,
+     0,
+-    20,
+-    21,
++    6,
++    6,
+     5,
+     0,
+     0,
+@@ -1182,15 +1182,15 @@
+     0,
+     0,
+     0,
+-    18,
+-    19,
++    6,
++    6,
+     5,
+     16,
+     6,
+-    18,
+-    19,
+-    18,
+-    19,
++    6,
++    6,
++    6,
++    6,
+     0,
+     0,
+     0,
+@@ -1214,15 +1214,15 @@
+     0,
+     0,
+     0,
+-    20,
+-    21,
++    6,
++    6,
+     5,
+     5,
+     15,
+-    20,
+-    21,
+-    20,
+-    21,
++    6,
++    6,
++    6,
++    6,
+     0,
+     0,
+     0,
+@@ -1246,15 +1246,15 @@
+     0,
+     0,
+     0,
+-    22,
+-    23,
++    6,
++    6,
+     5,
+     5,
+     5,
+     15,
+     6,
+-    22,
+-    23,
++    6,
++    6,
+     0,
+     0,
+     0,
+@@ -1278,15 +1278,15 @@
+     0,
+     0,
+     0,
+-    24,
+-    25,
++    6,
++    6,
+     5,
+     5,
+     5,
+     5,
+     15,
+-    24,
+-    25,
++    6,
++    6,
+     0,
+     0,
+     0,
+@@ -1310,15 +1310,15 @@
+     0,
+     0,
+     0,
+-    18,
+-    19,
++    6,
++    6,
+     5,
+     5,
+     5,
+     5,
+     16,
+-    18,
+-    19,
++    6,
++    6,
+     0,
+     0,
+     0,
+@@ -1342,15 +1342,15 @@
+     0,
+     0,
+     0,
+-    20,
+-    21,
++    6,
++    6,
+     5,
+     5,
+     5,
+     5,
+     16,
+-    20,
+-    21,
++    6,
++    6,
+     0,
+     0,
+     0,
+@@ -1374,15 +1374,15 @@
+     0,
+     0,
+     0,
+-    22,
+-    23,
++    6,
++    6,
+     17,
+     17,
+     17,
+     17,
+     17,
+-    18,
+-    19,
++    6,
++    6,
+     0,
+     0,
+     0,
+@@ -1406,71 +1406,71 @@
+     0,
+     0,
+     0,
+-    24,
+-    25,
+-    22,
+-    23,
+-    18,
+-    19,
+     6,
+-    20,
+-    21,
+-    18,
+-    19,
+-    22,
+-    23,
+-    18,
+-    19,
+-    22,
+-    23,
+-    18,
+-    19,
+-    22,
+-    23,
+-    22,
+-    23,
+-    18,
+-    19,
+-    22,
+-    23,
+-    18,
+-    19,
+-    22,
+-    23,
+-    18,
+-    19,
+     6,
+-    24,
+-    25,
+-    20,
+-    21,
+     6,
+     6,
+     6,
+-    20,
+-    21,
+-    24,
+-    25,
+-    20,
+-    21,
+-    24,
+-    25,
+-    20,
+-    21,
+-    24,
+-    25,
+-    24,
+-    25,
+-    20,
+-    21,
+-    24,
+-    25,
+-    20,
+-    21,
+-    24,
+-    25,
+-    20,
+-    21,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
++    6,
+     6
+    ]
+   },
+@@ -2175,6 +2175,1106 @@
+      "height": 10,
+      "rotation": 0,
+      "visible": true
++    },
++    {
++     "id": 60,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 6,
++     "y": 42,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 61,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 64,
++     "y": 44,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 62,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 122,
++     "y": 46,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 63,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 180,
++     "y": 43,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 64,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 238,
++     "y": 45,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 65,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 296,
++     "y": 42,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 66,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 354,
++     "y": 44,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 67,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 412,
++     "y": 46,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 68,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 470,
++     "y": 43,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 69,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 528,
++     "y": 45,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 70,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 586,
++     "y": 42,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 71,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 644,
++     "y": 44,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 72,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 702,
++     "y": 46,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 73,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 760,
++     "y": 43,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 74,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 818,
++     "y": 45,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 75,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 876,
++     "y": 42,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 76,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 934,
++     "y": 44,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 77,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 992,
++     "y": 46,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 78,
++     "name": "peak_tall",
++     "class": "Scenery",
++     "x": 22,
++     "y": 64,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 79,
++     "name": "peak_broad",
++     "class": "Scenery",
++     "x": 90,
++     "y": 63,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 80,
++     "name": "peak_tall",
++     "class": "Scenery",
++     "x": 158,
++     "y": 62,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 81,
++     "name": "peak_broad",
++     "class": "Scenery",
++     "x": 226,
++     "y": 61,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 82,
++     "name": "peak_tall",
++     "class": "Scenery",
++     "x": 294,
++     "y": 64,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 83,
++     "name": "peak_broad",
++     "class": "Scenery",
++     "x": 362,
++     "y": 63,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 84,
++     "name": "peak_tall",
++     "class": "Scenery",
++     "x": 430,
++     "y": 62,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 85,
++     "name": "peak_broad",
++     "class": "Scenery",
++     "x": 498,
++     "y": 61,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 86,
++     "name": "peak_tall",
++     "class": "Scenery",
++     "x": 566,
++     "y": 64,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 87,
++     "name": "peak_broad",
++     "class": "Scenery",
++     "x": 634,
++     "y": 63,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 88,
++     "name": "peak_tall",
++     "class": "Scenery",
++     "x": 702,
++     "y": 62,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 89,
++     "name": "peak_broad",
++     "class": "Scenery",
++     "x": 770,
++     "y": 61,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 90,
++     "name": "peak_tall",
++     "class": "Scenery",
++     "x": 838,
++     "y": 64,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 91,
++     "name": "peak_broad",
++     "class": "Scenery",
++     "x": 906,
++     "y": 63,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 92,
++     "name": "peak_tall",
++     "class": "Scenery",
++     "x": 974,
++     "y": 62,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 93,
++     "name": "peak_side",
++     "class": "Scenery",
++     "x": 184,
++     "y": 108,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 94,
++     "name": "peak_side_b",
++     "class": "Scenery",
++     "x": 184,
++     "y": 142,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 95,
++     "name": "peak_side",
++     "class": "Scenery",
++     "x": 184,
++     "y": 178,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 96,
++     "name": "peak_side_b",
++     "class": "Scenery",
++     "x": 184,
++     "y": 214,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 97,
++     "name": "peak_side",
++     "class": "Scenery",
++     "x": 184,
++     "y": 250,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 98,
++     "name": "peak_side_b",
++     "class": "Scenery",
++     "x": 184,
++     "y": 284,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 99,
++     "name": "crag",
++     "class": "Scenery",
++     "x": 188,
++     "y": 444,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 100,
++     "name": "peak_side_b",
++     "class": "Scenery",
++     "x": 184,
++     "y": 478,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 101,
++     "name": "peak_side",
++     "class": "Scenery",
++     "x": 184,
++     "y": 512,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 102,
++     "name": "peak_side_b",
++     "class": "Scenery",
++     "x": 184,
++     "y": 548,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 103,
++     "name": "peak_side",
++     "class": "Scenery",
++     "x": 184,
++     "y": 584,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 104,
++     "name": "peak_side_b",
++     "class": "Scenery",
++     "x": 184,
++     "y": 618,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 105,
++     "name": "peak_side_b",
++     "class": "Scenery",
++     "x": 984,
++     "y": 108,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 106,
++     "name": "peak_side",
++     "class": "Scenery",
++     "x": 984,
++     "y": 143,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 107,
++     "name": "peak_side_b",
++     "class": "Scenery",
++     "x": 984,
++     "y": 178,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 108,
++     "name": "peak_side",
++     "class": "Scenery",
++     "x": 984,
++     "y": 213,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 109,
++     "name": "peak_side_b",
++     "class": "Scenery",
++     "x": 984,
++     "y": 248,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 110,
++     "name": "peak_side",
++     "class": "Scenery",
++     "x": 984,
++     "y": 283,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 111,
++     "name": "peak_side_b",
++     "class": "Scenery",
++     "x": 984,
++     "y": 318,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 112,
++     "name": "peak_side",
++     "class": "Scenery",
++     "x": 984,
++     "y": 353,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 113,
++     "name": "peak_side_b",
++     "class": "Scenery",
++     "x": 984,
++     "y": 388,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 114,
++     "name": "peak_side",
++     "class": "Scenery",
++     "x": 984,
++     "y": 423,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 115,
++     "name": "peak_side_b",
++     "class": "Scenery",
++     "x": 984,
++     "y": 458,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 116,
++     "name": "peak_side",
++     "class": "Scenery",
++     "x": 984,
++     "y": 493,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 117,
++     "name": "peak_side_b",
++     "class": "Scenery",
++     "x": 984,
++     "y": 528,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 118,
++     "name": "peak_side",
++     "class": "Scenery",
++     "x": 984,
++     "y": 563,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 119,
++     "name": "peak_side_b",
++     "class": "Scenery",
++     "x": 984,
++     "y": 598,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 120,
++     "name": "peak_side",
++     "class": "Scenery",
++     "x": 984,
++     "y": 633,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 121,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 2,
++     "y": 682,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 122,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 64,
++     "y": 685,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 123,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 126,
++     "y": 684,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 124,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 188,
++     "y": 683,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 125,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 250,
++     "y": 682,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 126,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 312,
++     "y": 685,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 127,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 374,
++     "y": 684,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 128,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 436,
++     "y": 683,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 129,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 498,
++     "y": 682,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 130,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 560,
++     "y": 685,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 131,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 622,
++     "y": 684,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 132,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 684,
++     "y": 683,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 133,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 746,
++     "y": 682,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 134,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 808,
++     "y": 685,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 135,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 870,
++     "y": 684,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 136,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 932,
++     "y": 683,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 137,
++     "name": "peak_far",
++     "class": "Scenery",
++     "x": 994,
++     "y": 682,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 138,
++     "name": "peak_broad",
++     "class": "Scenery",
++     "x": 22,
++     "y": 700,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 139,
++     "name": "peak_side_b",
++     "class": "Scenery",
++     "x": 96,
++     "y": 700,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 140,
++     "name": "peak_broad",
++     "class": "Scenery",
++     "x": 170,
++     "y": 700,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 141,
++     "name": "peak_side_b",
++     "class": "Scenery",
++     "x": 244,
++     "y": 700,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 142,
++     "name": "peak_broad",
++     "class": "Scenery",
++     "x": 318,
++     "y": 700,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 143,
++     "name": "peak_side_b",
++     "class": "Scenery",
++     "x": 392,
++     "y": 700,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 144,
++     "name": "peak_broad",
++     "class": "Scenery",
++     "x": 466,
++     "y": 700,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 145,
++     "name": "peak_side_b",
++     "class": "Scenery",
++     "x": 540,
++     "y": 700,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 146,
++     "name": "peak_broad",
++     "class": "Scenery",
++     "x": 614,
++     "y": 700,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 147,
++     "name": "peak_side_b",
++     "class": "Scenery",
++     "x": 688,
++     "y": 700,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 148,
++     "name": "peak_broad",
++     "class": "Scenery",
++     "x": 762,
++     "y": 700,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 149,
++     "name": "peak_side_b",
++     "class": "Scenery",
++     "x": 836,
++     "y": 700,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 150,
++     "name": "peak_broad",
++     "class": "Scenery",
++     "x": 910,
++     "y": 700,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 151,
++     "name": "peak_side_b",
++     "class": "Scenery",
++     "x": 984,
++     "y": 700,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 152,
++     "name": "crag",
++     "class": "Scenery",
++     "x": 132,
++     "y": 220,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 153,
++     "name": "crag",
++     "class": "Scenery",
++     "x": 110,
++     "y": 252,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 154,
++     "name": "crag",
++     "class": "Scenery",
++     "x": 78,
++     "y": 284,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 155,
++     "name": "crag",
++     "class": "Scenery",
++     "x": 132,
++     "y": 280,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 156,
++     "name": "crag",
++     "class": "Scenery",
++     "x": 78,
++     "y": 444,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 157,
++     "name": "crag",
++     "class": "Scenery",
++     "x": 132,
++     "y": 444,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 158,
++     "name": "crag",
++     "class": "Scenery",
++     "x": 110,
++     "y": 476,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
++    },
++    {
++     "id": 159,
++     "name": "crag",
++     "class": "Scenery",
++     "x": 132,
++     "y": 508,
++     "width": 16,
++     "height": 4,
++     "rotation": 0,
++     "visible": true
+     }
+    ]
+   }
+diff --git a/assets/sprites/hub/crag.png b/assets/sprites/hub/crag.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..2cfb597c5e340329260d742044c3ccd841f9bc92
+GIT binary patch
+literal 694
+zcmV;n0!jUeP)<h;3K|Lk000e1NJLTq001Ze001Be1^@s6V68d;0007gNkl<Zc%0SL
+zTWb?h5C`yn2A_Nq1VK=|R4SDQgONaJ=p|Gt(P(Tmnv#+dNl2R-sZ^ADt5(HAp%4fJ
+z3Mzt76s1K`5Cot6D1Gu}WDd+>c6!csV>ju#@aOF2%<lQ^WOuu|eAs?{ZbIMjGvLRy
+zeBBU++1&gCZ`XbY2gzX+1b%z{Di}zKBVb^<XaZ6K-Nis5|7##-*MRf}ZwKsX7rml(
+z73dYlfgStoaNxpBUS;OS7&M>HS%bjr`7Ff4iOwQ95D{)6AdZM^D-?l*<3Jn{AcL^l
+zWX*vjXxoAG_fnTkNDgcplE1wKl+T_GNkCH<{~0Mkgy5aS(FBx83G@ZYQ9NFO9KnIM
+zF1Cy`0p*La9gssL(03%q*}i{n9W-@u$A9%sfO26(d3hFFLjL^NfX35Vcr=wWX6o8y
+zHBb4n`T{cNG7t+5s*$HUQB}b?+NU{L-+Sb=H{g%8I@BN6V7{C+raX30%~RH!&mf&h
+zL-bT!jXag{iVDurKE_txbEwZ9`ThM0tURc~y_*?pa9-w9;|Zh&Q(IEHUebx2jOl%v
+z$KT{R-3NQk$gl5~VflUqhRzPb++^Astl`0W96!__LNcCoq<FQc6Fw1j9LrkD(E~lO
+zchA0r1Gn*J36}1b)M7ld6DdcqhDX+q#zq|}Tq)>;jzx4G9?M#u!~44x(gDR2=ckJ*
+ze9_u?Qs?EJqK>V8Bs!v#zm(UJH)E=&5Y7Rl#Y~GX-Y#r;F5K#eBf~1W3ppKAovg=j
+zoCezNj)&vC)DMIQ^f!)o+k})TV+Z}(@LRdMcnkVN{W`MStss2|(uJD~(`r#K-F8E^
+c4d_??0#`UW(aF8RqyPW_07*qoM6N<$f}i<B@c;k-
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/peak_broad.png b/assets/sprites/hub/peak_broad.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..f545bb8e001ce49685fd1d85c67f1f64ce012deb
+GIT binary patch
+literal 1232
+zcmV;>1TXuEP)<h;3K|Lk000e1NJLTq003YB0024&1^@s6PmNru000D+Nkl<Zc%1E-
+z>q`_-7>E5E`qZZ&2#Rhf7>1HmNT#TWWm%?aS&E{pDBjpG>}EH+k{}3zun<&4krYKy
+z6a+z^`cwSWmx*`i4DXyh_c=2=yL(>vv5TI0edl>*W@pEWiW02a%EMlvXDG}1{VC@`
+zzQ1_pISC0DfZyEw>%)iFR~vtvgd~a_^#Gj~;3ULc7(5n0;1dDxTIg9zs_3I$B*00q
+zTs-hR`0i3<xl9E(2^LBOUqyhE5V33sa1snl2H%|pF_%pNPJ(8s!e@OEa}q3+NI>rK
+zLMTpv<pTKdswzO|GUOyE6bPUpi=r#QN#GQD+%R{!FLnV=0xAL?U@pxKI{`@+eYuH4
+zz`&^iZpu~yKI$=iQvo6gA^~M5fdwAJw;>=qmX$&;O9{NY8w}r;09^^q_3foEL3ZSm
+zz|U1B;B_DXU=jg35=vfx4t!GqL;@DzB>XSl2d)#4K&isFC4jyRsY(C=CHaAj1&HA5
+z3Sg}P0RWN~pdz6p1?a%HC4j)xl|TfPlmz^UK^1<S0?JB)4tyKee=NXM0v1s85<q||
+zd|LwO4`N*jw1A?NKtJ8o5up1mSacQ;&^i)W0*Xcg{hUV!ejEZ!B=7_f38@vKbFXg;
+zejEa15>j_Ih#o7aNr0`hAT<(H9xLm_1ip#@6A3B;3MPREJ_`IK1*k|+6_BU|5%{R^
+zqX=M0h$0|$5@g_Qz&E}A$8{Ev->V9UMS===8}OX~L-4lX7fOIk0{LBH5_G`ZgrAfE
+z*;#OWrp4QPvc9kabl{VLZNQHrK(w9CS-=yJhy;@(KP>{t9Hs&YY>@yR2}LCU!!!LB
+ztRsLY0eX-=iAykrj|VOn0kKFhx#LNT0D2CS%Mj^-`w$7H|6A4)@ax06xBg&Wn7h-1
+zL3jh>H7cQdOkeDg&Vd8#=^m_gU!Onm`cL$SGCMLGgttHNyT-cK&{`b2Co47k4v8iF
+z+*tG0?q!8poE!*+H!!_U7P`k|-&yG_IJ`MnYd_~6dcEzvL8gYL{NNsRA4tQ&=3p%=
+zxF;{wyKDIpe!N}vR&UR8b7Q<e6xqOSN89|++ll(%?M1WTjQ5<@>hW>?zSrH_9c1Ft
+zgdf@d968V!tYroF6s2lsO}>P0uUEX4n^U0>fbf1{tT!*J0&rw~@b>gPyvXLD*S}x8
+z<8?K6g_60Dk@kT#ve125*}tPYU%;1_%l;3SuT6Lm7CgxONOus~z>71P$UVqBqL}n}
+zw|dL#Z0rm|_h9vbjGiBr2KQxU>y~Zpd$w2kuMp<t2;lJmW{0|z2WItv?IG}9*5m2b
+zj5H=a-mF~rIvP6s8Q^vJ+;AwzDtGyzXQ$Wk0zGjEY*zB%!yh67SO6bg8O;kB7~bP;
+zc|C|^89dhC!cjdCSliMw4W1bcLiUF>KVBz_2)a;!3PAcEo_EBEq6&|9)4-aE%%SqV
+zgSBt?-d!|%OMOcaRnSTTbO7?es1!>wEm5@xo{98e?I`}<A=<B|x+XtS!5W_daTjmL
+uS!a=M4~Wjr=ayy?1DzTHwyV$pqvjvg+&>gch{}rq0000<MNUMnLSTa01S+Ti
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/peak_far.png b/assets/sprites/hub/peak_far.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..eaba1b65d69d0f4342c846c3f5c52d5fb32ef5a7
+GIT binary patch
+literal 946
+zcmV;j15NyiP)<h;3K|Lk000e1NJLTq002+`001rs1^@s6zd4>9000AdNkl<Zc%1Fm
+z-A)rh6bEpg!7HzP6%!H?41x%OfFdAB1zU?PEiDBqU;(Kh1cRak0znZ!6B8f7TQ7V8
+zUuDeMc+5CGGdnZ8153M;{L{e9oE?5SY<HWQB0g?*jIi@Q!-XB+KcBEKM|&(rv>1T*
+z^Vjbf&}IM}cHhD24=*vI=0H5`J_L*rH3#BRfH9(C0344e1B?;5foLL}A0Q$&B%~jj
+zE?~oTqb?dB0E!X+4#0c8_1p+hw+rhYac!Z@Tm#lMBH+zs3(f)S5)r#EEWn53CEwHy
+zBH;1=zA>QT5WCM7aK2d8f~zY;zWc%eY$!w?&kqoPPi3Gl<$X2`BL9{FLC7!xO%Wpx
+z$b-Qji)dnaM4ccW1!#g8*+&~54I{$~0}wE55usM(5JkMO0r~X+2nZtJg+?^#zMz0%
+zAi`d}C!RZ`DISDEF$F{j8$<+*#FvX}Kx&;I;Dtiu0d?@g1Pp>G0-g(^4ITpOBFfhA
+z-^MnG6yTX7x&~Cui;pv5BRYrFd0;*Zz#xb+K<C|P+j%@*P(afzq!9f8Lq!x{)1nAy
+z+J!oRp&(Lk8a8;Y0BsR<0j&|KjthbpHlVBvT_9Qm$_^fNKwU&<UFZVOC7>;$37`?;
+zw-3kc<;Js`tjx~_3SVnxGDluRcOLWcV3$1@E3i_2l}vxngmMn{nxvy`NR9aQ<dD6n
+zJ|**{R16fp)^sW(y^hX2=KbCdyFZd+g=~dPZ&yM(hx4%CByFt&a>P%^`)q4<xh4yR
+zeBe-ZWto~tYpr{`yUp$mWxV7j7s+(r7*)>Ue%-XT^wWT+hi}+MWvM3fxvW(NZza9p
+z&s1$$9wm}m>yCCd+1-J(mrSZGP3QGt<viBVO-plcE#kZVSFF1DxF!fu%1mkp_lTkD
+z^Vd<$%W|;2&IbFFEIl!+O#8Jv%6X`vo6DE3bT(h@_C6tGN3NFVq!5L4N}1*Ik{4<(
+z)D@$%MwY$JHFmpq+)FZ1^bORP&0!r`5KN5po~VMT%+8R3IowC>g}UM%YOSoknBDai
+zZ+&0)7#knWD<htTS_5_X$k2QN{U8>L)8x&R-=jk0uOkaw!!P2VvEi&V)OmV3NB%_z
+zOB>J>!Vkl5uWV2UF6XBhhB{kU`_O-ZJ*u<V!bt&LKm-}GgS$it+<{RVXNh5xKYyA+
+UWt=PAS^xk507*qoM6N<$f+De@f&c&j
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/peak_side.png b/assets/sprites/hub/peak_side.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..41875be531d2957080d16cb9bef2cfd56dd85ca5
+GIT binary patch
+literal 1007
+zcmV<L0}%X)P)<h;3K|Lk000e1NJLTq002M$002Y?1^@s6G59mc000BFNkl<Zc%1Fo
+zTWb?R7zW_}2Cuvl1VQmc3zbTX!Adc<qz9^%N;F!HrnIy~BI$uhrJm}k9<dMz1PTE`
+zMHGvoD2jq0c;!#&l{cS!feDk@nVp&4oy~4GftPKYo$0(!XE#mT*5>o0yZtcu{XGNq
+zh%~^T&lULb@;O8n0Rdib{A~e55&+9@ZvJZlU?O=Rh%^9Qo&ZGZQeXihg}^Hx830jv
+z8lY(r?8>tMO@|;W&jV;01eNk4fY2kTmbU{4ErL#Y89*ozL;#g1%XMkmUEno9=nxQq
+zEz64zK&TKR4Y0a61*QN(fzSdl3=n7pEbk>i`ed4$7C^HA&_RI0Y(ZE$@Cc;5TL4vr
+zzye_T#Y^Y30S00tTDu^S09YQ6x&T-{^p^oC?*%~Ub^%@9PXHX(a0IrzR{){d1>|ne
+z0^rwl5ZnMXY!`^idkGNeU0@0TKW+hN?t+F~2E3b}697`)4M0N>OaWlwQ0xK|0HL}J
+zyZ~U!y9My|hA0D2K@b7xUIwJRudfO%0G9x~@-hGsg6{zITVGQEI=g@cFpkhj02YB)
+z-Z+3=c@+Rrc@{ur7l;6iA;`+B0NCve6#yE+R{)jrUI5_Y0|#LD=Eo#JAT9%)@@@eF
+zcNx%s<97mZY(4>dPsCgS$aaApfGY&{9~?RWq@+mz<GaAgPv1`fGPjXk;Pj_Y1K<M5
+zA_;=ZyF?xU4?zb&8zF1}o+CKj{se%OrvWft0kCs>3h?{mI;=ljs^#8XMk_c*1Tc5u
+zOx@hPe0%W}CXP?Q!t{bA@t(ozk)0dQ$LH`UOV_?b_6WZ=%22*vsAc6!S}SyU763!f
+z&C8d{BS?*;AU~P6r0?K>aBduf&*M>+&fVQ&grDz9P`a~F%gxIZT9E<JbMx|P{Q)Eg
+zlaRZZv!wSxTsSw5!RPU)l8&8SR)p_wicq|juVr~Qr5zanJwGoW%6DOWU>vgNvzEx_
+z#&N3IzoXL%@b%RitX<F5vNWC43cEnwA~E#$VDr9o8^+>eFmras64~51PBmM%Y#Z6L
+zy`y@>STLSl%R*stTq`(c=*Up@h&kH6s~YmTUC6k%#Tzi%Hwsgyr!0{H;5e0#(sYFP
+zgvVEBs*A&;EO;Ir0-!r?xOW&br!sX>-Ca0V6kc&D0J}Kyde1v|Wj+fS`h4Db?C%b|
+zaqMfj2$%j^B9^F&U14Pa)l%#NW#_Am>+k931{X{KbV_OiI4$MmK^9V3o%gJiCp*Be
+dM<Ytp`47qGiYprD*~b6?002ovPDHLkV1j7Axr+b*
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/peak_side_b.png b/assets/sprites/hub/peak_side_b.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..64a87d9f6da20aeae20ef744d29511e503a9f680
+GIT binary patch
+literal 972
+zcmV;-12g=IP)<h;3K|Lk000e1NJLTq002M$002A)1^@s6)``4i000A%Nkl<Zc%1E*
+z?@JUx7{~n^dey5S2#S7c7>3f3abzAUhiRFYm)4b{c$_GwXBUQ1*e}b91VIpl1EC@a
+zq$rA_AP9QZpW>_Dj64g^GW*=@?(EI%-R<oye7Iv~nAz{=nZ2EBXsEJlXXig_Z9K~=
+zeIFIM{(dPiAanvSI8+~axBV|15@_(y2(Swt3IR^Rc>zD)ysk|NG6ImgfLasaC45~#
+zT|f;=2(^Gx!q)|aK|tZfq9ZkPAW{(!_@nXi{J3%UcMB^5Bn5sKK=}Dv!%6}Iy9==T
+zIs^nx0)*EsAW#zg5)cRp7+&QE&`ChmOVCmMzzU$%R}p|`fqXj8QkPOiRHcM+3aB~>
+zG(3E&3W!DG!Px~E9K)*$fbed+0LD~>1itD#It7R%RD}Rq^>PV-{)#^acESA;z)L^@
+z6_bF6oKOmo3GbHxlu!`?_`Ksy`W2oEfbUKM$|8ZD>;0_0n*g9}0%+A`!t2`p{3Adm
+zltqBuzqwEdPzkRhfDi8^feO$rAqWEK;mCIZvf)b=APQd*0jkyaO8_67m!VyPYV}JI
+zU>80#0-VOv(;$Qw9gchx;5B@p1?Z^0R{?HgMgIpxr$a3gbW|UZ304;%DM0oyP?n%8
+zJQZ+Zu8SS*iv&x6N_Z~<WOs?|V^FdLoz*X=0H<BxNy48`n{4yhg2Ch2Q6+Gm*&9Pf
+zcoYC&A3uh+iTJ+tlI13H7CPFx4QM+sa&g3<<=7c_0l&95*v6B*$<j<p37ltUc(6zS
+zzYdO}Z6dxFp0n&&)<X1j%z(B7$#~MF`EaYfgkK-l+4{qr$^EGjWpFMG&kF#se`@Hm
+zWo;)uZ$4$yH>WMMpXxB6?MR|KVbXN4rC7q+gDm^;evQE=vY1XPgLByl!2a}LpJi=3
+zdd~H*j~kCz=6Xg*<YZLXJ`fu)IewtISirZpt8De&v;i!#Fp<y#%*ThP0swwp{4N6e
+zc_yz-7SVR1UDyuvck~<V-Lo%#WPg+K30OqXMe<_<(ul^tx|?wo0AuL7(8dF8OLG|m
+ze%$!gacO#^y=G`0ivZCgD|aScp#g9{=yMZb7mlAF`$gkMuZ&9LD1e6G;os}@@v#d4
+zeKfpC0ALpm)^oZqgn!?6MY@DR?XZ6*N?uOYp<~ZC9%6uubc8=wY^~g8oo$^aUV{1}
+uKqi2b0Jyx|Y+-p$OK7b-K=slc$Sb=IyKM5aofc&P0000<MNUMnLSTYreYQma
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/peak_tall.png b/assets/sprites/hub/peak_tall.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..40e2ff5fdc20b180af04a64bdd648dcab342eda6
+GIT binary patch
+literal 1185
+zcmV;S1YY}zP)<h;3K|Lk000e1NJLTq002|~002S=1^@s6$>i}z000DNNkl<Zc%1Fn
+z-%Aux6bJDBhMsx~f}rRZ3WlL18Imdf!n91&v@AtYRuq4+VHt%{7)2xqf*|<RF9?Jn
+z2%;bedg@Q{sh1mP;K<!G_s+d{?w#G4-Fx86>dfrf>u1mG%zEfhN~^Bw5-ar@%BKE&
+z-DN-Cy=5NNK>_Ce{=Xm|)v|a@1pTo0*Q3TMiU|Qsj~b&ym>x7{$uRlT9)I?zic(=x
+zR6nVTiUaCVBT5&Pzv6pTNts}JP>nJLrKld1lr5-7C1rccdsI@U7bN~F??FkK+%EAq
+z_8wGHDp39_r%oy!Rp;v_VvSxOEr>@YWrFEJ6(z#leZ5)`0L@S5Ly#)aib4fQ*<`u|
+ztq4>KxxPHXmhTUTATh8n3bmpyQlhC;f$~!-LRDeHF=Yvgn1}?Bn503=4wawGxS)U{
+zLX`p1v^I2=4=RB2Ks+XXPMU!7sJftKg_<O&NdPqSr+*ZtE+~Jcw?ReFOryF4rBiB(
+z%7bPWl?SDmx}dVtz9LZ(RD@{?3dea+$Dp=TN<lM+3ZOE~IH$a9N_A01pqW8+HJv<Y
+z6spaXW&+jKbW%{jvq6=CrXJNLD1Yl@d+JAlrV<tZ-x-Bz0*c2JYf4jvs=Dtq`KO2q
+z)CM&ZpeC5Mpth(g(2}F7zG9XFG?S?Kd1;F25)=YBnFpniNnq-NmIZ1tK<RODrZfsQ
+zHJ~<_NrA?hQXSBupk@s;)u^_ZE<s(OdQb(Z>8Y;^niy)_+oUvrrfy1IOs5T~&gW<x
+z)RIl9i|Ld>>0l!0)x|b;rl-N#l$He4)pV-BT!E$@)n+;opxB_gsI*_=sJ7GT5)^u2
+zKierq)HtA4sJ5S-r3BTPQtW4P+Q$ZUfyo2dfMPGcAEL$umAyfUp#J`{!**V-6y*8B
+zm{I70vCqQY!BB72J{jo9wGp;7xfGe^`gY-V+7Eh}ruOVbHR`XuZMOX)Uy!xAQKQHJ
+zpx4}Rf2co3w2$va`$2}fhS>c0yfjT0T0`4p{h*g=YEIS3QGb5kVq4FaLU}SXViehe
+zMZNjV4BiNBQ-Kb&53t#Lvjyq6+z|wSZ#>^zuwT{>dYPvBM6DQf^XWYM{%MoJBcIjj
+zp&+n8{8<(_Mg>6o^O^4N32jsL>uc>}xjVUoASMm&*Xd`PbH{7KsNddiu#LyFp{z^}
+zgcb+eXmFou!F+Fgj_7qEw3nzKq_?@3P2HXfvbLBDB0`1zs(#SRG)E2}?K*v|I(UQ#
+zC-%+59LtaQ1q%@^682&EV^j-<z7W|Y;eHJN+E=Ph2Ek*yo4OA&aciPr9U@dXMzub^
+zrz!|Y6M2#17f2WR>cLbH8K!Ka_`V`k>`Q?t=*Nvmth2E*$k@#>M%POF>#h%biXubQ
+z0+mgXZV*7!H)@jbURDJJX=`W;VzMrL4t;}gJ4Of3ctUMT2C4&Pl9u`wWki2C1%<>#
+zEDEToOrYp<MT_5EUyOwi^}3k?wJ8_VQ;hrvy@6+Ed7?g$00000NkvXXu0mjfe@-=e
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/sprites/hub/shop.png b/assets/sprites/hub/shop.png
+index 9ca0040f50dbe298a27e618920c30f8c3868f227..2f8375689a73be4d2b50edff8843d4d42baa1bae 100644
+GIT binary patch
+literal 2287
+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
+J%U$;p{|A&Y*hK&U
+
+literal 2334
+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
+Hf4S;!+|11S
+
+diff --git a/assets/tilesets/hub.tsj b/assets/tilesets/hub.tsj
+index 7fdb3dd..910d3cb 100644
+--- a/assets/tilesets/hub.tsj
++++ b/assets/tilesets/hub.tsj
+@@ -1,12 +1,12 @@
+ {
+- "columns": 25,
++ "columns": 17,
+  "image": "hub_tiles.png",
+  "imageheight": 32,
+- "imagewidth": 800,
++ "imagewidth": 544,
+  "margin": 0,
+  "spacing": 0,
+  "name": "hub",
+- "tilecount": 25,
++ "tilecount": 17,
+  "tilewidth": 32,
+  "tileheight": 32,
+  "type": "tileset",
+diff --git a/assets/tilesets/hub_tiles.png b/assets/tilesets/hub_tiles.png
+index 2162753a570f9228832de9b25a17df41e30c03f0..0359e8384e422fdbea20c9119fc32074b62490cc 100644
+GIT binary patch
+literal 2629
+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
+TK~J8gSPv1@{cdEwV*u;_E)c*2
+
+literal 4476
+zcmXX~c|4SB|Gu9YX6!SB>}DL^BBdiVWO*=k2BmpNinM5`EM+Iz=4lL#>SUTDBx_Bw
+zjip0Hgi`1vB}|FzWtTM8@SEQA`{({Vf83wv`abt{UHA9;K1o#PKV+rUqyPZ24iqvC
+z05n1LOpw5c)`@ftApr9B4rJRyk(tw3?N?J<<(n4+Tg~s|bq#G7@QJ70nJpSj868_D
+z8|!Y#dJ!+?u1qYwK1{lPcb90LD7ZT_Lo_5_KHW;BwAg;%66qEqQGNS|y5HEN{GumC
+zjIQ}N?=Ks@Uj6ZY&2m0szE*g#sAeKQ!RX6p#?z{A>r)*SNxl6k^yw7Osg%%=+2*Q*
+zQrucuw#Uw{p)R8X!nsjdmn?UZ`MYOx{rgQWgavG*8~NPtIhI4+)1_Uyi!rh#--7Yw
+zQGQL(`ZIES&Xlv{_4tT~5AU-+Y1_n@==H9*{UdPc(Y`RsE&RN`7VVN{9npJeKJBaA
+z*ih2l)uO(c>~}f*w)*<oXg{6B-S<)=RQ7ake7(OTqewWv(Dp=o%Yz#0?xf`eea+R8
+zCGye|wZ~sSqVMh>))`|RXV3PR9bcoLJhJ0NdW+3}-nDM5DO+UO#75}+H0LcRGpxFB
+zGyIVae^Z>j%f#Zq%4753(6yPq`WDlHZiRq(L1S?sgCIz_%@AO63aisTFJh}P^<u^}
+z-MXA(NHG4}T2*N4tLa(7Ks%$y>2LsJQk&opE($LX=ZE0SBS*QnG{h`pf21qI&z`U1
+zD7LE$UzGKI7{ZujMbKii@i48VcfCLMiN66B%E_^K@v4e(aYm-NcfA{M(JI#7yoFiN
+z0eMR#29DKu4!G>|mO@C+cVXced&L!BqIbdkPLq3axIEK%Vyef%ig1YF*jA?o^G-<Z
+z>~*o!Da`%tQfBAsI53t0jh+pVn7G<8ZArv1$2<x?`z6j%>q1S)_ss^u!$=7v7Hw8;
+zHhW%7=(!e0HOjV@E<(5L1S5UlUn&wZ*M78+gQofeoyDMG8=G~njli+V#pYozAlYiQ
+z0TJlAjhC<jZJCg5;h=R_Wr&Q)*r)F`>!$XC#pKmQ@1kb3diK-J@d{@nLjs#1J4ePr
+z{)()yre}D4r5nNOjjsgF<3h{oPRb+H#5gD5pek4!2nX-bE#FV}U(sE=l=SC&s7V<n
+z&0>7k-t^^~b<c=bJ(<@nkRv<?_^G@GkT(}Z1q$<sk1bspB7fK5FaH$ICZIXp?Tl^D
+z0}lhS`c`LQWY9}Jtd1IxOrVDYUmQWjx^f^-9B-poY=OLHYQ!KGh=v@FLW$FsF~}sG
+zlZFSzj2K-q@K1ktH05=C@Zv&N?hL<FT<9IWWvf5<`0<!&7ak&`@%QY?D~B5Fw!PXD
+z<W{TcrT~2ThvK*Y;kng+ar=l$D(&01)r4n0yn#mOs-j`#*G4NR+3#9@u3uL3keeu+
+zenU-YCGny@h#CV;mvNG;Fd!oA3{C`DQB$kXndR{)KI+H7DQY(eS)ZES-vxP-0N3m7
+z1#n9iK)<z~zjGcURs*iOpWg4J*m8<&8~3T?LDTYPgSN#MJp&(cf+C9y>F(xTaY>px
+zb}abSQXkrQ4;X@B14)Ep|0qhLdt=m$8TwiF137N;<pJ8;rw=OkOZ7Z5Gjnh-%d7vG
+z-Hzh8ZB(GyICM&k%AC^V7R}uli7Fue=I^-maG>u$(ER4Y%Nzgv90p<pUen|1#jDBp
+zBW-B?k(bR>LV*J6hMK1!%KGRf`_|R>C21dOg8UuOTI(5aU$1#WO^w*Cr++@hdYb{(
+zE2h$`GhGnR5+R*x$2i}85_Ue=@$uRhp}Nbn>BZU7gRKXjt241wDTK0;lb*BN70Zz$
+zXu>_JK8gs-?4So=D_e(%P-UECbQC}#MAU@6eKSI#rjt%Y{GSjzYzD{jbZE@`aZyCJ
+zU!MR!frJ5biA}v{<_`t7awZWsl*Ez6Vd2#@5#F&^$MI<$n=2o!#^}fqVj?AM$pIS`
+z0w@VeP$bdX-{-e=1vn;Won8Am3GVFrKx>~Le2(QD&U4FHO;h7$w7u{QqCKP9I{2~a
+z5{0HYRgJk_7c1~q4r3=~P7oQ}9c)cb+pwizdSPHF0&@><j)omk>?hWlj}})Gay4{g
+zE-Z&Vplfm6#W|U;w-Uh|WIH4|*Jw8++1T8C0?T5GA!tLNuVy8od!>Wto}Eq3nfa#&
+zZOk%sGquvFShp9)Q|dg>@K01icYA%Rz(|sCZ+#;bpuSyFl6v7MOHi;k)+_$+4rD~-
+zjwU>TrtFBM)Sl{DK8WI^6OF8P@XNL0Ii0Ie3p=YHYFdz0!D6cO+-L_K3aQ&RKQz5c
+zbW>4?A>}H5s?>6tEN)}EM&nvOKxA%&0GrrxyTcr5v6`{pSCAu|FT0mG1?ivnp`#C=
+z2>QO{s%E`KRbyqBNn{|7)VWWMe%F+IFYuZF>u4#7&dh%9qPoW}u9a42urE7HH}-Gu
+znZE(cfSNv`?;zxjFlkuMb4dd2PfeJPAWBaEsBb$)sx)-dgwJe-V_GPDR=_VlXoB*q
+zjo2#fCIy)OlD-3B`7wO}SxTqlKx;Q<%@9SAaMO#n3<0d$j9w!Q(GTd$qg;nA3Wvi$
+z#Ts;F`rTF~<_qCnztBz$hbW@lbzkzmzOE=riRdN{heN>7^k+MH(1;8ivAz$Q%3_=$
+znIp>@$wuN5GqoSSez+()ayi0sqTA~N+^;ftBf@)Yz2Oy&1rYB19y2X3%-MiF*odm9
+zUo(ZY(Cn%;I?&0wAZJ++e#3Z{m`wRs);hrWFph1;y5dwV-SIEBZ=?(KtPxvag7{bw
+z3d8L!MEWf}J>XEQ-61<}3W=3UCVDzr^nFmD<>ZZDYo>u`s&}gFD_&v<>lym8`Q`%-
+z7s+;^MmxxEuLg|xy{i*|zKT|qYUDDpG5Jyo3;2@qf*S2(ONwbBo9}-fy`pTlx{~!o
+zw2g})SjVskJS8MWuCYj5$4bmU9nfAOozJisyzk)>E|C;BI?;(Q7D1=y=}X@4KqSL!
+zoAzxS%{v&dKYcNCb^r0^462bs_cl38FHf4^=eeUpPX)i+n@>KyyR|h^LH$0Oy&VY(
+zw~3(yJ)6FIr0js?Bayak{kIiwa!0p_yy^q7m^e8*3uFxNM7rt{2D?Vc!ACbXOd&E#
+zTM?l=px-oR1&>b9z@6ClSyDRsiDP(3OlG9F@--jmVzhdMaG_Y_%KS-1*ik!BeCyJZ
+z=&f$ARz&JnR)I;m19s&+V9c^0q@oB7x1ayMbAW32Z#Lm}D+Pm7h3>^@1tyMjrq)fZ
+zkJfB{?@YBpc<;)xz>y}p^3`rLt4<xsJj(mh#_w-X&Hg=pllqku+gn5ONwx>Z@sGIk
+z$R>r($JZA&n!b9?VizJuQ6=@MA#lpd{<c^w2X*spsHLvW&(TSd`<vb*2{)nwFW(g6
+zIQfq~WkE$Ln)d0r{Cqh{;zQ2|T|L>>C{ct+;gzzhu-+2x<(2NGcHeFsm8?Uz40gK#
+zUFE1znQd}#W?p9veCqtS7Kn3{U~B^B1pB9}+aY}I5q5?^0}T2xDPK;aL=A!si8XZz
+zw#usHt!NbvFNN=gHQ{p%gx-KJy7ngFjIWe}pFN*WbXBV^-|i2p85gX!YFtSW4vqhv
+zOAp^`f$;8qyxDLW1Jk5sz9<`{B<{D}Q#yO;Q`LARKZoIk<#Z%!uuM)3<N`7D<qg$!
+z=e`ufx|94tm4EznZ<<wN)bDhd@OzhN!`54zQk1RjBqc-a3mtpQW|ujMM_<4uVig_X
+zc~<RZkL*#DmX>5_U&(P4{#U7l_-)0aMrZ}zMLJm^EnwvH#8GPbk@)vBZ~prK$^^^o
+z#^w@~gt)4{QoH`3)a3u%IVuy?58nk%fp?MT8&lV&xr3y8kggzfNIm-~n#MJCLJ{;H
+z(7SrKjkMR9B1=h9A>9d#6EgJbaQW|Sia;D@_n>tkIeyxmN~}2g8cth9Bup7JObU*+
+zwbPP!usAV>^BnXGtwiAq(8gjQ3BshklTsAFMma9;4^-_mIhl6x#3jxTqpZV6K4sS|
+zTZ(C9rm@tTMRJ08Q@79UEZ-S4(5^!I+3ramWeqoMY+9}7C3^W4-1IKt45q7P=&2h0
+z$a1W&*C4PHCI^R7Os!6FS34U{`)E=Gv~$)jc7Ml!;35=(|1$JN32!(IM{x(Ot=BqG
+zFi-6Xc4VQ=!*=l8VYkS6i^C<QY*R#rC>z-3_|;1c-$oK0(P4p+?601|1*m<S#R*SO
+zB|uHPukA#ZFn@_7KK6W?O#2}qsd}elt^|;|`KsswJ;bNZBZFFe2(*g7(*blntTw?n
+zN7ULEtOyFeE7vsP-hJOjU+B@wlVZkubo71NKQ?Kh*}Ff@y90&EerUw=bSQ!=ePG^o
+zecS!vh=7>wq?A;V(QhWsK&|pB+)U!$s$jr8C01XxJ-Gg9h^4B&7H;BaCRJ^EdC5{n
+zjh{lxeeg1t(j74q^;YrW>s$RPZ)<Of;kB(R@f{EkExK2IL2%7nmr#Guq(-o@)Rhvn
+z=X322{x$`a1QwU82yXn)77;@P5~Zv1-;tDazp}UPW^3AK{OZ12oo+=pRFj?<og?@$
+z(6O=K-}RE$&z=jTDV4ZD<oSKQQr0xU!>}j<GjSR7`B{dX{^p%`0d0@JtA68B?xCfI
+zVK)IZ4ix109Vm*Sv~p^=Cf*+mPQ+QpE%`V;&T^_Qo^FR&I2@7PGHv4@4m%b{uw6^)
+z!YDT*G$y~E#Byq>%G+b8ALC6hn=qVSD)HyOjObm*MR6Zf;C-&2`XaEY;*^1Gqk(XZ
+zHo5mGk6R?|vPbdi_qd=*FUq`8U3VUY|Hc}*{#&7UwufY0G@K|+@G3*wCG0;R7;u9b
+zv12sAk>QVP!9Vcq`VmAi$h!c{e_C7vcP=GU7YOIgwrJah$a+uBrMm)$x>Rw5G7w*^
+z^j-@7)?;l5nBfGmVkHh0{x98fIyM5RVh}1po|*LFKViOooRsoHg~22Ej?=OPQrJY}
+z%33bn_d?Yge-RO>BINy4s^jy2E|FzOJXl1OB{J~4mlVYAZWysED~F5<({ewOr!UiQ
+z?j(DtT(viYz2>u}wN%_(a^smC+TxytWg`rMBn<EeNlKI{po7L6JaKS-`PT>1?_e&^
+zPKxk$#~e$96V#XdXH~TA;9CR3^Nh(~p+OFd40Jvz1RX2OXM<zq;7T}8Dcndu(Zi?z
+zj}q!hpG^<*-<~L3BY5qGJs@`d8PZbFd5y5g=4rgsGk_~eP;2qws|jXBUG$8z$1x5X
+zHxb#g3Dq2Y{<<<45@=Ll@W&Q^JDk2VHR8ypel<9eiv5*H5b7!kD{(9q*S5?Z?ryh{
+zUIsLE3!WAy9r~($pFZq$`?0;$^zpY-*m1zsV(Q&m%p8u(Hz}g%Ves{GGOm>m4jD5m
+z+BYCjD5=_EFt)wyS43;3N-0)B-X&Th%;7iuPqxAO7i@b(bEGlLq*nB)QO1t(m<4Xw
+zugNE+GEr|KE=Vg`1KeOzB#l}=$i7t;WkYE45(@7ot%x+lc&Utoqwmm6`)t2y*@_xx
+zEaw!Ez~U7}9@pd65xlVYqM7Db9me`QMt3;Z6_1Nbh}#r(?)_t&T;c6E)s?jx@JPVE
+zw77?H>+WcFmB~xBo2e!*hUJ-Z8d0tWiqh&Yzb!w{i6!|t)ZagZ?r)D8MYB(qD}W}x
+zo)ig?gVn1xQ=;p;`|GQIg`8We;0C_BzYI;$fFIXr?=I_4R|sg%b1hus|1XmL+A|Jx
+zcKyd3_lGnXwA9gr6J-h3qM>jox_zhj()|7^(Pa9b0X<1}wt9W|y6FE301kVd$)$Fl
+G%>M%wg$RTI
+
+diff --git a/assets/ui/shop_crest.png b/assets/ui/shop_crest.png
+index 35070825085843adc8d348b1f9a0c26fd72cea7f..bd0c3626ec789cc4099fbc814f0f2b450fb3dfc5 100644
+GIT binary patch
+delta 753
+zcmbQh*2y+OrT&7ai(^Q|oVRz^=ZOSLw0(?Y+qKG3Ie>SU<6;2~6Q-*ICQN5V7jO!7
+zK499xr^3X2Q|)rjiIV5%EkD;*Kl?N9$=1V@Ehkqx?Rpy*!@$6><;>&LtM^w&e5++?
+zh@JR1NSu?wBDhWb_4M!hv*tN4IHUsE&$pj{|Lx<`$!Xu7-CSJ%o0Ekh#7%*LVX+JA
+zqwoFFjSLObZfFU#EBN>-Fg)m4DcfP0xI&Z*D9pQ3vct4cqqD_<;XvCJE*DRkYi>>o
+z3<=IzERPn7|GQouzIe4LCrF_t?~#?$|ITvIfvDwRVMv%V$-!sui|cGjc`7VS3}!AM
+z3qj)bB8?0TJ)6t~isL@1HqH<R>;Gua!La$nKQn{Vx8s-+|LXqUdz1BMd(KW_j_k^t
+z@6X>gzVjkqJ}xrddd_b-rir!ky3cQlb}+O_+twU^zx?|3YbUR<C20v=-0wLTD3`X~
+zeEN6c4h5D)_c>d(nlySiDEx}`RPb|E`n7&%TK#?Z?wJlM3Ic!EnFtiu$pyZC&c~F<
+zG|}PPasi$4>Yr|wuZw|J>RH@*@&3C1>UZbY&ksGme&79vcfNm^d*$4Ad;3BT7lmJ6
+zR!erMF4XvI&eAmBfkjE6_E)Z8$Hs&!`<6L;5bkhbS>(UJ!y(78@qxNPBZtfUI;M^9
+zKi}O9R9X*Gn_ADb^xB;K`Z^}T4u=nqkFQs?2dYx|@$vEXNnqpt{P>uC(qDl|kfZL;
+zkF8HYhOpSz{fYVnGP_CMzE1Zir;EXIJEI-XKD1q}*s;v+(uscg{rmoGx<5TO=r=>Q
+zT>{XE$K`L@6RN5YfXrPdFQj36<UfDb`Y(#oyXAm}{ZQ=O+WzCh!?m?1{9^loX8xIQ
+z<dX9ot36BkZ_auB@$vC~`AIXXJBs=9-#Kr4QUx-vU4^f`c+bNFec?rWA2zNkwFR2;
+e^>z8XKg<d$drozgzc~a<k_?`%elF{r5}E*0ePTBN
+
+delta 760
+zcmeBVo4__frT)67i(^Q|oVRxu=7|J~w12c?+qKG3Ie>SU<6;2~6DC&<sm5oV7g#!7
+zJ}}s@Z(`z(oRn#Hwxm4m-OlRobN=jmlD|B@EbpE8At!x31_lPB&p$rB%5UxcC&Rcv
+zWU+qfM1}_A)Ljw#>nbKzF)=b6^bvnOef#<U?=PQL&;0i6=HlJ;oGc71$^r}xk$$2b
+zx96J!70rAh+7T<z=c~Z*pr@1X$Rq=oRwo691<Df}ZwR$d^Wb1%C{fW8&@H?n#o5Tv
+z(C5PPXd(Ci+rL-ebae%*Tia++ax<Uv$Skl@7X=1}&0AO=-EiG+D&VcGD8O(*u#th`
+zj1tIB7N&XzgVWa>bap<8X4<GC1hifDqdEt}!k&L?6UFvxHEytyu05Z~yqLfD>r96m
+zmU&-l+o$^Izx#bWJS-)Y$?#Y4mK(;J0-Q7B?tIzZV84IgwkNlxI+7<^eBHl9?yqIk
+z?R$4)?)fTAQWE&8CQ!yF+`+`*vUe-XqW~4Zzx#Lg{gYW+pUV`;(70kd&<#I-cdXc7
+zF3_<HsI2E-So7D&srNO~x0?OhcbKhA|K0JgmoNPN`B%H-&oq54foSE8U(@gMw|tL2
+z?k^*xEU@*D67xnik+t^D3a@@~x+JkInik*haE4X+*G#6s>;4L0C4Pb(a>5<E>X;@<
+zG_H86F0l1}e!ZK0qeqX!l~2-teW$Ld++X^KMahuqV88tSd0=G^j`zp=gOz-Ee0=@#
+z`3@>>3O_zRzJ3{O<ewiOU%ylr=oI9r`}5=L7vYX4E;U;VZv6`vUCbwLU-#$Juikz4
+z1st9*&YmY;c>t(y`gQ)3mfx9=0nOi2r{VBgv2b_2L=^wcJD)+4m-$(5RGpBs;)&+J
+zx$ybN$H(=T%X4k`HbK^!C!7D~B)G_z3A(mC-uyRb!9}WX{+`Wu<zLi1bJ-Ouz@q)}
+bqW>7LI6FsL|M5EsOqmRxu6{1-oD!M<*GgJV
+
+diff --git a/assets/ui/shop_page.png b/assets/ui/shop_page.png
+index c4dbab68833b6378d04a17afa6079aec40d40132..67c9615c36cd019d496f5d3bbec4a2744bd5c151 100644
+GIT binary patch
+literal 9227
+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
+al8Yt(Jn_SGC((cMf!Bl9uPqMbANUt~7HVn$
+
+literal 9179
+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
+
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index f17d9ed..7c26b22 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -146,6 +146,7 @@ Game::Game(std::filesystem::path savePath, platform::Rules rules, SaveStorage* s
+     messageTime_ = 8.f;
+   }
+   applyCosmetic();
++  progress_.grantMapPieces(worlds_);
+   rememberMapPieces();
+   applySettings();
+   if (!notice.empty()) {  // e.g. a recovered save: say so where the game starts
+@@ -329,6 +330,7 @@ void Game::startNewGame() {
+     save_.archive("before-new-game");
+   }
+   progress_ = ProgressState{};  // settings and key bindings live outside it
++  progress_.grantMapPieces(worlds_);
+   applyCosmetic();
+   rememberMapPieces();
+   worldIndex_ = 0;
+@@ -877,8 +879,9 @@ void Game::loadLevel(std::size_t worldIndex, int levelNumber) {
+   toastTime_ = 0.f;
+ 
+   // The island's last level owes its boss's map piece until you have picked it up.
+-  if (levelNumber == world.levelCount && !world.mapPiece.empty() && !progress_.ownsMapPiece(world.mapPiece)) {
+-    session_->setMapPieceReward(world.mapPiece);
++  const std::string reward = ProgressState::bossMapPiece(worlds_, worldIndex);
++  if (levelNumber == world.levelCount && !reward.empty() && !progress_.ownsMapPiece(reward)) {
++    session_->setMapPieceReward(reward);
+     if (progress_.levelProgress(world.id, levelNumber).bossDefeated) {
+       toastMessage_ = "THE MAP PIECE IS WAITING IN THE ARENA";
+       toastTime_ = 4.f;
+diff --git a/src/hub/HubSession.cpp b/src/hub/HubSession.cpp
+index 698955e..2b69121 100644
+--- a/src/hub/HubSession.cpp
++++ b/src/hub/HubSession.cpp
+@@ -63,6 +63,20 @@ HubSession::HubSession(Renderer& renderer, const std::filesystem::path& mapFile)
+                                   o->properties.getString("faces")});
+         }
+     }
++    // Scenery is drawn with the ground: it stands where nobody can walk.
++    for (const TiledObject* o : level_.objectsOfType("Scenery")) {
++        auto found = art_.find(o->name);
++        if (found == art_.end()) {
++            Texture image = renderer.loadImage((artDir / (o->name + ".png")).string());
++            const int w = static_cast<int>(image.width()), h = static_cast<int>(image.height());
++            found = art_.emplace(o->name, SpriteSheet{std::move(image), w, h}).first;
++        }
++        scenery_.push_back({o->name, o->bounds, &found->second, nullptr, {}});
++    }
++    // Far to near, so each mountain stands in front of the ones behind it.
++    std::stable_sort(scenery_.begin(), scenery_.end(), [](const Landmark& a, const Landmark& b) {
++        return a.footprint.y + a.footprint.h < b.footprint.y + b.footprint.h;
++    });
+     std::sort(landmarks_.begin(), landmarks_.end(), [](const Landmark& a, const Landmark& b) {
+         return a.footprint.y + a.footprint.h < b.footprint.y + b.footprint.h;
+     });
+@@ -218,6 +232,10 @@ void HubSession::drawGlows(Renderer& r, const Camera& cam, const Lighting& light
+ void HubSession::render(Renderer& r, const Camera& cam, const SpriteSheet& walker,
+                         const Lighting& light) const {
+     level_.render(r, cam);
++    for (const Landmark& s : scenery_) {
++        const SDL_FRect at = s.artRect();
++        r.drawSprite(*s.art, 0, at.x, at.y, false, cam);
++    }
+     drawShadows(r, cam, light);
+     const SDL_FPoint feet = walker_.feet();
+     const auto drawLandmark = [&](const Landmark& l) {
+diff --git a/src/hub/HubSession.hpp b/src/hub/HubSession.hpp
+index c702c6f..0281cc1 100644
+--- a/src/hub/HubSession.hpp
++++ b/src/hub/HubSession.hpp
+@@ -86,6 +86,7 @@ class HubSession {
+     float time_ = 0.f; // drives the small animations; stands still while the game is paused
+     std::map<std::string, SpriteSheet> art_; // shared by everything of the same name
+     std::vector<Landmark> landmarks_;        // and props; all solid, sorted back to front
++    std::vector<Landmark> scenery_;          // the mountains; drawn with the ground
+     std::vector<PlaceArea> places_;
+     std::map<std::string, Texture> glows_;
+     ParticleSystem motes_; // the Shrine's magic
+diff --git a/src/progress/ProgressState.cpp b/src/progress/ProgressState.cpp
+index de874dc..9657af4 100644
+--- a/src/progress/ProgressState.cpp
++++ b/src/progress/ProgressState.cpp
+@@ -1,4 +1,5 @@
+ #include "progress/ProgressState.hpp"
++#include <algorithm>
+ #include <charconv>
+ #include <cstdio>
+ 
+@@ -16,6 +17,22 @@ void ProgressState::markLevelComplete(const std::string& worldId, int levelNumbe
+   r.checkpoint = -1;  // a replay starts from the beginning
+ }
+ 
++std::string ProgressState::bossMapPiece(const WorldDatabase& db, std::size_t worldIndex) {
++  return worldIndex + 1 < db.worlds().size() ? db.worlds()[worldIndex + 1].mapPiece : std::string{};
++}
++
++void ProgressState::grantMapPieces(const WorldDatabase& db) {
++  for (std::size_t i = 0; i < db.worlds().size(); ++i) {
++    const WorldDef& w = db.worlds()[i];
++    if (w.startsCharted && !w.mapPiece.empty()) {
++      startingPieces_.insert(w.mapPiece);
++      addMapPiece(w.mapPiece);
++    }
++    const std::string next = bossMapPiece(db, i);
++    if (!next.empty() && levelComplete(w.id, w.levelCount)) addMapPiece(next);
++  }
++}
++
+ bool ProgressState::claimMapPiece(const std::string& worldId, int levelNumber, const std::string& pieceId) {
+   markLevelComplete(worldId, levelNumber);
+   return addMapPiece(pieceId);
+@@ -36,10 +53,11 @@ int ProgressState::completedCount(const WorldDef& world) const {
+ 
+ bool ProgressState::worldUnlocked(const WorldDatabase& db, std::size_t worldIndex) const {
+   if (debugUnlockAll || worldIndex == 0) return true;
+-  const WorldDef& prev = db.worlds().at(worldIndex - 1);
+-  // A world opens with the map piece its predecessor's boss drops. Worlds that define no
+-  // piece fall back to "the previous world's last level (its boss) is complete".
+-  if (!prev.mapPiece.empty()) return ownsMapPiece(prev.mapPiece);
++  const WorldDef& world = db.worlds().at(worldIndex);
++  // A world opens with its own map piece, which its predecessor's boss drops. Worlds that
++  // define no piece fall back to "the previous world's last level (its boss) is complete".
++  if (!world.mapPiece.empty()) return ownsMapPiece(world.mapPiece);
++  const WorldDef& prev = db.worlds()[worldIndex - 1];
+   return levelComplete(prev.id, prev.levelCount);
+ }
+ 
+@@ -87,7 +105,9 @@ std::optional<std::pair<std::string, int>> ProgressState::lastPlayed() const {
+ 
+ bool ProgressState::hasProgress() const {
+   return !levels_.empty() || coins_ > 0 || !lastPlayed_.empty() || abilities_.sword ||
+-         abilities_.doubleJump || abilities_.boomerang || !mapPieces_.empty();
++         abilities_.doubleJump || abilities_.boomerang ||
++         std::any_of(mapPieces_.begin(), mapPieces_.end(),
++                     [&](const std::string& id) { return startingPieces_.count(id) == 0; });
+ }
+ 
+ void ProgressState::resetWorldRecordsKeepingHearts(const std::string& worldId) {
+diff --git a/src/progress/ProgressState.hpp b/src/progress/ProgressState.hpp
+index e889c86..c5f0dfc 100644
+--- a/src/progress/ProgressState.hpp
++++ b/src/progress/ProgressState.hpp
+@@ -97,6 +97,12 @@ public:
+ 
+   // --- Map pieces: dropped by island bosses, they open the way to the next island ---
+   bool addMapPiece(const std::string& id) { return mapPieces_.insert(id).second; }
++  // Adds the pieces this progress is owed: those a new game starts with (which do not count as
++  // progress) and, for saves from before bosses dropped the next island's piece, the piece past
++  // every island already completed. Safe to call again.
++  void grantMapPieces(const WorldDatabase& db);
++  // The piece the boss of this island drops: the next island's. Empty after the last one.
++  static std::string bossMapPiece(const WorldDatabase& db, std::size_t worldIndex);
+   bool ownsMapPiece(const std::string& id) const { return mapPieces_.count(id) > 0; }
+   const std::set<std::string>& mapPieces() const { return mapPieces_; }
+   // How many of the islands' pieces are on the Adventure Map.
+@@ -135,6 +141,7 @@ private:
+   std::set<std::string> relics_;
+   int relicsSpent_ = 0;
+   std::set<std::string> mapPieces_;
++  std::set<std::string> startingPieces_;  // held from the start; see hasProgress()
+   std::map<std::string, int> upgrades_;
+   std::set<std::string> cosmetics_;
+   std::string equipped_;
+diff --git a/src/ui/SelectMenus.cpp b/src/ui/SelectMenus.cpp
+index 6f7839c..cc373ac 100644
+--- a/src/ui/SelectMenus.cpp
++++ b/src/ui/SelectMenus.cpp
+@@ -15,7 +15,7 @@ std::vector<MenuItem> worldSelectItems(const WorldDatabase& db, const ProgressSt
+         if (!unlocked) {
+             // Only the next island in line says what opens it; later ones are just locked.
+             const bool next =
+-                progress.worldUnlocked(db, i - 1) && !db.worlds()[i - 1].mapPiece.empty();
++                progress.worldUnlocked(db, i - 1) && !w.mapPiece.empty();
+             status = next ? "MAP PIECE REQUIRED" : "LOCKED";
+         } else if (!playable) {
+             status = "COMING SOON";
+diff --git a/src/ui/screens/PlaceScreens.cpp b/src/ui/screens/PlaceScreens.cpp
+index fe3b173..c5c0250 100644
+--- a/src/ui/screens/PlaceScreens.cpp
++++ b/src/ui/screens/PlaceScreens.cpp
+@@ -8,9 +8,11 @@ bool colosseumOpen(const ProgressState& progress, const WorldDatabase& worlds) {
+         return true;
+     if (worlds.worlds().size() <= kSecondIsland)
+         return false;
++    // Beating the second island's boss is what opens the third one.
++    if (worlds.worlds().size() > kSecondIsland + 1)
++        return progress.worldUnlocked(worlds, kSecondIsland + 1);
+     const WorldDef& w = worlds.worlds()[kSecondIsland];
+-    // The same rule that opens the third island: its boss's map piece, else its last level.
+-    return w.mapPiece.empty() ? progress.levelComplete(w.id, w.levelCount) : progress.ownsMapPiece(w.mapPiece);
++    return progress.levelComplete(w.id, w.levelCount);
+ }
+ 
+ std::vector<std::string> colosseumLines(bool open) {
+diff --git a/src/world/WorldDatabase.cpp b/src/world/WorldDatabase.cpp
+index bb0d71c..03d19b2 100644
+--- a/src/world/WorldDatabase.cpp
++++ b/src/world/WorldDatabase.cpp
+@@ -47,6 +47,7 @@ WorldDatabase WorldDatabase::load(const std::filesystem::path& file) {
+             def.levelCount = w.value("levelCount", kLevelsPerWorld);
+             def.levelPattern = w.value("levelPattern", "");
+             def.mapPiece = w.value("mapPiece", "");
++            def.startsCharted = w.value("startsCharted", false);
+             if (def.id.empty() || def.levelPattern.find(kLevelToken) == std::string::npos) {
+                 throw std::runtime_error(
+                     file.string() + ": each world needs an 'id' and a 'levelPattern' containing " +
+diff --git a/src/world/WorldDatabase.hpp b/src/world/WorldDatabase.hpp
+index 9fbce94..b0f783b 100644
+--- a/src/world/WorldDatabase.hpp
++++ b/src/world/WorldDatabase.hpp
+@@ -12,7 +12,10 @@ struct WorldDef {
+     std::string name;
+     int levelCount = kLevelsPerWorld;
+     std::string levelPattern; // contains the token "{NN}" for the 2-digit level number
+-    std::string mapPiece;     // id (items.json) of the map piece this world's boss drops; may be empty
++    // id (items.json) of the map piece that charts this island and so opens it. The boss of the
++    // island before drops it. May be empty.
++    std::string mapPiece;
++    bool startsCharted = false;  // a new game already holds this island's piece
+ 
+     // The island's piece of the adventure map: a cell of its 3x3 grid. (1, 1) is the HUB.
+     int mapCol = 0, mapRow = 1;
+diff --git a/tests/integration/gameplay/MapPieceRewardTest.cpp b/tests/integration/gameplay/MapPieceRewardTest.cpp
+index 680199e..7c8e34c 100644
+--- a/tests/integration/gameplay/MapPieceRewardTest.cpp
++++ b/tests/integration/gameplay/MapPieceRewardTest.cpp
+@@ -21,7 +21,7 @@ class MapPieceReward : public test::HeadlessTest {
+   protected:
+     void TearDown() override { session.reset(); }  // before the renderer (suite teardown)
+ 
+-    void open(const LevelRecord& record = {}, const std::string& reward = "map_bamboo_forest") {
++    void open(const LevelRecord& record = {}, const std::string& reward = "map_sunken_temple") {
+         Loadout loadout;
+         loadout.abilities.sword = true;
+         loadout.maxHealth = 1000;
+diff --git a/tests/system/AdventureFlowTest.cpp b/tests/system/AdventureFlowTest.cpp
+index 60afba1..f636752 100644
+--- a/tests/system/AdventureFlowTest.cpp
++++ b/tests/system/AdventureFlowTest.cpp
+@@ -73,7 +73,7 @@ class AdventureFlow : public ::testing::Test {
+         }
+     }
+     void expectIslandOneDone() {
+-        EXPECT_TRUE(g.progress().ownsMapPiece("map_bamboo_forest"));
++        EXPECT_TRUE(g.progress().ownsMapPiece("map_sunken_temple"));
+         for (int level = 1; level <= 5; ++level)
+             EXPECT_TRUE(g.progress().levelComplete("bamboo_forest", level)) << level;
+     }
+@@ -82,7 +82,7 @@ class AdventureFlow : public ::testing::Test {
+         GameTestAccess again{dir / "save.json"};
+         EXPECT_EQ(again.state(), State::Hub);
+         EXPECT_EQ(again.levelFur(), "jade");
+-        EXPECT_TRUE(again.progress().ownsMapPiece("map_bamboo_forest"));
++        EXPECT_TRUE(again.progress().ownsMapPiece("map_sunken_temple"));
+     }
+ };
+ 
+diff --git a/tests/system/AdventureMapTest.cpp b/tests/system/AdventureMapTest.cpp
+index 190781b..5356a79 100644
+--- a/tests/system/AdventureMapTest.cpp
++++ b/tests/system/AdventureMapTest.cpp
+@@ -5,7 +5,7 @@ using namespace pp;
+ using State = GameTestAccess::State;
+ 
+ namespace {
+-constexpr const char* kMapRow = "Adventure Map - (0/8 Pieces Found)";
++constexpr const char* kMapRow = "Adventure Map - (1/8 Pieces Found)";
+ 
+ void openItems(GameTestAccess& g) {
+     g.openMenu();
+@@ -53,7 +53,7 @@ TEST(AdventureMap, ANewPieceArrivesOnceAndIsStillThereAfterReloading) {
+     test::TempDir dir;
+     {
+         GameTestAccess g{dir / "save.json"};
+-        g.progress().addMapPiece("map_bamboo_forest");
++        g.progress().addMapPiece("map_sunken_temple");
+         g.visit("boat");
+         ASSERT_EQ(g.state(), State::Map);
+         EXPECT_EQ(g.revealing(), 1u);
+@@ -63,21 +63,43 @@ TEST(AdventureMap, ANewPieceArrivesOnceAndIsStillThereAfterReloading) {
+         g.save();
+     }
+     GameTestAccess g{dir / "save.json"};
+-    EXPECT_TRUE(g.progress().ownsMapPiece("map_bamboo_forest"));
++    EXPECT_TRUE(g.progress().ownsMapPiece("map_sunken_temple"));
+     g.visit("boat");
+     EXPECT_EQ(g.revealing(), 0u) << "already seen in an earlier session";
+ }
+ 
++TEST(AdventureMap, ANewGameHoldsOnlyTheFirstIslandsPieceAndItIsNotProgress) {
++    test::TempDir dir;
++    GameTestAccess g{dir / "save.json"};
++    EXPECT_EQ(g.progress().mapPieces(), std::set<std::string>{"map_bamboo_forest"});
++    EXPECT_FALSE(g.progress().hasProgress());
++    g.visit("boat");
++    EXPECT_EQ(g.revealing(), 0u) << "held from the start, so it does not fly in";
++}
++
++TEST(AdventureMap, ASaveThatAlreadyBeatTheFirstBossGetsTheNextPiece) {
++    test::TempDir dir;
++    // What a save held before the boss dropped the next island's piece.
++    dir.write("save.json", R"({"version":2,"progress":{"mapPieces":["map_bamboo_forest"],
++                              "levels":{}}})");
++    SaveData old = SaveFile(dir / "save.json").load().data;
++    old.progress.markLevelComplete("bamboo_forest", 5);
++    SaveFile(dir / "save.json").save(old);
++    GameTestAccess g{dir / "save.json"};
++    EXPECT_TRUE(g.progress().ownsMapPiece("map_sunken_temple"));
++    EXPECT_FALSE(g.progress().ownsMapPiece("map_frozen_peaks"));
++}
++
+ TEST(AdventureMap, DebugKeyGrantsPiecesOnlyInDebugBuilds) {
+     test::TempDir dir;
+     GameTestAccess g{dir / "save.json"};
+     g.key(SDL_SCANCODE_F9);
+ #ifdef PP_DEV_TOOLS
+-    EXPECT_EQ(g.progress().mapPieces().size(), 1u);
++    EXPECT_EQ(g.progress().mapPieces().size(), 2u);
+     for (int i = 0; i < 10; ++i)
+         g.key(SDL_SCANCODE_F9);
+     EXPECT_EQ(g.progress().mapPieces().size(), 8u);
+ #else
+-    EXPECT_TRUE(g.progress().mapPieces().empty());
++    EXPECT_EQ(g.progress().mapPieces().size(), 1u);
+ #endif
+ }
+diff --git a/tests/system/MenuNavigationTest.cpp b/tests/system/MenuNavigationTest.cpp
+index 3891844..8098572 100644
+--- a/tests/system/MenuNavigationTest.cpp
++++ b/tests/system/MenuNavigationTest.cpp
+@@ -74,7 +74,7 @@ TEST_F(HubFlow, ConfirmingNewGameResetsProgressButKeepsSettingsAndKeys) {
+     g.progress().markLevelComplete("bamboo_forest", 1);
+     g.progress().recordCoin("bamboo_forest", 1, 7, 5);
+     g.progress().addRelic("jade_charm");
+-    g.progress().addMapPiece("map_bamboo_forest");
++    g.progress().addMapPiece("map_sunken_temple");
+     g.progress().addCosmetic("jade");
+     g.settings().masterVolume = 0.3f;
+     g.input().rebind(Action::Jump, Binding::key(SDL_SCANCODE_K));
+@@ -91,7 +91,7 @@ TEST_F(HubFlow, ConfirmingNewGameResetsProgressButKeepsSettingsAndKeys) {
+     EXPECT_FLOAT_EQ(g.hubFeet().y, spawn.y);
+     const auto saved = SaveFile(dir / "save.json").load().data;
+     EXPECT_EQ(saved.progress.coins(), 0);
+-    EXPECT_TRUE(saved.progress.mapPieces().empty());
++    EXPECT_EQ(saved.progress.mapPieces(), std::set<std::string>{"map_bamboo_forest"});
+     EXPECT_FLOAT_EQ(saved.settings.masterVolume, 0.3f);
+     EXPECT_EQ(g.input().bindings(Action::Jump), std::vector<Binding>{Binding::key(SDL_SCANCODE_K)});
+     const auto old = SaveFile(dir / "save.before-new-game.json").load().data;
+@@ -347,7 +347,7 @@ TEST_F(HubFlow, IslandOnePlaysFromTheBoatToTheMapPieceAndBack) {
+         g.skipAnimation();
+         if (level < 5) g.click("Next level");
+     }
+-    EXPECT_TRUE(g.progress().ownsMapPiece("map_bamboo_forest"));
++    EXPECT_TRUE(g.progress().ownsMapPiece("map_sunken_temple"));
+     g.click("Return to HUB");
+     EXPECT_EQ(g.state(), State::Hub);
+     g.visit("boat");
+@@ -367,7 +367,7 @@ TEST_F(HubFlow, TheInventoryTabsWorkWithKeysAndMouse) {
+     g.key(SDL_SCANCODE_RIGHT);
+     EXPECT_EQ(g.label(), "Default fur") << "the empty magic tab is skipped";
+     g.key(SDL_SCANCODE_RIGHT);
+-    EXPECT_EQ(g.label(), "Adventure Map - (0/8 Pieces Found)");
++    EXPECT_EQ(g.label(), "Adventure Map - (1/8 Pieces Found)");
+     g.key(SDL_SCANCODE_RIGHT);
+     EXPECT_EQ(g.label(), "Sword") << "it wraps";
+     g.click("Skins");
+@@ -386,7 +386,7 @@ TEST_F(HubFlow, ANewInventoryShowsOnlyWhatIsUnlocked) {
+     g.progress().addRelic("jade_charm");
+     g.click("Inventory");
+     g.click("Items");
+-    EXPECT_EQ(g.label(), "Adventure Map - (0/8 Pieces Found)"); // owned from the start
++    EXPECT_EQ(g.label(), "Adventure Map - (1/8 Pieces Found)"); // owned from the start
+     EXPECT_TRUE(g.hasRow("Jade Charm"));
+     EXPECT_FALSE(g.hasRow("Jump boots"));
+     EXPECT_FALSE(g.hasRow("Heart containers"));
+diff --git a/tests/unit/progress/AdventureProgressTest.cpp b/tests/unit/progress/AdventureProgressTest.cpp
+index 3af0066..064e365 100644
+--- a/tests/unit/progress/AdventureProgressTest.cpp
++++ b/tests/unit/progress/AdventureProgressTest.cpp
+@@ -15,7 +15,7 @@ TEST(AdventureProgress, EightIslandsUnlockOneMapPieceAtATime) {
+     ASSERT_EQ(db.worlds().size(), 8u);
+     ProgressState progress;
+     for (std::size_t i = 0; i + 1 < db.worlds().size(); ++i) {
+-        const std::string& piece = db.worlds()[i].mapPiece;
++        const std::string piece = ProgressState::bossMapPiece(db, i);
+         ASSERT_NE(items.mapPiece(piece), nullptr) << piece;
+         EXPECT_FALSE(progress.worldUnlocked(db, i + 1)) << i;
+         progress.addMapPiece(piece);
+diff --git a/tests/unit/progress/ProgressStateTest.cpp b/tests/unit/progress/ProgressStateTest.cpp
+index eb4a426..c1fa605 100644
+--- a/tests/unit/progress/ProgressStateTest.cpp
++++ b/tests/unit/progress/ProgressStateTest.cpp
+@@ -310,7 +310,7 @@ class MapPieceUnlock : public ::testing::Test {
+     void SetUp() override {
+         file = dir.write("worlds.json", R"({"worlds":[
+           {"id":"a","name":"A","levelCount":2,"levelPattern":"a/{NN}.tmj","mapPiece":"map_a"},
+-          {"id":"b","name":"B","levelCount":2,"levelPattern":"b/{NN}.tmj"},
++          {"id":"b","name":"B","levelCount":2,"levelPattern":"b/{NN}.tmj","mapPiece":"map_b"},
+           {"id":"c","name":"C","levelCount":2,"levelPattern":"c/{NN}.tmj"}]})");
+         db = WorldDatabase::load(file);
+     }
+@@ -320,26 +320,32 @@ class MapPieceUnlock : public ::testing::Test {
+     ProgressState p;
+ };
+ 
+-TEST_F(MapPieceUnlock, NextWorldNeedsThePieceNotJustTheBossLevel) {
++TEST_F(MapPieceUnlock, NextWorldNeedsItsPieceNotJustTheBossLevel) {
+     p.markLevelComplete("a", 1);
+     p.markLevelComplete("a", 2);
+     EXPECT_FALSE(p.worldUnlocked(db, 1)) << "boss level done but the piece was not collected";
+-    p.addMapPiece("map_a");
++    p.addMapPiece("map_b");
+     EXPECT_TRUE(p.worldUnlocked(db, 1));
+ }
+ 
+-TEST_F(MapPieceUnlock, ThePieceAloneUnlocksTheNextWorld) {
++TEST_F(MapPieceUnlock, AnIslandsOwnPieceUnlocksIt) {
+     p.addMapPiece("map_a");
++    EXPECT_FALSE(p.worldUnlocked(db, 1));
++    p.addMapPiece("map_b");
+     EXPECT_TRUE(p.worldUnlocked(db, 1));
+-    EXPECT_FALSE(p.worldUnlocked(db, 2)) << "world b defines no piece: it still needs its last level";
++    EXPECT_FALSE(p.worldUnlocked(db, 2)) << "world c defines no piece: it needs b's last level";
+ }
+ 
+ TEST_F(MapPieceUnlock, WorldsWithoutAPieceKeepTheLastLevelRule) {
+-    p.addMapPiece("map_a");
+     p.markLevelComplete("b", 2);
+     EXPECT_TRUE(p.worldUnlocked(db, 2));
+ }
+ 
++TEST_F(MapPieceUnlock, ABossDropsTheNextIslandsPiece) {
++    EXPECT_EQ(ProgressState::bossMapPiece(db, 0), "map_b");
++    EXPECT_EQ(ProgressState::bossMapPiece(db, 2), "") << "nothing after the last island";
++}
++
+ TEST(ProgressState, ResetWorldRecordsKeepsOnlyHeartsAndOnlyForThatWorld) {
+     ProgressState p;
+     p.markLevelComplete("a", 1);
+diff --git a/tests/unit/progress/SelectMenusTest.cpp b/tests/unit/progress/SelectMenusTest.cpp
+index fcf723b..3803dde 100644
+--- a/tests/unit/progress/SelectMenusTest.cpp
++++ b/tests/unit/progress/SelectMenusTest.cpp
+@@ -29,7 +29,7 @@ TEST_F(SelectMenus, OnlyTheNextIslandAsksForTheMapPiece) {
+ }
+ 
+ TEST_F(SelectMenus, ClaimingTheMapPieceMovesTheRequirementAlong) {
+-    progress.claimMapPiece("bamboo_forest", 5, "map_bamboo_forest");
++    progress.claimMapPiece("bamboo_forest", 5, "map_sunken_temple");
+     const auto items = worldSelectItems(db, progress);
+     EXPECT_EQ(items[1].status, "COMING SOON"); // open, but it has no levels yet
+     EXPECT_EQ(items[2].status, "MAP PIECE REQUIRED");
+@@ -48,7 +48,7 @@ TEST_F(SelectMenus, LevelSelectShowsFiveRowsAndMarksCompletedOnes) {
+ }
+ 
+ TEST_F(SelectMenus, ClaimingTheMapPieceMarksTheBossLevelDone) {
+-    progress.claimMapPiece("bamboo_forest", 5, "map_bamboo_forest");
++    progress.claimMapPiece("bamboo_forest", 5, "map_sunken_temple");
+     EXPECT_EQ(levelSelectItems(shipped(db.worlds().front()), progress)[4].status, "DONE");
+ }
+ 
+diff --git a/tests/unit/ui/MapScreenTest.cpp b/tests/unit/ui/MapScreenTest.cpp
+index 0895138..42d97c5 100644
+--- a/tests/unit/ui/MapScreenTest.cpp
++++ b/tests/unit/ui/MapScreenTest.cpp
+@@ -76,7 +76,7 @@ TEST(MapScreen, OnlyUnlockedIslandsWithLevelsCanBeEntered) {
+     EXPECT_TRUE(locked.blocked);
+     EXPECT_FALSE(locked.activated);
+     EXPECT_EQ(m.menu.items()[1].status, "MAP PIECE REQUIRED");
+-    m.progress.addMapPiece("map_bamboo_forest");
++    m.progress.addMapPiece("map_sunken_temple");
+     m.menu.setItems(screens::mapItems(m.db, m.progress), 1);
+     EXPECT_EQ(m.menu.items()[1].status, "COMING SOON") << "open, but it has no level files yet";
+     EXPECT_FALSE(m.menu.items()[1].enabled);
+@@ -115,14 +115,15 @@ TEST(MapScreen, ThePiecesRingTheHubAndNeverShareACell) {
+     EXPECT_EQ(m.db.worlds()[0].mapRow, 1);
+ }
+ 
+-TEST(MapScreen, EachPieceRestoresItsIslandAndSketchesTheNext) {
++TEST(MapScreen, EachPieceRestoresItsOwnIsland) {
+     using screens::IslandState;
+     Map m;
+     for (std::size_t found = 0; found <= 8; ++found) {
+         for (std::size_t i = 0; i < 8; ++i) {
+-            const IslandState expected = i < found    ? IslandState::Restored
+-                                         : i == found ? IslandState::Sketched
+-                                                      : IslandState::Missing;
++            // The first island is always open, so it is sketched even without its piece.
++            const IslandState expected = i < found ? IslandState::Restored
++                                         : i == 0  ? IslandState::Sketched
++                                                   : IslandState::Missing;
+             EXPECT_EQ(screens::islandState(m.db, m.progress, i), expected) << found << ' ' << i;
+         }
+         EXPECT_EQ(screens::mapTitle(m.db, m.progress),
+diff --git a/tests/unit/ui/PlaceScreensTest.cpp b/tests/unit/ui/PlaceScreensTest.cpp
+index 975c480..8473ff6 100644
+--- a/tests/unit/ui/PlaceScreensTest.cpp
++++ b/tests/unit/ui/PlaceScreensTest.cpp
+@@ -13,9 +13,9 @@ using namespace pp;
+ TEST(PlaceScreens, TheColosseumOpensAfterTheSecondIsland) {
+     const WorldDatabase worlds = WorldDatabase::load(test::assetPath("data/worlds.json"));
+     ProgressState progress;
+-    progress.addMapPiece(worlds.worlds()[0].mapPiece);
+-    EXPECT_FALSE(screens::colosseumOpen(progress, worlds));
+     progress.addMapPiece(worlds.worlds()[1].mapPiece);
++    EXPECT_FALSE(screens::colosseumOpen(progress, worlds));
++    progress.addMapPiece(worlds.worlds()[2].mapPiece);
+     EXPECT_TRUE(screens::colosseumOpen(progress, worlds));
+ }
+ 
+diff --git a/tools/make_hub_art.py b/tools/make_hub_art.py
+index f04fdd5..cd8accf 100644
+--- a/tools/make_hub_art.py
++++ b/tools/make_hub_art.py
+@@ -15,45 +15,19 @@ from make_sample_content import TILE, TILESET_DIR, point_obj, rect_obj, write_pn
+ # ---------------------------------------------------------------------------
+ # The HUB (top down): a town ringed by mountains, with a port through the western wall.
+ # Gids are listed below. Roads, squares and doorsteps each have their own paving; the mountains
+-# are 2x2 peaks with plain rock filling what is left over.
++# are tall overlapping sprites standing on plain rock.
+ # ---------------------------------------------------------------------------
+ HUB_DIR = "assets/hub"
+ HUB_W, HUB_H = 32, 22
+ (GRASS_T, FLOWERS, ROAD, PLAZA, WATER, ROCK, DOCK, FOUNDATION, PAVING, ENTRANCE, STAIRS,
+  INLAY, GARDEN, MEADOW, WATER_N, WATER_E, WATER_S) = range(1, 18)
+-PEAK_A, PEAK_B = 18, 22  # each is four gids: top left, top right, bottom left, bottom right
+-TILE_KINDS = 25
++TILE_KINDS = 17
+ 
+ 
+ def rnd(x, y, k):
+     return (x * 73 + y * 151 + k * 37 + x * y * 11) % 97
+ 
+ 
+-def peak_pixel(x, y, apex, height):
+-    """A 64x64 mountain: lit western face, shaded eastern face, snow, and a cliff at its foot."""
+-    grain = rnd(x // 2, y // 2, apex) > 80
+-    c = (80, 74, 82) if grain else (90, 84, 92)  # the range behind
+-    top = 60 - height
+-    half = (y - top) * .68
+-    if y >= top and abs(x - apex) <= half:
+-        ridge = apex + ((y - top) // 7 % 2) * 3 - 1
+-        west = x <= ridge
+-        c = (156, 142, 134) if west else (112, 100, 106)
+-        if y < top + 15 + (x * 5 % 7):
+-            c = (232, 232, 238) if west else (178, 182, 198)
+-        elif grain:
+-            c = shade(c, -18)
+-        elif (x + y * 2 if west else x - y * 2) % 19 == 0:  # gullies
+-            c = shade(c, -28)
+-        if half - abs(x - apex) < 1.5:
+-            c = (62, 54, 64)
+-    if y > 54 + rnd(x // 5, 0, apex) % 4:  # the cliff foot
+-        c = (74, 64, 70) if (x + rnd(x // 7, 1, 3)) % 9 < 2 else (104, 92, 94)
+-        if y > 61:
+-            c = (58, 50, 58)
+-    return c
+-
+-
+ def ground_pixel(kind, x, y):
+     n = rnd(x // 2, y // 2, kind)
+     if kind in (GRASS_T, FLOWERS, MEADOW):
+@@ -136,10 +110,6 @@ def ground_pixel(kind, x, y):
+         return c
+     if kind == FOUNDATION:  # dressed stone under a building
+         return (146, 138, 128) if y % 16 and (x + 8 * (y // 16)) % 32 else (112, 104, 98)
+-    for first, apex, height in ((PEAK_A, 30, 58), (PEAK_B, 36, 48)):
+-        if first <= kind < first + 4:
+-            i = kind - first
+-            return peak_pixel(x + TILE * (i % 2), y + TILE * (i // 2), apex, height)
+     raise ValueError(kind)
+ 
+ 
+@@ -388,8 +358,11 @@ def art_shop():
+     a.rect(84, 154, 8, 8, GOLD)
+ 
+     # Striped awning above the door, then the hanging coin sign.
+-    for i in range(10):
+-        u0, u1 = .36 + i * .04, .36 + (i + 1) * .04
++    # Centred over the door (u .42 to .70), with an odd number of stripes so both ends match.
++    stripes, first, last = 9, .36, .76
++    width = (last - first) / stripes
++    for i in range(stripes):
++        u0, u1 = first + i * width, first + (i + 1) * width
+         c = RED if i % 2 == 0 else CREAM
+         (x0, y0), (x1, y1) = wall_point(u0, 1.0), wall_point(u1, 1.0)
+         (x2, y2), (x3, y3) = wall_point(u1, .70), wall_point(u0, .70)
+@@ -731,6 +704,12 @@ def draw_order(objects):
+             for name, fx, fy, fw, fh, art in sorted(objects, key=lambda o: o[2] + o[4])]
+ 
+ 
++def write_mountain_art():
++    for seed, (name, spec) in enumerate(MOUNTAINS.items()):
++        art = art_mountain(*spec, seed + 3)
++        write_png(f"{ART_DIR}/{name}.png", art.w, art.h, art.px)
++
++
+ def write_hub_art():
+     """Writes every picture and returns them by name."""
+     os.makedirs(ART_DIR, exist_ok=True)
+@@ -761,9 +740,128 @@ def write_glows(arts, objects):
+         write_png(f"{ART_DIR}/{name}_glow.png", art.w, art.h, px)
+ 
+ 
++# --- Mountains --------------------------------------------------------------------------------
++# name: (width, height, where the summit is across the width, pines at the foot, hazy)
++MOUNTAINS = {
++    "peak_tall": (84, 66, .46, 3, False),
++    "peak_broad": (96, 58, .56, 4, False),
++    "peak_far": (80, 46, .50, 0, True),
++    "peak_side": (64, 68, .44, 2, False),
++    "peak_side_b": (64, 60, .58, 1, False),
++    "crag": (40, 32, .45, 0, False),
++}
++
++
++def art_mountain(w, h, lean, pines, hazy, seed):
++    """A mountain seen from the front and a little above: a ridge running down from the summit
++    divides the sunlit western face from the shaded eastern one, gullies follow the slope, and
++    it throws a shadow on the ground to the east."""
++    a = Canvas(w, h)
++    foot = h - 4
++    top = (w * lean, 0.0)
++
++    def jag(p, q, steps, amount, k):
++        out = []
++        for i in range(steps + 1):
++            t = i / steps
++            wobble = 0 if i in (0, steps) else (rnd(i, k, seed) % 9 - 4) / 4 * amount
++            out.append((p[0] + (q[0] - p[0]) * t + wobble, p[1] + (q[1] - p[1]) * t + wobble * .6))
++        return out
++
++    west = jag(top, (1, foot - 3), 7, 3.0, 1)
++    east = jag(top, (w - 3, foot - 3), 7, 3.0, 2)
++    ridge = jag(top, (w * (lean + .10), foot + 2), 6, 4.5, 3)
++    base_w = [(w * .14, foot + 1), (w * .30, foot - 1)]
++    base_e = [(w * .80, foot + 1), (w * .92, foot - 1)]
++
++    def faded(c):  # the far range pales into the air
++        return tuple((v * 2 + m) // 3 for v, m in zip(c, (128, 140, 166))) if hazy else c
++
++    # The shadow goes down first, so the rock covers its near end.
++    a.poly([(w * .45, foot - 9), (w, foot - 3), (w, h), (w * .5, h)], (24, 18, 30, 80))
++
++    lit, dark = (166, 146, 130), (100, 86, 100)
++    west_face = west + base_w + ridge[::-1]
++    east_face = east + base_e[::-1] + ridge[::-1]
++    a.poly(west_face, faded(lit))
++    a.poly(east_face, faded(dark))
++    # A buttress on each face, turned a little to and from the sun.
++    a.poly([west[2], (w * lean * .62, foot - 1), (w * .07, foot - 1)], faded(shade(lit, -24)))
++    a.poly([ridge[2], (w * (lean + .34), foot), (w * (lean + .13), foot + 1)],
++           faded(shade(dark, 24)))
++    for k, (start, end) in enumerate(((west[2], (w * lean * .70, foot - 6)),
++                                      (ridge[2], (w * lean * .90, foot - 4)),
++                                      (east[3], (w * .78, foot - 5)),
++                                      (ridge[3], (w * (lean + .22), foot - 3)))):
++        pts = jag(start, end, 3, 2.0, 5 + k)
++        for p, q in zip(pts, pts[1:]):
++            a.line(int(p[0]), int(p[1]), int(q[0]), int(q[1]),
++                   faded((122, 102, 96) if p[0] < w * lean else (74, 62, 80)), 1)
++    # Snow: whatever of the two faces is above a ragged line.
++    line = h * .30
++
++    def snow(x, y):
++        if y > line + (rnd(int(x) // 4, seed, 4) % 11) - 4 or a.px[int(y)][int(x)][3] != 255:
++            return None
++        ry = min(range(len(ridge)), key=lambda i: abs(ridge[i][1] - y))
++        return faded((244, 244, 250) if x < ridge[ry][0] else (174, 182, 212))
++
++    a.paint(snow)
++    # Light catches the western skyline and the ridge; the eastern skyline is in shadow.
++    for pts, c in ((west, (206, 188, 166)), (ridge, (196, 172, 150)), (east, (58, 48, 64))):
++        for p, q in zip(pts, pts[1:]):
++            a.line(int(p[0]), int(p[1]), int(q[0]), int(q[1]), faded(c), 1)
++    # Darker towards the ground, with fallen boulders along the foot.
++    for y in range(foot - 8, h):
++        for x in range(w):
++            if a.px[y][x][3] == 255:
++                a.put(x, y, shade(a.px[y][x], -(y - foot + 8) * 3))
++    for i in range(max(3, w // 14)):
++        x = int(w * .08) + i * int(w * .84) // max(3, w // 14) + rnd(i, 7, seed) % 5
++        y, r = foot - 1 + rnd(i, 9, seed) % 3, 2 + rnd(i, 8, seed) % 3
++        a.poly([(x - r - 1, y + 2), (x - r // 2, y - r), (x + r // 2 + 1, y - r + 1),
++                (x + r + 2, y + 2)], faded((78, 66, 78)))
++        a.poly([(x - r, y + 1), (x - r // 2, y - r + 1), (x + 1, y + 1)], faded((136, 120, 112)))
++    for i in range(pines):
++        x = int(w * (.12 + .72 * (i + .5) / pines)) + rnd(i, 11, seed) % 7 - 3
++        y = foot - rnd(i, 13, seed) % 4
++        a.rect(x, y, 2, 3, (70, 48, 40))
++        a.poly([(x - 4, y + 1), (x + 1, y - 11), (x + 6, y + 1)], (44, 84, 62))
++        a.poly([(x - 4, y + 1), (x + 1, y - 11), (x + 1, y + 1)], (72, 120, 76))
++    return a
++
++
++def mountain_spots():
++    """Where the mountains stand: (name, middle x, bottom y)."""
++    spots = []
++    # North: a hazy far range, and a nearer one staggered in front of it.
++    for i, x in enumerate(range(14, 1040, 58)):
++        spots.append(("peak_far", x, 46 + (i * 7) % 5))
++    for i, x in enumerate(range(30, 1020, 68)):
++        spots.append((("peak_tall", "peak_broad")[i % 2], x, 68 - (i * 5) % 4))
++    # West and east walls, each summit in front of the foot of the one behind.
++    for i, y in enumerate((112, 146, 182, 218, 254, 288)):
++        spots.append((("peak_side", "peak_side_b")[i % 2], 192, y))
++    spots.append(("crag", 196, 448))  # small, so it does not rise into the pass
++    for i, y in enumerate((482, 516, 552, 588, 622)):
++        spots.append((("peak_side_b", "peak_side")[i % 2], 192, y))
++    for i, y in enumerate(range(112, 641, 35)):
++        spots.append((("peak_side_b", "peak_side")[i % 2], 992, y))
++    # South: low enough that nothing rises into town.
++    for i, x in enumerate(range(10, 1030, 62)):
++        spots.append(("peak_far", x, 686 + (i * 7) % 4))
++    for i, x in enumerate(range(30, 1040, 74)):
++        spots.append((("peak_broad", "peak_side_b")[i % 2], x, 704))
++    # The rocks sheltering the pier.
++    spots += [("crag", 140, 224), ("crag", 118, 256), ("crag", 86, 288), ("crag", 140, 284),
++              ("crag", 86, 448), ("crag", 140, 448), ("crag", 118, 480), ("crag", 140, 512)]
++    return spots
++
++
+ def write_hub():
+     write_hub_tiles()
+     arts = write_hub_art()
++    write_mountain_art()
+     os.makedirs(HUB_DIR, exist_ok=True)
+     ground = [[ROCK] * HUB_W for _ in range(HUB_H)]
+ 
+@@ -822,7 +920,7 @@ def write_hub():
+     fill(24, 9, 24, 12, ENTRANCE)  # the shop front
+     fill(16, 14, 20, 14, ENTRANCE)  # and the shrine gate
+ 
+-    # Surf where water meets rock, then peaks wherever a 2x2 block of rock is free.
++    # Surf where water meets rock.
+     for r in range(HUB_H):
+         for c in range(5):
+             if ground[r][c] != WATER:
+@@ -833,14 +931,6 @@ def write_hub():
+                 ground[r][c] = WATER_S
+             elif ground[r][c + 1] == ROCK:
+                 ground[r][c] = WATER_E
+-    for r in range(HUB_H - 1):
+-        for c in range(HUB_W - 1):
+-            block = ((r, c), (r, c + 1), (r + 1, c), (r + 1, c + 1))
+-            if all(ground[y][x] == ROCK for y, x in block):
+-                first = PEAK_A if rnd(c // 2, r // 2, 1) % 2 else PEAK_B
+-                for i, (y, x) in enumerate(block):
+-                    ground[y][x] = first + i
+-
+     objects, oid = [], 1
+ 
+     def add(obj):
+@@ -875,6 +965,10 @@ def write_hub():
+             props = {"faces": "south"} if kind.startswith("house") else None
+             add(rect_obj(0, kind, "Prop", x - w // 2, base - h, w, h, props))
+ 
++    # Scenery only: the rock tiles under the mountains are what is solid.
++    for name, x, base in mountain_spots():
++        add(rect_obj(0, name, "Scenery", x - 8, base - 4, 16, 4))
++
+     def layer(lid, name, solid, keep):
+         return {"id": lid, "name": name, "type": "tilelayer", "x": 0, "y": 0,
+                 "width": HUB_W, "height": HUB_H, "opacity": 1, "visible": True,
+@@ -883,7 +977,7 @@ def write_hub():
+ 
+     write_glows(arts, objects)
+ 
+-    blocking = {WATER, WATER_N, WATER_E, WATER_S, ROCK, *range(PEAK_A, PEAK_B + 4)}
++    blocking = {WATER, WATER_N, WATER_E, WATER_S, ROCK}
+     data = {"compressionlevel": -1, "infinite": False, "width": HUB_W, "height": HUB_H,
+             "tilewidth": TILE, "tileheight": TILE, "orientation": "orthogonal",
+             "renderorder": "right-down", "type": "map", "version": "1.10",
+diff --git a/tools/make_menu_art.py b/tools/make_menu_art.py
+index c605be7..6f3963d 100644
+--- a/tools/make_menu_art.py
++++ b/tools/make_menu_art.py
+@@ -141,20 +141,22 @@ def shop_page():
+                     a.rect(x + 6, y - 16, 3, 15, RED)
+ 
+     sides(shelves)
+-    for i in range(32):  # awning across the top
++    # The awning across the top. An odd number of stripes, with the middle one on the middle of
++    # the screen, so both sides match (the two end stripes are cut in half).
++    for i in range(33):
+         c = RED if i % 2 == 0 else CREAM
+-        a.rect(i * 20, 0, 20, 26, c)
+-        disc(a, i * 20 + 10, 26, 9, c)
++        a.rect(i * 20 - 10, 0, 20, 26, c)
++        disc(a, i * 20, 26, 9, c)
+     return a
+ 
+ 
+ def shop_crest():
+     a = Canvas(392, 48)
+-    for i in range(14):
++    for i in range(15):  # odd: red at both ends and under the middle of the sign
+         c = RED if i % 2 == 0 else CREAM
+-        a.rect(56 + i * 20, 26, 20, 14, c)
+-        disc(a, 66 + i * 20, 38, 9, c)
+-    a.block(56, 22, 280, 5, WOOD)
++        a.rect(46 + i * 20, 26, 20, 14, c)
++        disc(a, 56 + i * 20, 38, 9, c)
++    a.block(46, 22, 300, 5, WOOD)
+     a.block(172, 3, 48, 30, shade(WOOD, -10))
+     disc(a, 196, 18, 12, GOLD)
+     a.rect(193, 11, 6, 15, (176, 124, 40))
+-- 
+2.43.0

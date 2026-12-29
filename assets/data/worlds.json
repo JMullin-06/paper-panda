@@ -1,7 +1,7 @@
 {
   "worlds": [
     { "id": "bamboo_forest",     "name": "The Forgotten Bamboo Forest", "levelCount": 5,
-      "levelPattern": "assets/levels/bamboo_forest/level_{NN}.tmj", "mapPiece": "map_bamboo_forest", "map": { "cell": [0, 1], "theme": "bamboo" } },
+      "levelPattern": "assets/levels/bamboo_forest/level_{NN}.tmj", "mapPiece": "map_bamboo_forest", "startsCharted": true, "map": { "cell": [0, 1], "theme": "bamboo" } },
     { "id": "sunken_temple",     "name": "The Sunken Temple",           "levelCount": 5,
       "levelPattern": "assets/levels/sunken_temple/level_{NN}.tmj", "mapPiece": "map_sunken_temple", "map": { "cell": [0, 0], "theme": "temple" } },
     { "id": "frozen_peaks",      "name": "The Frozen Peaks",            "levelCount": 5,

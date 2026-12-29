@@ -76,7 +76,7 @@ TEST(MapScreen, OnlyUnlockedIslandsWithLevelsCanBeEntered) {
     EXPECT_TRUE(locked.blocked);
     EXPECT_FALSE(locked.activated);
     EXPECT_EQ(m.menu.items()[1].status, "MAP PIECE REQUIRED");
-    m.progress.addMapPiece("map_bamboo_forest");
+    m.progress.addMapPiece("map_sunken_temple");
     m.menu.setItems(screens::mapItems(m.db, m.progress), 1);
     EXPECT_EQ(m.menu.items()[1].status, "COMING SOON") << "open, but it has no level files yet";
     EXPECT_FALSE(m.menu.items()[1].enabled);
@@ -115,14 +115,15 @@ TEST(MapScreen, ThePiecesRingTheHubAndNeverShareACell) {
     EXPECT_EQ(m.db.worlds()[0].mapRow, 1);
 }
 
-TEST(MapScreen, EachPieceRestoresItsIslandAndSketchesTheNext) {
+TEST(MapScreen, EachPieceRestoresItsOwnIsland) {
     using screens::IslandState;
     Map m;
     for (std::size_t found = 0; found <= 8; ++found) {
         for (std::size_t i = 0; i < 8; ++i) {
-            const IslandState expected = i < found    ? IslandState::Restored
-                                         : i == found ? IslandState::Sketched
-                                                      : IslandState::Missing;
+            // The first island is always open, so it is sketched even without its piece.
+            const IslandState expected = i < found ? IslandState::Restored
+                                         : i == 0  ? IslandState::Sketched
+                                                   : IslandState::Missing;
             EXPECT_EQ(screens::islandState(m.db, m.progress, i), expected) << found << ' ' << i;
         }
         EXPECT_EQ(screens::mapTitle(m.db, m.progress),

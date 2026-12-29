@@ -5,7 +5,7 @@ using namespace pp;
 using State = GameTestAccess::State;
 
 namespace {
-constexpr const char* kMapRow = "Adventure Map - (0/8 Pieces Found)";
+constexpr const char* kMapRow = "Adventure Map - (1/8 Pieces Found)";
 
 void openItems(GameTestAccess& g) {
     g.openMenu();
@@ -53,7 +53,7 @@ TEST(AdventureMap, ANewPieceArrivesOnceAndIsStillThereAfterReloading) {
     test::TempDir dir;
     {
         GameTestAccess g{dir / "save.json"};
-        g.progress().addMapPiece("map_bamboo_forest");
+        g.progress().addMapPiece("map_sunken_temple");
         g.visit("boat");
         ASSERT_EQ(g.state(), State::Map);
         EXPECT_EQ(g.revealing(), 1u);
@@ -63,9 +63,31 @@ TEST(AdventureMap, ANewPieceArrivesOnceAndIsStillThereAfterReloading) {
         g.save();
     }
     GameTestAccess g{dir / "save.json"};
-    EXPECT_TRUE(g.progress().ownsMapPiece("map_bamboo_forest"));
+    EXPECT_TRUE(g.progress().ownsMapPiece("map_sunken_temple"));
     g.visit("boat");
     EXPECT_EQ(g.revealing(), 0u) << "already seen in an earlier session";
+}
+
+TEST(AdventureMap, ANewGameHoldsOnlyTheFirstIslandsPieceAndItIsNotProgress) {
+    test::TempDir dir;
+    GameTestAccess g{dir / "save.json"};
+    EXPECT_EQ(g.progress().mapPieces(), std::set<std::string>{"map_bamboo_forest"});
+    EXPECT_FALSE(g.progress().hasProgress());
+    g.visit("boat");
+    EXPECT_EQ(g.revealing(), 0u) << "held from the start, so it does not fly in";
+}
+
+TEST(AdventureMap, ASaveThatAlreadyBeatTheFirstBossGetsTheNextPiece) {
+    test::TempDir dir;
+    // What a save held before the boss dropped the next island's piece.
+    dir.write("save.json", R"({"version":2,"progress":{"mapPieces":["map_bamboo_forest"],
+                              "levels":{}}})");
+    SaveData old = SaveFile(dir / "save.json").load().data;
+    old.progress.markLevelComplete("bamboo_forest", 5);
+    SaveFile(dir / "save.json").save(old);
+    GameTestAccess g{dir / "save.json"};
+    EXPECT_TRUE(g.progress().ownsMapPiece("map_sunken_temple"));
+    EXPECT_FALSE(g.progress().ownsMapPiece("map_frozen_peaks"));
 }
 
 TEST(AdventureMap, DebugKeyGrantsPiecesOnlyInDebugBuilds) {
@@ -73,11 +95,11 @@ TEST(AdventureMap, DebugKeyGrantsPiecesOnlyInDebugBuilds) {
     GameTestAccess g{dir / "save.json"};
     g.key(SDL_SCANCODE_F9);
 #ifdef PP_DEV_TOOLS
-    EXPECT_EQ(g.progress().mapPieces().size(), 1u);
+    EXPECT_EQ(g.progress().mapPieces().size(), 2u);
     for (int i = 0; i < 10; ++i)
         g.key(SDL_SCANCODE_F9);
     EXPECT_EQ(g.progress().mapPieces().size(), 8u);
 #else
-    EXPECT_TRUE(g.progress().mapPieces().empty());
+    EXPECT_EQ(g.progress().mapPieces().size(), 1u);
 #endif
 }

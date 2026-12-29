@@ -63,6 +63,20 @@ HubSession::HubSession(Renderer& renderer, const std::filesystem::path& mapFile)
                                   o->properties.getString("faces")});
         }
     }
+    // Scenery is drawn with the ground: it stands where nobody can walk.
+    for (const TiledObject* o : level_.objectsOfType("Scenery")) {
+        auto found = art_.find(o->name);
+        if (found == art_.end()) {
+            Texture image = renderer.loadImage((artDir / (o->name + ".png")).string());
+            const int w = static_cast<int>(image.width()), h = static_cast<int>(image.height());
+            found = art_.emplace(o->name, SpriteSheet{std::move(image), w, h}).first;
+        }
+        scenery_.push_back({o->name, o->bounds, &found->second, nullptr, {}});
+    }
+    // Far to near, so each mountain stands in front of the ones behind it.
+    std::stable_sort(scenery_.begin(), scenery_.end(), [](const Landmark& a, const Landmark& b) {
+        return a.footprint.y + a.footprint.h < b.footprint.y + b.footprint.h;
+    });
     std::sort(landmarks_.begin(), landmarks_.end(), [](const Landmark& a, const Landmark& b) {
         return a.footprint.y + a.footprint.h < b.footprint.y + b.footprint.h;
     });
@@ -218,6 +232,10 @@ void HubSession::drawGlows(Renderer& r, const Camera& cam, const Lighting& light
 void HubSession::render(Renderer& r, const Camera& cam, const SpriteSheet& walker,
                         const Lighting& light) const {
     level_.render(r, cam);
+    for (const Landmark& s : scenery_) {
+        const SDL_FRect at = s.artRect();
+        r.drawSprite(*s.art, 0, at.x, at.y, false, cam);
+    }
     drawShadows(r, cam, light);
     const SDL_FPoint feet = walker_.feet();
     const auto drawLandmark = [&](const Landmark& l) {
