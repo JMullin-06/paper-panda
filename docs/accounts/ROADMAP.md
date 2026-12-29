@@ -1,0 +1,28 @@
+# Accounts roadmap
+
+One phase at a time, on `login-development`, each delivered as `phase-NN-short-name.patch`. Every
+phase keeps native and web builds working, adds tests, updates these documents and stops for review.
+
+| Phase | Work | Done when |
+|---|---|---|
+| 1 | Audit and architecture (these documents) | Every requirement is covered; no source changed |
+| 2 | Backend foundation: `backend/` (TypeScript, Wrangler, Vitest in the Workers runtime), migration 0001, routing, validation, errors, headers, `functions/api/[[path]].ts`, preview and production settings, CI job, production guard in the deploy workflow, temporary scrypt probe | Local tests pass; the probe works on the Free plan in production and is removed |
+| 3 | Register, login, session, logout, session tag, scrypt, decoy hash, rate limits, local HTTPS | Tests: duplicate names in any case, simultaneous signup, injection strings, oversized bodies, generic errors, throttling, expiry, revoked token, bad origin |
+| 4 | `AccountService` (web, unavailable, fake), login and create screens, HTML inputs, SDL keyboard hint, art script, loading hint | Headless screen tests; Playwright for inputs and double submit |
+| 5 | Startup flow: split the `Game` constructor, session check, retry, one active tab, `PP_ACCOUNTS` if chosen | Reload, new context with a kept cookie, expired session, offline start, second tab; smoke tests log in |
+| 6 | `GET` and `PUT /api/save`, validation, revisions, replay, preserved copy | Isolation, concurrency, stale, replay, session change, malformed, oversized and worst-case saves |
+| 7 | Game sync: serialization to strings, per-account cache, queue, flush, conflict screen, import | Delays, failures, reordering, 409; empty never replaces cloud; restart while offline |
+| 8 | Logout in both pause menus, confirmation, full reset | Two accounts repeatedly, nothing leaks |
+| 9 | End to end on Chromium, Firefox and WebKit; sanitizers; review of headers, cookies, logs and dependencies | Findings fixed |
+| 10 | Deploy migrations, Worker, then Pages; secrets; live HTTPS check; operations, backup and troubleshooting docs | Full acceptance cycle on the live site |
+
+## Needed from the repository owner
+
+| Before | What |
+|---|---|
+| Phase 2 | Cloudflare login, two D1 databases (preview, production), an API token with Workers and D1 edit rights |
+| Phase 2 | If the probe fails: choose Workers Paid (about US$5 a month) or a weaker hash, with its risk explained |
+| Phase 4 | A web build baseline (ARCHITECTURE.md §14) |
+| Phase 5 | What to do about hosts without a backend (ARCHITECTURE.md §12) |
+
+The scrypt probe is deployed by hand as its own temporary Worker, not through the Pages workflow.
