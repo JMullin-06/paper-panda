@@ -1,7 +1,7 @@
 # Account API
 
-Status: routing, request checks and `GET /api/health` exist. The other endpoints run those checks and
-then answer 501 `not_implemented`, until Phase 3 (accounts) and Phase 6 (saves).
+Status: health, register, login, session and logout work. `/api/save` runs the request checks and
+then answers 501 `not_implemented`, until Phase 6.
 
 Same origin as the game, under `/api`. JSON in and out. Every response has `Cache-Control: no-store`.
 
@@ -69,8 +69,21 @@ Same body. 200, a new session cookie, same response as register. Errors: 400, 40
 
 ### `POST /api/logout`
 
-204 and the cookie cleared. Also 204 if the session had already ended. Errors: 403, 409
-`session_changed` (someone else's session: nothing is revoked).
+Body `{}`. 204 and the cookie cleared. Also 204 if the session had already ended. Errors: 403, 409
+`session_changed` (the tag is missing or belongs to another session: nothing is revoked).
+
+### Limits
+
+Counted for each client address (IPv6 by /64). A 429 carries `Retry-After`.
+
+| What | Limit |
+|---|---|
+| Failed logins, one username | 5 in 15 minutes; a 2 s pause after the third and 4 s after the fourth |
+| Failed logins, all usernames | 30 in 15 minutes |
+| Attempts to register, with valid fields | 5 in an hour |
+
+A login with a name or password that breaks the rules gets 401 without being counted, since no
+account can have it.
 
 ### `GET /api/save`
 

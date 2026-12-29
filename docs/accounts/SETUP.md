@@ -1,7 +1,11 @@
 # Account API: development and setup
 
 The API is a Worker in `backend/`. The game reaches it at `/api/` through the Pages Function in
-`functions/`. Accounts themselves arrive in Phase 3; for now only `/api/health` does any work.
+`functions/`. Accounts work (API.md); saves arrive in Phase 6, and the game's screens in Phase 4.
+
+The Worker includes a Durable Object, `AuthGuard`, which hashes passwords and counts attempts.
+Deploying the Worker creates it from `wrangler.jsonc`; there is nothing to add in the dashboard.
+An already deployed Worker needs deploying again to get accounts.
 
 You need Node.js 22 or newer.
 
@@ -35,6 +39,20 @@ backend/node_modules/.bin/wrangler pages dev dist --service API=paper-panda-api 
 
 Open <https://localhost:8788/api/health> and accept the self-signed certificate. It should show
 `{"ok":true}`. The page's binding should be listed as `connected`.
+
+### Try an account
+
+With both servers running:
+
+```bash
+curl -k -c cookies.txt https://localhost:8788/api/register \
+  -H 'Origin: https://localhost:8788' -H 'X-PP-Request: 1' -H 'Content-Type: application/json' \
+  -d '{"username":"Panda_1","password":"correct horse battery"}'
+curl -k -b cookies.txt https://localhost:8788/api/session
+```
+
+The first prints the new account; the second prints it again, from the cookie. `cookies.txt` holds a
+live session, so delete it afterwards.
 
 ## Set up Cloudflare (once)
 

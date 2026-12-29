@@ -13,6 +13,11 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
 export const ERRORS = {
   invalid_request: [400, 'The request was not valid.'],
   forbidden: [403, 'The request was refused.'],
+  invalid_credentials: [401, 'Wrong username or password.'],
+  unauthenticated: [401, 'Please log in.'],
+  username_taken: [409, 'That username is taken.'],
+  session_changed: [409, 'You are now logged in differently.'],
+  rate_limited: [429, 'Too many attempts. Try again later.'],
   not_found: [404, 'Not found.'],
   method_not_allowed: [405, 'Method not allowed.'],
   too_large: [413, 'The request is too large.'],
@@ -29,6 +34,10 @@ export function json(status: number, body: unknown, headers: Record<string, stri
     status,
     headers: { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', ...headers },
   });
+}
+
+export function noContent(headers: Record<string, string> = {}): Response {
+  return new Response(null, { status: 204, headers: { ...SECURITY_HEADERS, ...headers } });
 }
 
 export function errorResponse(code: ErrorCode, headers: Record<string, string> = {}): Response {

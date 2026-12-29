@@ -1,6 +1,7 @@
 # Accounts, login and cloud save: architecture
 
-Status: the backend foundation (Phase 2) exists. Accounts, screens and cloud save are still design.
+Status: the backend foundation and accounts (Phases 2 and 3) exist. Screens and cloud save are still
+design.
 See [ROADMAP.md](ROADMAP.md), [API.md](API.md), [SCHEMA.md](SCHEMA.md) and [SETUP.md](SETUP.md).
 
 Audited on 29 December 2026 at commit `56e9365` (`login-development`, `main`, `hub-development` and
@@ -98,8 +99,9 @@ Worker that did not exist yet would break the current deployment. The Worker's o
 `backend/wrangler.jsonc`.
 
 The hashing choice depends on the Durable Object's longer CPU limit working on the Free plan.
-Cloudflare documents 30 s per request, but this is **not yet proven here**. Phase 2 measures it in
-production before anything is built on it.
+Phase 2's production probe confirmed that it does (ROADMAP.md, Progress). One Durable Object hashes
+one password at a time, so ten simultaneous requests took about 1.8 s each as seen by the caller.
+Guards are per client address, so only players sharing an address wait for each other.
 
 ## 5. Accounts
 
@@ -116,7 +118,8 @@ production before anything is built on it.
   cookie's `Max-Age` are refreshed at most daily.
 - Every login issues a new token. Logout deletes the row.
 - Local development uses HTTPS (`wrangler --local-protocol https`), because browsers differ on
-  `Secure` cookies over `http://localhost`. To be confirmed in Phase 3, WebKit included.
+  `Secure` cookies over `http://localhost`. Checked with curl in Phase 3; browsers, WebKit included,
+  are checked when the screens exist (Phase 4).
 
 ## 6. Screens
 

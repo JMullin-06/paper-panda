@@ -19,8 +19,12 @@ phase keeps native and web builds working, adds tests, updates these documents a
 ## Progress
 
 - Phase 1: done.
-- Phase 2: code and local tests done. **Not complete** until the scrypt probe has succeeded on the
-  Free plan in production and been deleted. Phase 3 must not start before that.
+- Phase 2: done. The scrypt probe succeeded on the Free plan in production and was deleted. Times
+  seen by the caller (not CPU time): without hashing, 10 of 10, median 58 ms, slowest 305 ms; hashing
+  one at a time, 30 of 30, median 236 ms, slowest 513 ms; 10 at once, 10 of 10, median 1813 ms,
+  slowest 1821 ms.
+- Phase 3: done in code and local tests. The cookie has been checked over local HTTPS with curl, not
+  yet in a browser.
 
 ## Needed from the repository owner
 

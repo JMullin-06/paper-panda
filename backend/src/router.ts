@@ -1,14 +1,15 @@
+import { currentSession, login, logout, register } from './accounts';
 import type { Env } from './env';
 import { ApiError, errorResponse, json } from './http';
 import { checkWriteRequest, readJsonObject, type JsonObject } from './validate';
 
-interface Context {
+export interface Context {
   env: Env;
   request: Request;
   body: JsonObject; // {} for a GET
 }
 
-type Handler = (context: Context) => Promise<Response>;
+export type Handler = (context: Context) => Promise<Response>;
 
 const health: Handler = async ({ env }) => {
   // Reads a real table, so a missing migration shows up here.
@@ -22,15 +23,15 @@ const health: Handler = async ({ env }) => {
 };
 
 // The endpoints of docs/accounts/API.md. Those not written yet answer 501, after the same
-// checks they will have: Phase 3 brings accounts, Phase 6 saves.
+// checks they will have: Phase 6 brings saves.
 const later: Handler = async () => errorResponse('not_implemented');
 
 export const ROUTES: Readonly<Record<string, Readonly<Record<string, Handler>>>> = {
   '/api/health': { GET: health },
-  '/api/register': { POST: later },
-  '/api/login': { POST: later },
-  '/api/session': { GET: later },
-  '/api/logout': { POST: later },
+  '/api/register': { POST: register },
+  '/api/login': { POST: login },
+  '/api/session': { GET: currentSession },
+  '/api/logout': { POST: logout },
   '/api/save': { GET: later, PUT: later },
 };
 

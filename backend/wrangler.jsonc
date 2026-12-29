@@ -13,6 +13,10 @@
   "preview_urls": false,
   "observability": { "enabled": true },
 
+  // AuthGuard runs scrypt and holds the rate limits (src/guard.ts).
+  "durable_objects": { "bindings": [{ "name": "GUARD", "class_name": "AuthGuard" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AuthGuard"] }],
+
   // Local development. `wrangler pages dev` serves the game at this address.
   "vars": { "ALLOWED_ORIGIN": "https://localhost:8788" },
   "d1_databases": [
@@ -23,6 +27,7 @@
   "env": {
     "preview": {
       "name": "paper-panda-api-preview",
+      "durable_objects": { "bindings": [{ "name": "GUARD", "class_name": "AuthGuard" }] },
       "vars": { "ALLOWED_ORIGIN": "" },
       "d1_databases": [
         { "binding": "DB", "database_name": "paper-panda-preview", "database_id": "", "migrations_dir": "migrations" }
@@ -30,6 +35,7 @@
     },
     "production": {
       "name": "paper-panda-api",
+      "durable_objects": { "bindings": [{ "name": "GUARD", "class_name": "AuthGuard" }] },
       "vars": { "ALLOWED_ORIGIN": "" },
       "d1_databases": [
         { "binding": "DB", "database_name": "paper-panda", "database_id": "", "migrations_dir": "migrations" }

@@ -8,8 +8,9 @@ const ORIGIN = 'https://localhost:8788';
 const WRITE = { Origin: ORIGIN, 'X-PP-Request': '1', 'Content-Type': 'application/json' };
 
 const call = (path: string, init?: RequestInit) => exports.default.fetch(ORIGIN + path, init);
-const post = (body: BodyInit, headers: Record<string, string> = WRITE) =>
-  call('/api/login', { method: 'POST', headers, body });
+// Saves are not written yet, so 501 shows that a request passed every check.
+const put = (body: BodyInit, headers: Record<string, string> = WRITE) =>
+  call('/api/save', { method: 'PUT', headers, body });
 
 async function expectError(response: Response, status: number, code: string) {
   expect(response.status).toBe(status);
@@ -44,8 +45,8 @@ describe('routing', () => {
   });
 
   it('answers 501 for endpoints that are not written yet', async () => {
-    await expectError(await call('/api/session'), 501, 'not_implemented');
-    await expectError(await post('{}'), 501, 'not_implemented');
+    await expectError(await call('/api/save'), 501, 'not_implemented');
+    await expectError(await put('{}'), 501, 'not_implemented');
   });
 });
 
@@ -57,33 +58,33 @@ describe('write requests', () => {
     ['the null Origin', { ...WRITE, Origin: 'null' }],
     ['no X-PP-Request', { Origin: ORIGIN, 'Content-Type': 'application/json' }],
   ])('refuses %s', async (_, headers) => {
-    await expectError(await post('{}', headers), 403, 'forbidden');
+    await expectError(await put('{}', headers), 403, 'forbidden');
   });
 
   it('refuses every write when no origin is configured', async () => {
     const request = new Request(ORIGIN + '/api/login', { method: 'POST', headers: WRITE, body: '{}' });
-    await expectError(await worker.fetch(request, { DB: env.DB }), 403, 'forbidden');
+    await expectError(await worker.fetch(request, { ...env, ALLOWED_ORIGIN: undefined }), 403, 'forbidden');
   });
 
   it('accepts only JSON', async () => {
     for (const type of ['text/plain', 'application/x-www-form-urlencoded', 'application/jsonp']) {
-      await expectError(await post('{}', { ...WRITE, 'Content-Type': type }), 415, 'unsupported_type');
+      await expectError(await put('{}', { ...WRITE, 'Content-Type': type }), 415, 'unsupported_type');
     }
     const withCharset = { ...WRITE, 'Content-Type': 'Application/JSON; charset=utf-8' };
-    await expectError(await post('{}', withCharset), 501, 'not_implemented');
+    await expectError(await put('{}', withCharset), 501, 'not_implemented');
   });
 
   it('refuses a body that is not a JSON object', async () => {
     for (const body of ['', '{', 'null', '[]', '"text"', '7', new Uint8Array([0x7b, 0xff, 0x7d])]) {
-      await expectError(await post(body), 400, 'invalid_request');
+      await expectError(await put(body), 400, 'invalid_request');
     }
   });
 
   it('allows a body of exactly the limit and no more', async () => {
     const body = (bytes: number) => JSON.stringify({ a: 'x'.repeat(bytes - 8) });
     expect(body(MAX_BODY_BYTES).length).toBe(MAX_BODY_BYTES);
-    await expectError(await post(body(MAX_BODY_BYTES)), 501, 'not_implemented');
-    await expectError(await post(body(MAX_BODY_BYTES + 1)), 413, 'too_large');
+    await expectError(await put(body(MAX_BODY_BYTES)), 501, 'not_implemented');
+    await expectError(await put(body(MAX_BODY_BYTES + 1)), 413, 'too_large');
   });
 
   it('counts the bytes of a body sent without a length', async () => {
@@ -117,7 +118,7 @@ describe('failures', () => {
   it('reports an unreachable database as unavailable', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const DB = { prepare: () => { throw new Error('D1 is down'); } } as unknown as D1Database;
-    const response = await worker.fetch(new Request(ORIGIN + '/api/health'), { DB });
+    const response = await worker.fetch(new Request(ORIGIN + '/api/health'), { ...env, DB });
     await expectError(response, 503, 'unavailable');
     log.mockRestore();
   });
