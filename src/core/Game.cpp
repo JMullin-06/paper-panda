@@ -146,6 +146,7 @@ Game::Game(std::filesystem::path savePath, platform::Rules rules, SaveStorage* s
     messageTime_ = 8.f;
   }
   applyCosmetic();
+  progress_.grantMapPieces(worlds_);
   rememberMapPieces();
   applySettings();
   if (!notice.empty()) {  // e.g. a recovered save: say so where the game starts
@@ -329,6 +330,7 @@ void Game::startNewGame() {
     save_.archive("before-new-game");
   }
   progress_ = ProgressState{};  // settings and key bindings live outside it
+  progress_.grantMapPieces(worlds_);
   applyCosmetic();
   rememberMapPieces();
   worldIndex_ = 0;
@@ -877,8 +879,9 @@ void Game::loadLevel(std::size_t worldIndex, int levelNumber) {
   toastTime_ = 0.f;
 
   // The island's last level owes its boss's map piece until you have picked it up.
-  if (levelNumber == world.levelCount && !world.mapPiece.empty() && !progress_.ownsMapPiece(world.mapPiece)) {
-    session_->setMapPieceReward(world.mapPiece);
+  const std::string reward = ProgressState::bossMapPiece(worlds_, worldIndex);
+  if (levelNumber == world.levelCount && !reward.empty() && !progress_.ownsMapPiece(reward)) {
+    session_->setMapPieceReward(reward);
     if (progress_.levelProgress(world.id, levelNumber).bossDefeated) {
       toastMessage_ = "THE MAP PIECE IS WAITING IN THE ARENA";
       toastTime_ = 4.f;

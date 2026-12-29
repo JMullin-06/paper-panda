@@ -73,7 +73,7 @@ class AdventureFlow : public ::testing::Test {
         }
     }
     void expectIslandOneDone() {
-        EXPECT_TRUE(g.progress().ownsMapPiece("map_bamboo_forest"));
+        EXPECT_TRUE(g.progress().ownsMapPiece("map_sunken_temple"));
         for (int level = 1; level <= 5; ++level)
             EXPECT_TRUE(g.progress().levelComplete("bamboo_forest", level)) << level;
     }
@@ -82,7 +82,7 @@ class AdventureFlow : public ::testing::Test {
         GameTestAccess again{dir / "save.json"};
         EXPECT_EQ(again.state(), State::Hub);
         EXPECT_EQ(again.levelFur(), "jade");
-        EXPECT_TRUE(again.progress().ownsMapPiece("map_bamboo_forest"));
+        EXPECT_TRUE(again.progress().ownsMapPiece("map_sunken_temple"));
     }
 };
 

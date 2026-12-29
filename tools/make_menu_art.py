@@ -141,20 +141,22 @@ def shop_page():
                     a.rect(x + 6, y - 16, 3, 15, RED)
 
     sides(shelves)
-    for i in range(32):  # awning across the top
+    # The awning across the top. An odd number of stripes, with the middle one on the middle of
+    # the screen, so both sides match (the two end stripes are cut in half).
+    for i in range(33):
         c = RED if i % 2 == 0 else CREAM
-        a.rect(i * 20, 0, 20, 26, c)
-        disc(a, i * 20 + 10, 26, 9, c)
+        a.rect(i * 20 - 10, 0, 20, 26, c)
+        disc(a, i * 20, 26, 9, c)
     return a
 
 
 def shop_crest():
     a = Canvas(392, 48)
-    for i in range(14):
+    for i in range(15):  # odd: red at both ends and under the middle of the sign
         c = RED if i % 2 == 0 else CREAM
-        a.rect(56 + i * 20, 26, 20, 14, c)
-        disc(a, 66 + i * 20, 38, 9, c)
-    a.block(56, 22, 280, 5, WOOD)
+        a.rect(46 + i * 20, 26, 20, 14, c)
+        disc(a, 56 + i * 20, 38, 9, c)
+    a.block(46, 22, 300, 5, WOOD)
     a.block(172, 3, 48, 30, shade(WOOD, -10))
     disc(a, 196, 18, 12, GOLD)
     a.rect(193, 11, 6, 15, (176, 124, 40))

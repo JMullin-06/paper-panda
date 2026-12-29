@@ -74,7 +74,7 @@ TEST_F(HubFlow, ConfirmingNewGameResetsProgressButKeepsSettingsAndKeys) {
     g.progress().markLevelComplete("bamboo_forest", 1);
     g.progress().recordCoin("bamboo_forest", 1, 7, 5);
     g.progress().addRelic("jade_charm");
-    g.progress().addMapPiece("map_bamboo_forest");
+    g.progress().addMapPiece("map_sunken_temple");
     g.progress().addCosmetic("jade");
     g.settings().masterVolume = 0.3f;
     g.input().rebind(Action::Jump, Binding::key(SDL_SCANCODE_K));
@@ -91,7 +91,7 @@ TEST_F(HubFlow, ConfirmingNewGameResetsProgressButKeepsSettingsAndKeys) {
     EXPECT_FLOAT_EQ(g.hubFeet().y, spawn.y);
     const auto saved = SaveFile(dir / "save.json").load().data;
     EXPECT_EQ(saved.progress.coins(), 0);
-    EXPECT_TRUE(saved.progress.mapPieces().empty());
+    EXPECT_EQ(saved.progress.mapPieces(), std::set<std::string>{"map_bamboo_forest"});
     EXPECT_FLOAT_EQ(saved.settings.masterVolume, 0.3f);
     EXPECT_EQ(g.input().bindings(Action::Jump), std::vector<Binding>{Binding::key(SDL_SCANCODE_K)});
     const auto old = SaveFile(dir / "save.before-new-game.json").load().data;
@@ -347,7 +347,7 @@ TEST_F(HubFlow, IslandOnePlaysFromTheBoatToTheMapPieceAndBack) {
         g.skipAnimation();
         if (level < 5) g.click("Next level");
     }
-    EXPECT_TRUE(g.progress().ownsMapPiece("map_bamboo_forest"));
+    EXPECT_TRUE(g.progress().ownsMapPiece("map_sunken_temple"));
     g.click("Return to HUB");
     EXPECT_EQ(g.state(), State::Hub);
     g.visit("boat");
@@ -367,7 +367,7 @@ TEST_F(HubFlow, TheInventoryTabsWorkWithKeysAndMouse) {
     g.key(SDL_SCANCODE_RIGHT);
     EXPECT_EQ(g.label(), "Default fur") << "the empty magic tab is skipped";
     g.key(SDL_SCANCODE_RIGHT);
-    EXPECT_EQ(g.label(), "Adventure Map - (0/8 Pieces Found)");
+    EXPECT_EQ(g.label(), "Adventure Map - (1/8 Pieces Found)");
     g.key(SDL_SCANCODE_RIGHT);
     EXPECT_EQ(g.label(), "Sword") << "it wraps";
     g.click("Skins");
@@ -386,7 +386,7 @@ TEST_F(HubFlow, ANewInventoryShowsOnlyWhatIsUnlocked) {
     g.progress().addRelic("jade_charm");
     g.click("Inventory");
     g.click("Items");
-    EXPECT_EQ(g.label(), "Adventure Map - (0/8 Pieces Found)"); // owned from the start
+    EXPECT_EQ(g.label(), "Adventure Map - (1/8 Pieces Found)"); // owned from the start
     EXPECT_TRUE(g.hasRow("Jade Charm"));
     EXPECT_FALSE(g.hasRow("Jump boots"));
     EXPECT_FALSE(g.hasRow("Heart containers"));
