@@ -1,0 +1,39 @@
+// The account API. Only the Pages Function reaches it, through a service binding, so it has
+// no public address. See docs/accounts/SETUP.md.
+//
+// No database IDs or addresses are kept here. `npm run config -- <environment>` fills them in
+// from environment variables and writes wrangler.deploy.json, which is not committed.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "paper-panda-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+
+  // Local development. `wrangler pages dev` serves the game at this address.
+  "vars": { "ALLOWED_ORIGIN": "https://localhost:8788" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "paper-panda-dev", "database_id": "local", "migrations_dir": "migrations" }
+  ],
+
+  // Bindings and variables are not inherited by environments: each lists its own.
+  "env": {
+    "preview": {
+      "name": "paper-panda-api-preview",
+      "vars": { "ALLOWED_ORIGIN": "" },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "paper-panda-preview", "database_id": "", "migrations_dir": "migrations" }
+      ]
+    },
+    "production": {
+      "name": "paper-panda-api",
+      "vars": { "ALLOWED_ORIGIN": "" },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "paper-panda", "database_id": "", "migrations_dir": "migrations" }
+      ]
+    }
+  }
+}

@@ -1,6 +1,7 @@
 # Account API
 
-Status: design. Endpoints arrive in Phase 3 (accounts) and Phase 6 (saves).
+Status: routing, request checks and `GET /api/health` exist. The other endpoints run those checks and
+then answer 501 `not_implemented`, until Phase 3 (accounts) and Phase 6 (saves).
 
 Same origin as the game, under `/api`. JSON in and out. Every response has `Cache-Control: no-store`.
 
@@ -34,11 +35,19 @@ Errors are always:
 | 413 | `too_large` | body over the limit |
 | 415 | `unsupported_type` | not JSON |
 | 429 | `rate_limited` | with `Retry-After` in seconds |
+| 404 | `not_found` | unknown path |
+| 405 | `method_not_allowed` | with `Allow` |
 | 500 | `internal` | no detail |
+| 501 | `not_implemented` | endpoint not written yet (temporary) |
+| 503 | `unavailable` | the API or its database can't be reached |
 
-Unknown paths give 404 and wrong methods 405, in the same shape.
+The checks run in this order: path and method, origin and `X-PP-Request`, content type, size, JSON.
 
 ## Endpoints
+
+### `GET /api/health`
+
+200 `{ "ok": true }` once the database and its tables answer, otherwise 503. No session needed.
 
 ### `POST /api/register`
 

@@ -1,0 +1,89 @@
+# Account API: development and setup
+
+The API is a Worker in `backend/`. The game reaches it at `/api/` through the Pages Function in
+`functions/`. Accounts themselves arrive in Phase 3; for now only `/api/health` does any work.
+
+You need Node.js 22 or newer.
+
+## Test
+
+```bash
+cd backend
+npm ci
+npm run typecheck
+npm test
+```
+
+The tests run in Cloudflare's runtime (workerd) with a throwaway database. They need no account.
+
+## Run locally
+
+Build the web game first (`docs/WEB.md`), so that `dist/` exists. Then, in one terminal:
+
+```bash
+cd backend
+npm run migrate:local
+npm run dev
+```
+
+and once that says it is ready, in another, from the repository root:
+
+```bash
+backend/node_modules/.bin/wrangler pages dev dist --service API=paper-panda-api \
+  --local-protocol https --port 8788 --compatibility-date 2026-12-01
+```
+
+Open <https://localhost:8788/api/health> and accept the self-signed certificate. It should show
+`{"ok":true}`. The page's binding should be listed as `connected`.
+
+## Set up Cloudflare (once)
+
+Do **preview** first. Run these in `backend/`.
+
+```bash
+npx wrangler login
+npx wrangler d1 create paper-panda-preview      # and later: paper-panda, for production
+```
+
+Each prints a database ID. Put it and the site's address into the environment, then create the
+deploy configuration, the tables and the Worker:
+
+```bash
+export D1_DATABASE_ID=...                        # PowerShell: $env:D1_DATABASE_ID = "..."
+export ALLOWED_ORIGIN=https://login-development.paper-panda.pages.dev
+npm run config -- preview
+npx wrangler d1 migrations apply DB --remote -c wrangler.deploy.json --env preview
+npx wrangler deploy -c wrangler.deploy.json --env preview
+```
+
+`ALLOWED_ORIGIN` is the exact address players use: `https`, no path, no trailing slash. Check the
+preview address in the dashboard; it differs if the project's `pages.dev` name does.
+
+For production, repeat with `paper-panda`, its ID, the live address and `production`.
+`wrangler.deploy.json` is ignored by git.
+
+### Connect the Pages project
+
+In the dashboard: **Workers & Pages → paper-panda → Settings → Bindings → Add → Service binding**.
+Choose the environment, name the variable `API` and select the Worker:
+
+| Environment | Worker |
+|---|---|
+| Preview | `paper-panda-api-preview` |
+| Production | `paper-panda-api` |
+
+A binding takes effect at the next deployment. Until one exists, `/api/` answers 503 and the game is
+served as before.
+
+### Deploy a preview of the site
+
+**Actions → Deploy Browser Game to Cloudflare Pages → Run workflow**, choosing the branch. `main`
+is production; every other branch is a preview. A branch without this guard in its copy of the
+workflow still publishes to production, so check before choosing it.
+
+Then open `<preview address>/api/health`.
+
+## Secrets
+
+None are needed yet. Local ones go in `backend/.dev.vars` (ignored by git), deployed ones are set with
+`wrangler secret put`. Database IDs and addresses are not secrets, but stay out of the repository.

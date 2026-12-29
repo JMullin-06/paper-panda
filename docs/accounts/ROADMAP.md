@@ -16,11 +16,18 @@ phase keeps native and web builds working, adds tests, updates these documents a
 | 9 | End to end on Chromium, Firefox and WebKit; sanitizers; review of headers, cookies, logs and dependencies | Findings fixed |
 | 10 | Deploy migrations, Worker, then Pages; secrets; live HTTPS check; operations, backup and troubleshooting docs | Full acceptance cycle on the live site |
 
+## Progress
+
+- Phase 1: done.
+- Phase 2: code and local tests done. **Not complete** until the scrypt probe has succeeded on the
+  Free plan in production and been deleted. Phase 3 must not start before that.
+
 ## Needed from the repository owner
 
 | Before | What |
 |---|---|
-| Phase 2 | Cloudflare login, two D1 databases (preview, production), an API token with Workers and D1 edit rights |
+| Phase 2 | Cloudflare login to run the probe; the preview database and binding (SETUP.md) |
+| Phase 10 | The production database, and an API token with Workers and D1 edit rights for the workflow |
 | Phase 2 | If the probe fails: choose Workers Paid (about US$5 a month) or a weaker hash, with its risk explained |
 | Phase 4 | A web build baseline (ARCHITECTURE.md §14) |
 | Phase 5 | What to do about hosts without a backend (ARCHITECTURE.md §12) |

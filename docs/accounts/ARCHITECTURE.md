@@ -1,7 +1,7 @@
 # Accounts, login and cloud save: architecture
 
-Status: design only. Nothing described here is implemented yet. See [ROADMAP.md](ROADMAP.md),
-[API.md](API.md) and [SCHEMA.md](SCHEMA.md).
+Status: the backend foundation (Phase 2) exists. Accounts, screens and cloud save are still design.
+See [ROADMAP.md](ROADMAP.md), [API.md](API.md), [SCHEMA.md](SCHEMA.md) and [SETUP.md](SETUP.md).
 
 Audited on 29 December 2026 at commit `56e9365` (`login-development`, `main`, `hub-development` and
 `web-development` all pointed to it). Where this document and the code disagree, the code wins.
@@ -46,9 +46,9 @@ in production.
 
 These were not in the handoff and change later phases.
 
-1. **A manual deploy from any branch publishes to production.** `deploy-cloudflare.yml` hard-codes
-   `--branch=main`. Do not run it from `login-development`. Phase 2 makes the branch follow the ref
-   and guards production.
+1. **A manual deploy from any branch published to production** (`--branch=main` was hard-coded).
+   Fixed in Phase 2: the deployment follows the branch, so only `main` is production. Branches that
+   don't have the fix still behave the old way.
 2. **Static hosts would stop working.** `pages.yml` deploys to GitHub Pages, and `docs/WEB.md` covers
    Netlify and Vercel. None has a backend, so a mandatory login screen could never be passed. See §12.
 3. **SDL listens for keys on the whole window by default** (SDL 3.2.8,
@@ -91,6 +91,11 @@ Browser                                       Cloudflare
 | Conflicts | Optimistic revision; the player chooses; no merge | A stale write cannot win silently | Last write wins; automatic merge |
 | Persistence | Cookie for identity; IDBFS for cache and unsent changes, one folder per account | No credential on disk | One shared `save.json` |
 | Deploy | Existing workflow plus migrations and Worker deploy; separate preview database | Keeps the pipeline | New host |
+
+The Pages service binding is set in the dashboard, per environment, not in a committed Wrangler file
+for the Pages project. Such a file would take over the live project's settings, and a binding to a
+Worker that did not exist yet would break the current deployment. The Worker's own configuration is
+`backend/wrangler.jsonc`.
 
 The hashing choice depends on the Durable Object's longer CPU limit working on the Free plan.
 Cloudflare documents 30 s per request, but this is **not yet proven here**. Phase 2 measures it in
