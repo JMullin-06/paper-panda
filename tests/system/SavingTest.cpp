@@ -46,6 +46,16 @@ TEST_F(Saving, TheBrowserWritesUnsavedProgressSoon) {
     EXPECT_EQ(storage.commits, 1) << "nothing new to write";
 }
 
+TEST_F(Saving, TheBrowserWritesASettingImmediately) {
+    GameTestAccess g{dir / "save.json", platform::browserRules(), &storage};
+    g.key(SDL_SCANCODE_P);
+    g.click("Settings");
+    g.key(SDL_SCANCODE_LEFT);
+    EXPECT_EQ(storage.commits, 1);
+    EXPECT_FALSE(g.unsaved());
+    EXPECT_FLOAT_EQ(SaveFile(dir / "save.json").load().data.settings.masterVolume, 0.7f);
+}
+
 TEST_F(Saving, TheDesktopKeepsItsSavePoints) {
     GameTestAccess g{dir / "save.json", platform::desktopRules(), &storage};
     g.markUnsaved();
