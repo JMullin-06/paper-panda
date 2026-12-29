@@ -151,7 +151,9 @@ var Module = (function () {
     started = true;
     byId('loading').hidden = true;
     canvas.focus({ preventScroll: true });
-    // Runs main() inside this click, so the browser lets the game start its audio.
+    // Loading is over. While setStatus exists, Emscripten starts main() from a timer; without
+    // it, main() runs inside this click, so the browser lets the game start its audio.
+    delete Module.setStatus;
     removeRunDependency('pp-play');
   });
 

@@ -1,0 +1,75 @@
+const { test, expect } = require('@playwright/test');
+const game = require('./game');
+
+// Every test fails on a console error, an uncaught exception or a failed download.
+let problems;
+test.beforeEach(({ page }) => {
+  problems = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error') problems.push(message.text());
+  });
+  page.on('pageerror', (error) => problems.push(error.message));
+  page.on('response', (response) => {
+    if (response.status() >= 400) problems.push(`${response.status()} ${response.url()}`);
+  });
+});
+
+const savedVolume = async (page) => (await game.readSave(page))?.settings.masterVolume;
+
+test('loads, starts from Play and draws the game', async ({ page, browserName }) => {
+  await game.open(page);
+  await game.play(page);
+  await expect(page.locator('#error')).toBeHidden();
+  // A blank canvas compresses to almost nothing.
+  const picture = await page.locator('#canvas').screenshot();
+  expect(picture.length).toBeGreaterThan(10_000);
+  // Only Chromium: elsewhere this also depends on the machine having a sound device.
+  if (browserName === 'chromium') {
+    await expect.poll(() => page.evaluate(() => Module.SDL3?.audioContext?.state)).toBe('running');
+  }
+  expect(problems).toEqual([]);
+});
+
+// Audio is opened by main(), and the strictest browsers only allow that from inside a click.
+test('the game starts inside the Play click', async ({ page }) => {
+  await game.open(page);
+  const startedInClick = await page.evaluate(() => {
+    document.getElementById('play').click();
+    return Module.calledRun === true; // set by Emscripten as it calls main()
+  });
+  expect(startedInClick).toBe(true);
+});
+
+test('keyboard input changes a setting that survives a reload', async ({ page }) => {
+  await game.open(page);
+  await game.play(page);
+  await game.openSettings(page);
+  await game.press(page, 'ArrowLeft');
+  await expect.poll(() => savedVolume(page)).toBeCloseTo(0.7);
+
+  await page.reload();
+  await page.locator('#play').waitFor({ state: 'visible' });
+  await game.play(page);
+  await game.openSettings(page);
+  // One more step down from 70% shows that the game, not just the browser, kept the value.
+  await game.press(page, 'ArrowLeft');
+  await expect.poll(() => savedVolume(page)).toBeCloseTo(0.6);
+  expect(problems).toEqual([]);
+});
+
+test('walks to the boat and starts level 1', async ({ page }) => {
+  await game.open(page);
+  await game.play(page);
+  await game.startFirstLevel(page);
+  // Starting a level records it as the last one played.
+  await expect.poll(async () => (await game.readSave(page))?.progress.lastPlayed || '')
+    .not.toBe('');
+  expect(problems).toEqual([]);
+});
+
+test('says so when the game cannot be downloaded', async ({ page }) => {
+  await page.route('**/paperpanda.wasm', (route) => route.abort());
+  await page.goto('paperpanda.html');
+  await expect(page.locator('#error')).toBeVisible();
+  await expect(page.locator('#play')).toBeHidden();
+});

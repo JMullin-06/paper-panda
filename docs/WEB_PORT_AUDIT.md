@@ -385,3 +385,45 @@ network failure partway through a download; audible sound.
 - Pixel scaling set to Integer draws at 1x with a wide border while the game area is smaller
   than 1280x720.
 - The page hides SDL from fullscreen events. Recheck this when updating SDL.
+
+## Results: Phase 8 (December 28, 2026)
+
+### What changed
+
+- `tests/web/` has a Playwright smoke test and a profiler. See `TESTING.md`.
+- CI builds the web target and runs the smoke test. Firefox and WebKit may fail without failing
+  the workflow until they have passed there once. CI itself has not run yet.
+- Fixed: `main()` did not run inside the Play click, despite what Phase 7 recorded. Emscripten
+  starts it from a timer while `Module.setStatus` exists. The page now removes `setStatus` first.
+
+### Compatibility
+
+| | Chromium 1243 | Firefox 162 | WebKitGTK 2.52.6 | Safari | Edge |
+| --- | --- | --- | --- | --- | --- |
+| Load, Play, draw | Pass | Pass | Pass | Not tested | Not tested |
+| Keyboard; setting kept across reload | Pass | Pass | Pass | Not tested | Not tested |
+| Walk to boat, start level 1 | Pass | Pass | Pass | Not tested | Not tested |
+| Audio context running after Play | Pass | Pass | Pass | Not tested | Not tested |
+| Fullscreen button | Not rerun (Phase 7) | Pass | Pass | Not tested | Not tested |
+
+Chromium ran headless under Playwright. Firefox and WebKitGTK ran under Selenium on a virtual
+display and sound device. WebKitGTK shares Safari's engine but is not Safari.
+
+Nowhere tested: audible sound, combat, levels 2 to 5, mouse menus, a real tab switch, high-refresh
+or high-DPI displays.
+
+### Performance
+
+Chromium with software rendering on a 2-core Linux container. **Frame rates from it say nothing
+about real hardware**; the game's own cost per frame is the more useful figure.
+
+| Measure | Full speed | CPU slowed 4x |
+| --- | --- | --- |
+| Click Play to started | about 0.2 s | about 0.6 s |
+| Frame cost in level 1, median / 95th percentile | 0.3 / 0.5 ms | 1.4 / 5.4 ms |
+| Page ready at 10 Mbit/s | about 3.7 s | about 3.8 s |
+
+- Download: 4.1 MB uncompressed, 1.75 MB with gzip, 1.25 MB with Brotli. Serve it compressed
+  (Phase 9).
+- WebAssembly memory stayed at 17.4 MB through 21 visits to level 1. The JavaScript heap went from
+  2.7 to 3.0 MB.

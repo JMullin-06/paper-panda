@@ -1,0 +1,654 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 59ff938..24f5ce0 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -177,3 +177,78 @@ jobs:
+ 
+       - name: Confirm no test code was built
+         run: test ! -e build/tests
++
++  web-build:
++    name: web build
++    runs-on: ubuntu-24.04
++    steps:
++      - uses: actions/checkout@v4
++
++      - uses: emscripten-core/setup-emsdk@v16
++        with:
++          version: 4.0.9  # the version recorded in docs/WEB_PORT_AUDIT.md
++
++      - name: Install tools
++        run: |
++          sudo apt-get update
++          sudo apt-get install -y ninja-build
++
++      - name: Configure
++        run: emcmake cmake --preset web-release
++
++      - name: Build
++        run: cmake --build --preset web-release
++
++      - uses: actions/upload-artifact@v4
++        with:
++          name: web-build
++          path: |
++            build-web-release/paperpanda.*
++            build-web-release/shell.*
++          if-no-files-found: error
++
++  web-test:
++    name: web smoke test (${{ matrix.browser }})
++    needs: web-build
++    runs-on: ubuntu-24.04
++    # Only Chromium has been run through Playwright so far. Remove this line once the other
++    # two have passed here, so that they can fail the workflow.
++    continue-on-error: ${{ matrix.browser != 'chromium' }}
++    strategy:
++      fail-fast: false
++      matrix:
++        browser: [chromium, firefox, webkit]
++    defaults:
++      run:
++        working-directory: tests/web
++    steps:
++      - uses: actions/checkout@v4
++
++      - uses: actions/download-artifact@v4
++        with:
++          name: web-build
++          path: build-web-release
++
++      - uses: actions/setup-node@v4
++        with:
++          node-version: 22
++
++      - name: Install Playwright
++        run: |
++          npm ci
++          npx playwright install --with-deps ${{ matrix.browser }}
++
++      - name: Smoke test
++        # A virtual display: headless Firefox and WebKit may have no WebGL.
++        run: |
++          if [ "${{ matrix.browser }}" = chromium ]; then
++            npx playwright test --project=chromium
++          else
++            xvfb-run -a npx playwright test --project=${{ matrix.browser }} --headed
++          fi
++
++      - uses: actions/upload-artifact@v4
++        if: failure()
++        with:
++          name: playwright-report-${{ matrix.browser }}
++          path: tests/web/playwright-report
+diff --git a/.gitignore b/.gitignore
+index 5aaa92d..1ec8571 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -25,5 +25,10 @@ CMakeCache.txt
+ cmake_install.cmake
+ compile_commands.json
+ 
++# Browser tests
++node_modules/
++test-results/
++playwright-report/
++
+ # Personal CMake presets
+ CMakeUserPresets.json
+diff --git a/docs/TESTING.md b/docs/TESTING.md
+index 3866ee2..7afae63 100644
+--- a/docs/TESTING.md
++++ b/docs/TESTING.md
+@@ -24,6 +24,34 @@ test code; only the game and `paperpanda_core` are produced.
+ | Coverage | `-DPP_COVERAGE=ON`, run ctest, then `gcovr -r . --object-directory build --filter 'src/' --exclude-throw-branches --print-summary --html-details coverage.html` |
+ | Release + tests | `-DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON` |
+ 
++## Web build
++
++`tests/web/` drives the real page with key presses and reads the save back from IndexedDB. The game
++has no test hooks. Build the web version first (see `WEB_PORT_AUDIT.md`), then, with Node.js 20+:
++
++```bash
++cd tests/web
++npm ci
++npx playwright install chromium        # add firefox and webkit to run those too
++npx playwright test --project=chromium
++npm run profile                        # size, load, frame cost, memory; -- --cpu=4 slows the CPU
++```
++
++`PP_WEB_DIR` tests another build folder, and `PP_CHROMIUM` uses an installed Chromium.
++
++The walk to the boat is timed, not steered, so moving the boat or the HUB's starting spot, or
++changing walking speed, breaks "walks to the boat and starts level 1". The settings test expects
++Master volume to be first in the list and 80% on a new save.
++
++Check these by hand in Chrome, Edge, Firefox and Safari before a release:
++
++1. Sound is audible as soon as you press Play, and there is no crackle.
++2. Finish level 1, reload, and see that the coins and the unlocked level are still there.
++3. Fight with the arrow keys, diagonals included.
++4. Enter fullscreen, press Escape, and pause with P.
++5. Switch tabs during a level: it is paused when you return, with no key stuck.
++6. On a high-refresh display, the panda walks at the usual speed.
++
+ ## Architecture
+ 
+ ```
+diff --git a/docs/WEB_PORT_AUDIT.md b/docs/WEB_PORT_AUDIT.md
+index 346c958..c045ba6 100644
+--- a/docs/WEB_PORT_AUDIT.md
++++ b/docs/WEB_PORT_AUDIT.md
+@@ -385,3 +385,45 @@ network failure partway through a download; audible sound.
+ - Pixel scaling set to Integer draws at 1x with a wide border while the game area is smaller
+   than 1280x720.
+ - The page hides SDL from fullscreen events. Recheck this when updating SDL.
++
++## Results: Phase 8 (December 28, 2026)
++
++### What changed
++
++- `tests/web/` has a Playwright smoke test and a profiler. See `TESTING.md`.
++- CI builds the web target and runs the smoke test. Firefox and WebKit may fail without failing
++  the workflow until they have passed there once. CI itself has not run yet.
++- Fixed: `main()` did not run inside the Play click, despite what Phase 7 recorded. Emscripten
++  starts it from a timer while `Module.setStatus` exists. The page now removes `setStatus` first.
++
++### Compatibility
++
++| | Chromium 1243 | Firefox 162 | WebKitGTK 2.52.6 | Safari | Edge |
++| --- | --- | --- | --- | --- | --- |
++| Load, Play, draw | Pass | Pass | Pass | Not tested | Not tested |
++| Keyboard; setting kept across reload | Pass | Pass | Pass | Not tested | Not tested |
++| Walk to boat, start level 1 | Pass | Pass | Pass | Not tested | Not tested |
++| Audio context running after Play | Pass | Pass | Pass | Not tested | Not tested |
++| Fullscreen button | Not rerun (Phase 7) | Pass | Pass | Not tested | Not tested |
++
++Chromium ran headless under Playwright. Firefox and WebKitGTK ran under Selenium on a virtual
++display and sound device. WebKitGTK shares Safari's engine but is not Safari.
++
++Nowhere tested: audible sound, combat, levels 2 to 5, mouse menus, a real tab switch, high-refresh
++or high-DPI displays.
++
++### Performance
++
++Chromium with software rendering on a 2-core Linux container. **Frame rates from it say nothing
++about real hardware**; the game's own cost per frame is the more useful figure.
++
++| Measure | Full speed | CPU slowed 4x |
++| --- | --- | --- |
++| Click Play to started | about 0.2 s | about 0.6 s |
++| Frame cost in level 1, median / 95th percentile | 0.3 / 0.5 ms | 1.4 / 5.4 ms |
++| Page ready at 10 Mbit/s | about 3.7 s | about 3.8 s |
++
++- Download: 4.1 MB uncompressed, 1.75 MB with gzip, 1.25 MB with Brotli. Serve it compressed
++  (Phase 9).
++- WebAssembly memory stayed at 17.4 MB through 21 visits to level 1. The JavaScript heap went from
++  2.7 to 3.0 MB.
+diff --git a/tests/web/game.js b/tests/web/game.js
+new file mode 100644
+index 0000000..49089cb
+--- /dev/null
++++ b/tests/web/game.js
+@@ -0,0 +1,66 @@
++// Drives the page the way a player does. Nothing here needs a hook inside the game.
++
++// Long enough for the game to see a press on a slow, software-rendered browser.
++const HOLD_MS = 120;
++const SETTLE_MS = 400;
++
++async function open(page) {
++  await page.goto('paperpanda.html');
++  await page.locator('#play').waitFor({ state: 'visible', timeout: 60_000 });
++}
++
++async function play(page) {
++  await page.locator('#play').click();
++  await page.locator('#loading').waitFor({ state: 'hidden' });
++  await page.waitForTimeout(1500); // the first frames
++}
++
++async function press(page, ...keys) {
++  for (const key of keys) {
++    await page.keyboard.press(key, { delay: HOLD_MS });
++    await page.waitForTimeout(SETTLE_MS);
++  }
++}
++
++async function hold(page, key, milliseconds) {
++  await page.keyboard.down(key);
++  await page.waitForTimeout(milliseconds);
++  await page.keyboard.up(key);
++  await page.waitForTimeout(150);
++}
++
++// HUB pause menu -> Settings, with Master volume (the first row, 80% on a new save) selected.
++async function openSettings(page) {
++  await press(page, 'p', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter');
++}
++
++// From the HUB's starting spot to the boat, then map -> level select -> level 1. The walk is
++// timed: the panda moves at a fixed speed, and the boat can be used from a little way off.
++async function startFirstLevel(page) {
++  await hold(page, 'a', 770);
++  await hold(page, 'w', 690);
++  await hold(page, 'a', 2980);
++  await press(page, 'e', 'Enter', 'Enter');
++  await page.waitForTimeout(1000);
++}
++
++// The save file as stored in IndexedDB, parsed, or null if there is none yet.
++function readSave(page) {
++  return page.evaluate(() => new Promise((resolve, reject) => {
++    const opening = indexedDB.open('/libsdl');
++    opening.onerror = () => reject(opening.error);
++    opening.onsuccess = () => {
++      const database = opening.result;
++      const files = database.transaction('FILE_DATA').objectStore('FILE_DATA');
++      const reading = files.get('/libsdl/PaperPanda/PaperPanda/save.json');
++      reading.onerror = () => reject(reading.error);
++      reading.onsuccess = () => {
++        database.close();
++        const file = reading.result;
++        resolve(file ? JSON.parse(new TextDecoder().decode(file.contents)) : null);
++      };
++    };
++  }));
++}
++
++module.exports = { open, play, press, hold, openSettings, startFirstLevel, readSave };
+diff --git a/tests/web/package-lock.json b/tests/web/package-lock.json
+new file mode 100644
+index 0000000..9098d90
+--- /dev/null
++++ b/tests/web/package-lock.json
+@@ -0,0 +1,58 @@
++{
++  "name": "paper-panda-web-tests",
++  "lockfileVersion": 3,
++  "requires": true,
++  "packages": {
++    "": {
++      "name": "paper-panda-web-tests",
++      "devDependencies": {
++        "@playwright/test": "1.63.0"
++      }
++    },
++    "node_modules/@playwright/test": {
++      "version": "1.63.0",
++      "resolved": "https://registry.npmjs.org/@playwright/test/-/test-1.63.0.tgz",
++      "integrity": "sha512-oxMK4vllB9RK5NQ2l1pq1IfOf2AvnEuj/vYGDj0H2nMtmtZpKtCwt/l00GEO6xjGfpBNAvjovvYdCm50dRQkpQ==",
++      "dev": true,
++      "license": "Apache-2.0",
++      "dependencies": {
++        "playwright": "1.63.0"
++      },
++      "bin": {
++        "playwright": "cli.js"
++      },
++      "engines": {
++        "node": ">=20"
++      }
++    },
++    "node_modules/playwright": {
++      "version": "1.63.0",
++      "resolved": "https://registry.npmjs.org/playwright/-/playwright-1.63.0.tgz",
++      "integrity": "sha512-+7ziBLidS4NaNCdt57SUDT+wYmmd5fmiQejUic/kb+YsYSCPyOOE9sebzMjNmQrsnNpDJqd4WHvV/8lfKfUDUg==",
++      "dev": true,
++      "license": "Apache-2.0",
++      "dependencies": {
++        "playwright-core": "1.63.0"
++      },
++      "bin": {
++        "playwright": "cli.js"
++      },
++      "engines": {
++        "node": ">=20"
++      }
++    },
++    "node_modules/playwright-core": {
++      "version": "1.63.0",
++      "resolved": "https://registry.npmjs.org/playwright-core/-/playwright-core-1.63.0.tgz",
++      "integrity": "sha512-rYCsBF/M5HjUch52bbtVONEFjv6Xu8sm8h72dNlR5bzIE1fvC/bxgspzkjSfU+MweEMmPM8KJebG6nnyxo5mCg==",
++      "dev": true,
++      "license": "Apache-2.0",
++      "bin": {
++        "playwright-core": "cli.js"
++      },
++      "engines": {
++        "node": ">=20"
++      }
++    }
++  }
++}
+diff --git a/tests/web/package.json b/tests/web/package.json
+new file mode 100644
+index 0000000..a9b34a4
+--- /dev/null
++++ b/tests/web/package.json
+@@ -0,0 +1,12 @@
++{
++  "name": "paper-panda-web-tests",
++  "private": true,
++  "description": "Browser smoke test and profiler for the web build.",
++  "scripts": {
++    "test": "playwright test",
++    "profile": "node profile.js"
++  },
++  "devDependencies": {
++    "@playwright/test": "1.63.0"
++  }
++}
+diff --git a/tests/web/playwright.config.js b/tests/web/playwright.config.js
+new file mode 100644
+index 0000000..276fb43
+--- /dev/null
++++ b/tests/web/playwright.config.js
+@@ -0,0 +1,29 @@
++const { defineConfig, devices } = require('@playwright/test');
++
++const port = 8123;
++// Point at an already installed Chromium instead of the one Playwright downloads.
++const launchOptions = process.env.PP_CHROMIUM ? { executablePath: process.env.PP_CHROMIUM } : {};
++
++module.exports = defineConfig({
++  testDir: '.',
++  timeout: 120_000,
++  expect: { timeout: 15_000 },
++  workers: 1, // the game is timed: two at once slow each other down
++  forbidOnly: !!process.env.CI,
++  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
++  use: {
++    baseURL: `http://127.0.0.1:${port}/game/`,
++    viewport: { width: 1280, height: 800 },
++    trace: 'retain-on-failure',
++  },
++  webServer: {
++    command: `node serve.js ${port}`,
++    url: `http://127.0.0.1:${port}/game/paperpanda.html`,
++    reuseExistingServer: !process.env.CI,
++  },
++  projects: [
++    { name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, launchOptions } },
++    { name: 'firefox', use: { ...devices['Desktop Firefox'], viewport: { width: 1280, height: 800 } } },
++    { name: 'webkit', use: { ...devices['Desktop Safari'], viewport: { width: 1280, height: 800 } } },
++  ],
++});
+diff --git a/tests/web/profile.js b/tests/web/profile.js
+new file mode 100644
+index 0000000..88a274c
+--- /dev/null
++++ b/tests/web/profile.js
+@@ -0,0 +1,133 @@
++// Measures the web build in Chromium: download size, load time, the cost of a frame and memory.
++// Usage: npm run profile [-- --cpu=4]   (--cpu slows the processor that many times)
++// The figures depend on the machine. Compare runs from the same one; nothing here passes or fails.
++const fs = require('fs');
++const path = require('path');
++const zlib = require('zlib');
++const { chromium } = require('@playwright/test');
++const { serve, root } = require('./serve');
++const game = require('./game');
++
++const cpu = Number((process.argv.find((a) => a.startsWith('--cpu=')) || '=1').split('=')[1]);
++const FILES = ['paperpanda.html', 'shell.css', 'shell.js', 'paperpanda.js', 'paperpanda.wasm',
++  'paperpanda.data'];
++const kb = (bytes) => Math.round(bytes / 1024);
++const mb = (bytes) => +(bytes / 1024 / 1024).toFixed(1);
++
++// Runs in the page before its own scripts: times every animation frame callback and keeps hold
++// of the game's WebAssembly memory.
++function instrument() {
++  window.ppFrames = [];
++  const request = window.requestAnimationFrame.bind(window);
++  window.requestAnimationFrame = (callback) => request((time) => {
++    const start = performance.now();
++    callback(time);
++    window.ppFrames.push({ at: start, cost: performance.now() - start });
++  });
++  for (const name of ['instantiate', 'instantiateStreaming']) {
++    const original = WebAssembly[name];
++    WebAssembly[name] = (...args) => original(...args).then((result) => {
++      for (const value of Object.values((result.instance || result).exports)) {
++        if (value instanceof WebAssembly.Memory) window.ppMemory = value;
++      }
++      return result;
++    });
++  }
++}
++
++async function frames(page, scene, milliseconds = 5000) {
++  await page.evaluate(() => { window.ppFrames.length = 0; });
++  await page.waitForTimeout(milliseconds);
++  const list = await page.evaluate(() => window.ppFrames);
++  const cost = list.map((f) => f.cost).sort((a, b) => a - b);
++  const at = (fraction) => +cost[Math.floor(fraction * (cost.length - 1))].toFixed(1);
++  const seconds = (list[list.length - 1].at - list[0].at) / 1000;
++  return { scene, fps: +((list.length - 1) / seconds).toFixed(1), medianMs: at(0.5), p95Ms: at(0.95),
++    worstMs: at(1) };
++}
++
++async function memory(page, session, when) {
++  await session.send('HeapProfiler.collectGarbage');
++  const { metrics } = await session.send('Performance.getMetrics');
++  return { when, wasmMB: mb(await page.evaluate(() => window.ppMemory.buffer.byteLength)),
++    jsHeapMB: mb(metrics.find((m) => m.name === 'JSHeapUsedSize').value) };
++}
++
++async function newPage(browser, base) {
++  const page = await browser.newPage({ baseURL: base, viewport: { width: 1280, height: 800 } });
++  await page.addInitScript(instrument);
++  const session = await page.context().newCDPSession(page);
++  await session.send('Performance.enable');
++  await session.send('Emulation.setCPUThrottlingRate', { rate: cpu });
++  return { page, session };
++}
++
++(async () => {
++  console.log('Download size (KB)');
++  console.table(FILES.map((name) => {
++    const bytes = fs.readFileSync(path.join(root, name));
++    return { file: name, raw: kb(bytes.length), gzip: kb(zlib.gzipSync(bytes).length),
++      brotli: kb(zlib.brotliCompressSync(bytes).length) };
++  }));
++
++  const server = await serve(0);
++  const base = `http://127.0.0.1:${server.address().port}/game/`;
++  const browser = await chromium.launch(
++    process.env.PP_CHROMIUM ? { executablePath: process.env.PP_CHROMIUM } : {});
++
++  const load = [];
++  for (const network of ['local', '10 Mbit/s, 40 ms']) {
++    const { page, session } = await newPage(browser, base);
++    if (network !== 'local') {
++      await session.send('Network.enable');
++      await session.send('Network.emulateNetworkConditions', { offline: false, latency: 40,
++        downloadThroughput: 10e6 / 8, uploadThroughput: 10e6 / 8 });
++    }
++    const start = Date.now();
++    await game.open(page);
++    const ready = Date.now() - start;
++    // main() runs inside the Play click, so this is how long the page is busy starting.
++    const startup = await page.evaluate(() => {
++      const before = performance.now();
++      document.getElementById('play').click();
++      return Math.round(performance.now() - before);
++    });
++    load.push({ network, untilPlayMs: ready, startupMs: startup });
++    await page.close();
++  }
++  console.log(`Load (CPU slowed ${cpu}x; files are served uncompressed)`);
++  console.table(load);
++
++  const { page, session } = await newPage(browser, base);
++  await game.open(page);
++  await game.play(page);
++  const scenes = [await frames(page, 'HUB')];
++  const usage = [await memory(page, session, 'HUB')];
++  await game.startFirstLevel(page);
++  scenes.push(await frames(page, 'level 1'));
++  usage.push(await memory(page, session, 'level 1, first time'));
++  await game.press(page, 'p');
++  scenes.push(await frames(page, 'pause menu'));
++  // Return to HUB (the panda stays by the boat), then in and out again, to show up leaks.
++  const leave = ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter'];
++  await game.press(page, ...leave);
++  for (let visit = 2; visit <= 21; visit++) {
++    await game.press(page, 'e', 'Enter', 'Enter');
++    await page.waitForTimeout(500);
++    if (visit % 10 === 1) usage.push(await memory(page, session, `level 1, visit ${visit}`));
++    await game.press(page, 'p', ...leave);
++  }
++
++  console.log('Frames (cost is the game\'s own work in each animation frame)');
++  console.table(scenes);
++  console.log('Memory');
++  console.table(usage);
++  const save = await game.readSave(page);
++  if (!save || !save.progress.lastPlayed) throw new Error('No level was started: figures are wrong');
++
++  await browser.close();
++  server.close();
++})().catch((error) => {
++  console.error(error);
++  process.exit(1);
++});
+diff --git a/tests/web/serve.js b/tests/web/serve.js
+new file mode 100644
+index 0000000..0e99fa9
+--- /dev/null
++++ b/tests/web/serve.js
+@@ -0,0 +1,37 @@
++// Serves the web build under /game/, a subpath, so anything that assumes the site root fails.
++// Usage: node serve.js [port]. PP_WEB_DIR picks the folder (default: build-web-release).
++const fs = require('fs');
++const http = require('http');
++const path = require('path');
++
++const root = path.resolve(process.env.PP_WEB_DIR || path.join(__dirname, '../../build-web-release'));
++const types = {
++  '.html': 'text/html; charset=utf-8',
++  '.js': 'text/javascript',
++  '.css': 'text/css',
++  '.wasm': 'application/wasm',
++};
++
++function serve(port) {
++  if (!fs.existsSync(path.join(root, 'paperpanda.html'))) {
++    throw new Error(`No web build in ${root}. See docs/TESTING.md.`);
++  }
++  const server = http.createServer((request, response) => {
++    const url = request.url.split('?')[0];
++    const file = path.join(root, path.basename(url));
++    if (!url.startsWith('/game/') || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
++      response.writeHead(404);
++      response.end();
++      return;
++    }
++    response.writeHead(200, {
++      'Content-Type': types[path.extname(file)] || 'application/octet-stream',
++      'Content-Length': fs.statSync(file).size,
++    });
++    fs.createReadStream(file).pipe(response);
++  });
++  return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server)));
++}
++
++module.exports = { serve, root };
++if (require.main === module) serve(Number(process.argv[2]) || 8123);
+diff --git a/tests/web/smoke.spec.js b/tests/web/smoke.spec.js
+new file mode 100644
+index 0000000..2366224
+--- /dev/null
++++ b/tests/web/smoke.spec.js
+@@ -0,0 +1,75 @@
++const { test, expect } = require('@playwright/test');
++const game = require('./game');
++
++// Every test fails on a console error, an uncaught exception or a failed download.
++let problems;
++test.beforeEach(({ page }) => {
++  problems = [];
++  page.on('console', (message) => {
++    if (message.type() === 'error') problems.push(message.text());
++  });
++  page.on('pageerror', (error) => problems.push(error.message));
++  page.on('response', (response) => {
++    if (response.status() >= 400) problems.push(`${response.status()} ${response.url()}`);
++  });
++});
++
++const savedVolume = async (page) => (await game.readSave(page))?.settings.masterVolume;
++
++test('loads, starts from Play and draws the game', async ({ page, browserName }) => {
++  await game.open(page);
++  await game.play(page);
++  await expect(page.locator('#error')).toBeHidden();
++  // A blank canvas compresses to almost nothing.
++  const picture = await page.locator('#canvas').screenshot();
++  expect(picture.length).toBeGreaterThan(10_000);
++  // Only Chromium: elsewhere this also depends on the machine having a sound device.
++  if (browserName === 'chromium') {
++    await expect.poll(() => page.evaluate(() => Module.SDL3?.audioContext?.state)).toBe('running');
++  }
++  expect(problems).toEqual([]);
++});
++
++// Audio is opened by main(), and the strictest browsers only allow that from inside a click.
++test('the game starts inside the Play click', async ({ page }) => {
++  await game.open(page);
++  const startedInClick = await page.evaluate(() => {
++    document.getElementById('play').click();
++    return Module.calledRun === true; // set by Emscripten as it calls main()
++  });
++  expect(startedInClick).toBe(true);
++});
++
++test('keyboard input changes a setting that survives a reload', async ({ page }) => {
++  await game.open(page);
++  await game.play(page);
++  await game.openSettings(page);
++  await game.press(page, 'ArrowLeft');
++  await expect.poll(() => savedVolume(page)).toBeCloseTo(0.7);
++
++  await page.reload();
++  await page.locator('#play').waitFor({ state: 'visible' });
++  await game.play(page);
++  await game.openSettings(page);
++  // One more step down from 70% shows that the game, not just the browser, kept the value.
++  await game.press(page, 'ArrowLeft');
++  await expect.poll(() => savedVolume(page)).toBeCloseTo(0.6);
++  expect(problems).toEqual([]);
++});
++
++test('walks to the boat and starts level 1', async ({ page }) => {
++  await game.open(page);
++  await game.play(page);
++  await game.startFirstLevel(page);
++  // Starting a level records it as the last one played.
++  await expect.poll(async () => (await game.readSave(page))?.progress.lastPlayed || '')
++    .not.toBe('');
++  expect(problems).toEqual([]);
++});
++
++test('says so when the game cannot be downloaded', async ({ page }) => {
++  await page.route('**/paperpanda.wasm', (route) => route.abort());
++  await page.goto('paperpanda.html');
++  await expect(page.locator('#error')).toBeVisible();
++  await expect(page.locator('#play')).toBeHidden();
++});
+diff --git a/web/shell.js b/web/shell.js
+index 118b9d7..d719237 100644
+--- a/web/shell.js
++++ b/web/shell.js
+@@ -151,7 +151,9 @@ var Module = (function () {
+     started = true;
+     byId('loading').hidden = true;
+     canvas.focus({ preventScroll: true });
+-    // Runs main() inside this click, so the browser lets the game start its audio.
++    // Loading is over. While setStatus exists, Emscripten starts main() from a timer; without
++    // it, main() runs inside this click, so the browser lets the game start its audio.
++    delete Module.setStatus;
+     removeRunDependency('pp-play');
+   });
+ 

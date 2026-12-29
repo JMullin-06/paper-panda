@@ -1,0 +1,12 @@
+{
+  "name": "paper-panda-web-tests",
+  "private": true,
+  "description": "Browser smoke test and profiler for the web build.",
+  "scripts": {
+    "test": "playwright test",
+    "profile": "node profile.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}

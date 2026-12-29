@@ -177,3 +177,78 @@ jobs:
 
       - name: Confirm no test code was built
         run: test ! -e build/tests
+
+  web-build:
+    name: web build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: emscripten-core/setup-emsdk@v16
+        with:
+          version: 4.0.9  # the version recorded in docs/WEB_PORT_AUDIT.md
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+
+      - name: Configure
+        run: emcmake cmake --preset web-release
+
+      - name: Build
+        run: cmake --build --preset web-release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-build
+          path: |
+            build-web-release/paperpanda.*
+            build-web-release/shell.*
+          if-no-files-found: error
+
+  web-test:
+    name: web smoke test (${{ matrix.browser }})
+    needs: web-build
+    runs-on: ubuntu-24.04
+    # Only Chromium has been run through Playwright so far. Remove this line once the other
+    # two have passed here, so that they can fail the workflow.
+    continue-on-error: ${{ matrix.browser != 'chromium' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    defaults:
+      run:
+        working-directory: tests/web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-build
+          path: build-web-release
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Playwright
+        run: |
+          npm ci
+          npx playwright install --with-deps ${{ matrix.browser }}
+
+      - name: Smoke test
+        # A virtual display: headless Firefox and WebKit may have no WebGL.
+        run: |
+          if [ "${{ matrix.browser }}" = chromium ]; then
+            npx playwright test --project=chromium
+          else
+            xvfb-run -a npx playwright test --project=${{ matrix.browser }} --headed
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-${{ matrix.browser }}
+          path: tests/web/playwright-report
