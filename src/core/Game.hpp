@@ -45,7 +45,9 @@ class Game {
 
     // `savePath` empty: the per-user save file. Tests pass their own so it is never touched.
     // `rules`: this build's, unless a test asks for another platform's.
-    explicit Game(std::filesystem::path savePath = {}, platform::Rules rules = platform::rules());
+    // `storage`: where saves are kept, this build's if null. It must outlive the game.
+    explicit Game(std::filesystem::path savePath = {}, platform::Rules rules = platform::rules(),
+                  SaveStorage* storage = nullptr);
     ~Game();
     Game(const Game&) = delete;
     Game& operator=(const Game&) = delete;
@@ -55,7 +57,9 @@ class Game {
     // One frame: input, however many fixed updates are due, then drawing. False once the player
     // has quit. The browser build calls this once per animation frame.
     bool tick();
-    // Writes anything unsaved. Call after the last tick().
+    // Writes anything unsaved now.
+    void flush();
+    // Call after the last tick().
     void shutdown();
 
   private:
@@ -136,6 +140,8 @@ class Game {
     void activatePause(screens::PauseAction action);
     void startNewGame();
     bool saveGame(); // false (and a toast) on failure
+    void updateSaving(float dt); // autosave, and failures reported late
+    void showSaveFailure();
     void applySettings();
     void applyAudioSettings();
     void updateAudio();
@@ -187,9 +193,11 @@ class Game {
     ItemDatabase items_;
     std::string toastMessage_;
     ProgressState progress_;
+    SaveStorage& storage_;
     SaveFile save_;
     Settings settings_;
     bool saveDirty_ = false; // something changed since the last write
+    float unsavedTime_ = 0.f; // how long it has been waiting
     AudioManager audio_;
     bool musicDucked_ = false;
     float hitStop_ = 0.f; // remaining impact freeze (seconds)

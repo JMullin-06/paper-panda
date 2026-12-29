@@ -21,9 +21,10 @@ struct GameTestAccess {
     using State = Game::State;
 
     explicit GameTestAccess(const std::filesystem::path& save,
-                            platform::Rules rules = platform::desktopRules()) {
+                            platform::Rules rules = platform::desktopRules(),
+                            SaveStorage* storage = nullptr) {
         std::filesystem::current_path(test::assetPath("").parent_path().parent_path());
-        game = std::make_unique<Game>(save, rules);
+        game = std::make_unique<Game>(save, rules, storage);
         tick(); // swallow the window's start-up events
     }
 
@@ -212,6 +213,10 @@ struct GameTestAccess {
     Settings& settings() { return game->settings_; }
     InputManager& input() { return game->input_; }
     void save() { game->saveGame(); }
+    void flush() { game->flush(); }
+    bool unsaved() const { return game->saveDirty_; }
+    void markUnsaved() { game->saveDirty_ = true; }
+    std::string toast() const { return game->toastTime_ > 0.f ? game->toastMessage_ : ""; }
 
     // --- focus, visibility and platform rules ---
     void windowEvent(Uint32 type) {

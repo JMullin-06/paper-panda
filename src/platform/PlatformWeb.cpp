@@ -11,6 +11,26 @@
 namespace pp::platform {
 namespace {
 
+// web/pre.js loads the saves before main() and does the syncing.
+EM_JS(int, savesReadable, (), { return Module['ppSaves'].readable ? 1 : 0; });
+EM_JS(void, commitSaves, (), { Module['ppSaves'].commit(); });
+EM_JS(int, takeSaveFailure, (), { return Module['ppSaves'].takeFailure() ? 1 : 0; });
+
+class BrowserStorage : public SaveStorage {
+  public:
+    bool readable() const override { return savesReadable() != 0; }
+    void commit() override { commitSaves(); }
+    bool takeFailure() override { return takeSaveFailure() != 0; }
+};
+
+// Closing a tab ends the program without warning. Being hidden is the last reliable notice.
+EM_JS(void, installSaveFlush, (), {
+    document.addEventListener('visibilitychange', function() {
+        if (document.visibilityState === 'hidden') _ppFlushSaves();
+    });
+    window.addEventListener('pagehide', function() { _ppFlushSaves(); });
+});
+
 // Outlives main(), which returns as soon as the frame callback is registered.
 std::unique_ptr<Game> game;
 
@@ -59,11 +79,26 @@ void frame() {
 
 } // namespace
 
+// Called from the page. No frames run in a hidden tab, so this can't wait for the next one.
+extern "C" EMSCRIPTEN_KEEPALIVE void ppFlushSaves() {
+    if (!game) return;
+    try {
+        game->flush();
+    } catch (const std::exception& e) {
+        fail(e.what());
+    }
+}
+
 Rules rules() { return browserRules(); }
 
 bool canQuit() { return false; }
 
 bool audioUsable() { return canCreateAudioContext() != 0; }
+
+SaveStorage& saveStorage() {
+    static BrowserStorage storage;
+    return storage;
+}
 
 int runGame() {
     try {
@@ -73,6 +108,7 @@ int runGame() {
         return 1;
     }
     installAudioUnlock();
+    installSaveFlush();
     // 0 fps: follow the display. false: return normally instead of unwinding the stack.
     emscripten_set_main_loop(frame, 0, false);
     return 0;

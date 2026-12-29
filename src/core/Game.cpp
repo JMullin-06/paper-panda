@@ -68,7 +68,8 @@ float hitStopFor(Sfx s) {
 }
 }  // namespace
 
-Game::Game(std::filesystem::path savePath, platform::Rules rules) : rules_(rules) {
+Game::Game(std::filesystem::path savePath, platform::Rules rules, SaveStorage* storage)
+    : rules_(rules), storage_(storage ? *storage : platform::saveStorage()) {
   if (!SDL_Init(SDL_INIT_VIDEO)) {
     throw std::runtime_error(std::string("SDL_Init failed: ") + SDL_GetError());
   }
@@ -118,7 +119,7 @@ Game::Game(std::filesystem::path savePath, platform::Rules rules) : rules_(rules
   }
   hub_ = std::make_unique<hub::HubSession>(*renderer_, kHubMapPath);
 
-  save_ = SaveFile(savePath.empty() ? SaveFile::defaultPath() : std::move(savePath));
+  save_ = SaveFile(savePath.empty() ? SaveFile::defaultPath() : std::move(savePath), &storage_);
   std::printf("Save file: %s\n", save_.path().string().c_str());  // information, not an error
   const SaveFile::LoadResult loaded = save_.load();
   if (loaded.status == SaveFile::LoadStatus::Loaded ||
@@ -135,15 +136,18 @@ Game::Game(std::filesystem::path savePath, platform::Rules rules) : rules_(rules
     }
     input_.applySavedBindings(bindings);
   }
-  if (!loaded.message.empty()) {
-    menuMessage_ = loaded.message;
+  // Storage that can't be read matters more than anything the files said.
+  const std::string notice =
+      storage_.readable() ? loaded.message : "Can't reach your saves - progress won't be kept";
+  if (!notice.empty()) {
+    menuMessage_ = notice;
     messageTime_ = 8.f;
   }
   applyCosmetic();
   rememberMapPieces();
   applySettings();
-  if (!loaded.message.empty()) {  // e.g. a recovered save: say so where the game starts
-    toastMessage_ = loaded.message;
+  if (!notice.empty()) {  // e.g. a recovered save: say so where the game starts
+    toastMessage_ = notice;
     toastTime_ = 8.f;
   }
   enterHub();
@@ -224,10 +228,37 @@ bool Game::saveGame() {
     return true;
   } catch (const std::exception& e) {
     std::fprintf(stderr, "Could not save: %s\n", e.what());
-    toastMessage_ = "COULD NOT SAVE (see console)";
-    toastTime_ = 4.f;
+    showSaveFailure();
     return false;
   }
+}
+
+void Game::showSaveFailure() {
+  toastMessage_ = "COULD NOT SAVE (see console)";
+  toastTime_ = 4.f;
+  menuMessage_ = toastMessage_;  // menus show this one instead
+  messageTime_ = 4.f;
+}
+
+void Game::updateSaving(float dt) {
+  if (storage_.takeFailure()) {
+    saveDirty_ = true;  // try again
+    unsavedTime_ = 0.f;
+    showSaveFailure();
+  }
+  if (!saveDirty_ || rules_.autosaveSeconds <= 0.f) {
+    unsavedTime_ = 0.f;
+    return;
+  }
+  unsavedTime_ += dt;
+  if (unsavedTime_ >= rules_.autosaveSeconds) {
+    unsavedTime_ = 0.f;  // also after a failure, so it isn't retried every frame
+    saveGame();
+  }
+}
+
+void Game::flush() {
+  if (saveDirty_) saveGame();
 }
 
 void Game::openPause(screens::PauseAction focus) {
@@ -897,7 +928,7 @@ bool Game::tick() {
 }
 
 void Game::shutdown() {
-  if (saveDirty_) saveGame();
+  flush();
 }
 
 void Game::handleEvents() {
@@ -986,6 +1017,7 @@ void Game::update(float dt) {
   uiTime_ += dt;
   toastTime_ = std::max(0.f, toastTime_ - dt);
   messageTime_ = std::max(0.f, messageTime_ - dt);
+  updateSaving(dt);
   updateAudio();
   if (state_ != State::Playing) clearHitStop();
 

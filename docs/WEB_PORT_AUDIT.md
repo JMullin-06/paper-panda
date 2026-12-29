@@ -300,3 +300,46 @@ autoplay rule simulated above), Edge and physical audio hardware were not tried.
 - Music keeps playing while the tab is hidden.
 - The resume code uses SDL's internal `Module.SDL3.audioContext`. Check it when updating SDL.
 - The browser warns that `ScriptProcessorNode`, which SDL uses, is deprecated.
+
+## Results: Phase 6 (December 28, 2026)
+
+### What changed
+
+- `web/pre.js` mounts IndexedDB storage (IDBFS) at `/libsdl`, reads it before `main()`, and queues
+  writes so only one sync runs at a time.
+- `SaveStorage` is the one interface between saving and where saves are kept. `SaveFile` calls it
+  after it writes, archives or moves a file. On the desktop it does nothing.
+- In the browser, unsaved progress is written after 2 seconds, and at once when the tab is hidden.
+  The desktop keeps its old save points.
+- If browser storage can't be read (or has not answered after 10 seconds), the game says so, still
+  runs, and never writes to storage. A failed write shows a message and is retried.
+- The save format and the desktop save path are unchanged.
+
+### Evidence
+
+- Native GCC Debug: 510 of 510 tests (12 new).
+- Web release build with Emscripten 4.0.9 and Binaryen 123, run in headless Chromium:
+  - A changed setting survived a reload and a new browser process. A planted save with coins,
+    unlocks, levels, checkpoint, relics, map piece, upgrades, cosmetic, settings and a binding
+    kept every value through a load and a rewrite. A version 1 save loaded.
+  - A damaged save was recovered from its backup. With both damaged, both were kept for inspection.
+  - With `open` throwing, no IndexedDB, `open` never answering and reads failing, the game started
+    and the stored save was unchanged afterwards.
+  - A simulated quota error showed the message, and the save was written once storage worked again.
+  - Progress survived closing the tab 3 seconds after a change, or 0.5 seconds after a simulated
+    hidden-tab event. A temporary test hook supplied the progress.
+
+### Not verified
+
+Firefox, Safari and Edge; real private-browsing modes; a real tab switch or a real tab close by
+hand; progress earned by playing a level in the browser.
+
+### Known limits
+
+- **A tab closed, reloaded or navigated away right after a change loses that change.** This
+  happened in every such trial, because the write to IndexedDB had no time to finish. The autosave
+  delay keeps the window to about 2 seconds.
+- Two tabs of the game overwrite each other's progress: the last one to save wins.
+- The browser can clear site storage, and private windows drop it when closed.
+- The database is named `/libsdl`, so other Emscripten SDL games on the same origin share it.
+- A desktop save can't be imported into the browser.

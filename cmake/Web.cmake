@@ -18,7 +18,12 @@ function(pp_configure_web_executable target)
   # The page around the canvas. It decides how big the game is; the game follows.
   set(shell "${PROJECT_SOURCE_DIR}/web/shell.html")
 
+  # Loads the saved files from browser storage before the game starts, and writes them back.
+  set(pre_js "${PROJECT_SOURCE_DIR}/web/pre.js")
+
   target_link_options(${target} PRIVATE
+    -lidbfs.js
+    "SHELL:--pre-js \"${pre_js}\""
     "SHELL:--shell-file \"${shell}\""
     "SHELL:--preload-file \"${asset_dir}@/assets\""
     "SHELL:--exclude-file \"*.DS_Store\""
@@ -33,5 +38,5 @@ function(pp_configure_web_executable target)
   file(GLOB_RECURSE asset_files CONFIGURE_DEPENDS "${asset_dir}/*")
   set(manifest "${CMAKE_CURRENT_BINARY_DIR}/asset_manifest.txt")
   file(CONFIGURE OUTPUT "${manifest}" CONTENT "${asset_files}\n" @ONLY)
-  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}" "${shell}" ${asset_files})
+  set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}" "${shell}" "${pre_js}" ${asset_files})
 endfunction()

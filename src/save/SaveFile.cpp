@@ -234,7 +234,10 @@ SaveFile::LoadResult SaveFile::load() const {
       res.status = LoadStatus::Recovered;
       res.message = haveMain ? "Your save was damaged - restored the previous one"
                              : "Restored your previous save";
-      if (haveMain) fs::rename(path_, sibling(".corrupt"), ec);  // keep the damaged file for inspection
+      if (haveMain) {
+        fs::rename(path_, sibling(".corrupt"), ec);  // keep the damaged file for inspection
+        commit();
+      }
       std::fprintf(stderr, "save: %s (%s); recovered from backup\n", path_.string().c_str(),
                    problem.c_str());
       return res;
@@ -244,7 +247,10 @@ SaveFile::LoadResult SaveFile::load() const {
   }
 
   // Nothing usable. Move the unreadable file aside so a new save can never destroy it.
-  if (haveMain) fs::rename(path_, sibling(".unreadable"), ec);
+  if (haveMain) {
+    fs::rename(path_, sibling(".unreadable"), ec);
+    commit();
+  }
   res.data = SaveData{};
   res.status = LoadStatus::Unreadable;
   res.message = "Could not read your save - starting fresh (old file kept)";
@@ -272,6 +278,7 @@ void SaveFile::save(const SaveData& data) const {
   }
   fs::rename(tmp, path_, ec);
   if (ec) throw std::runtime_error("cannot replace '" + path_.string() + "': " + ec.message());
+  commit();
 }
 
 void SaveFile::archive(const std::string& tag) const {
@@ -281,6 +288,7 @@ void SaveFile::archive(const std::string& tag) const {
   dst.replace_extension();
   dst += "." + tag + ".json";
   fs::copy_file(path_, dst, fs::copy_options::overwrite_existing, ec);
+  if (!ec) commit();
 }
 
 }  // namespace pp
