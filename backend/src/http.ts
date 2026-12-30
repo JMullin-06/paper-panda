@@ -16,6 +16,7 @@ export const ERRORS = {
   invalid_credentials: [401, 'Wrong username or password.'],
   unauthenticated: [401, 'Please log in.'],
   username_taken: [409, 'That username is taken.'],
+  revision_conflict: [409, 'The save has changed elsewhere.'],
   session_changed: [409, 'You are now logged in differently.'],
   rate_limited: [429, 'Too many attempts. Try again later.'],
   not_found: [404, 'Not found.'],
@@ -23,7 +24,6 @@ export const ERRORS = {
   too_large: [413, 'The request is too large.'],
   unsupported_type: [415, 'The request must be JSON.'],
   internal: [500, 'Something went wrong.'],
-  not_implemented: [501, 'Not available yet.'],
   unavailable: [503, 'The service is unavailable.'],
 } as const;
 
@@ -40,14 +40,23 @@ export function noContent(headers: Record<string, string> = {}): Response {
   return new Response(null, { status: 204, headers: { ...SECURITY_HEADERS, ...headers } });
 }
 
-export function errorResponse(code: ErrorCode, headers: Record<string, string> = {}): Response {
+/** `details` are sent beside the error, for those a client acts on. */
+export function errorResponse(
+  code: ErrorCode,
+  headers: Record<string, string> = {},
+  details: Record<string, unknown> = {},
+): Response {
   const [status, message] = ERRORS[code];
-  return json(status, { error: { code, message } }, headers);
+  return json(status, { error: { code, message }, ...details }, headers);
 }
 
 /** Thrown anywhere below the router; becomes the matching response. */
 export class ApiError extends Error {
-  constructor(readonly code: ErrorCode, readonly headers: Record<string, string> = {}) {
+  constructor(
+    readonly code: ErrorCode,
+    readonly headers: Record<string, string> = {},
+    readonly details: Record<string, unknown> = {},
+  ) {
     super(code);
   }
 }

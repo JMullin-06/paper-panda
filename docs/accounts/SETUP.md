@@ -1,7 +1,7 @@
 # Account API: development and setup
 
 The API is a Worker in `backend/`. The game reaches it at `/api/` through the Pages Function in
-`functions/`. Accounts work (API.md); saves arrive in Phase 6, and the game's screens in Phase 4.
+`functions/`. Accounts and saves work (API.md); the game starts syncing saves in Phase 7.
 
 The Worker includes a Durable Object, `AuthGuard`, which hashes passwords and counts attempts.
 Deploying the Worker creates it from `wrangler.jsonc`; there is nothing to add in the dashboard.

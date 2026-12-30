@@ -52,7 +52,7 @@ UPDATE saves SET
   preserved_data = CASE WHEN ?1 THEN data ELSE preserved_data END,
   previous_data = data, data = ?2, revision = revision + 1,
   last_mutation_id = ?3, updated_at = ?4
-WHERE account_id = ?5 AND slot = 'main' AND revision = ?6
+WHERE account_id = ?5 AND slot = 'main' AND revision = ?6 AND last_mutation_id <> ?3
 RETURNING revision;
 ```
 

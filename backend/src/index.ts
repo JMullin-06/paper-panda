@@ -9,7 +9,7 @@ export default {
     try {
       return await route(request, env);
     } catch (error) {
-      if (error instanceof ApiError) return errorResponse(error.code, error.headers);
+      if (error instanceof ApiError) return errorResponse(error.code, error.headers, error.details);
       // The name only: a message can quote the request, and requests carry passwords.
       console.error('unhandled error:', error instanceof Error ? error.name : typeof error);
       // D1 being down or over its daily limit is worth retrying; say so.

@@ -1,7 +1,6 @@
 # Account API
 
-Status: health, register, login, session and logout work. `/api/save` runs the request checks and
-then answers 501 `not_implemented`, until Phase 6.
+Status: every endpoint below works. The game does not call `/api/save` yet (Phase 7).
 
 Same origin as the game, under `/api`. JSON in and out. Every response has `Cache-Control: no-store`.
 
@@ -38,7 +37,6 @@ Errors are always:
 | 404 | `not_found` | unknown path |
 | 405 | `method_not_allowed` | with `Allow` |
 | 500 | `internal` | no detail |
-| 501 | `not_implemented` | endpoint not written yet (temporary) |
 | 503 | `unavailable` | the API or its database can't be reached |
 
 The checks run in this order: path and method, origin and `X-PP-Request`, content type, size, JSON.
@@ -105,6 +103,10 @@ account can have it.
 - `replace: true` (New Game, "Keep this device's") first copies the current save to
   `preserved_data`. It still needs the right `baseRevision`.
 - `data` must be an object with `version` 1 to 3 and a `progress` object; `settings` and `bindings`,
-  if present, are objects. Field types, string lengths, list sizes and nesting depth are bounded.
+  if present, are objects. Field types, string lengths, list sizes and nesting depth are bounded
+  (`backend/src/savedata.ts`): strings and keys 64, entries per list or object 512, depth 6. Unknown
+  fields are kept if within those bounds. A new save version must be accepted here before the game
+  that writes it is released.
+- Errors: 400, 401, 409 `revision_conflict` or `session_changed`, 413.
 
 Errors: 400, 401, 403, 409, 413, 415.

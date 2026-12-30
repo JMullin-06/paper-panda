@@ -8,7 +8,7 @@ const ORIGIN = 'https://localhost:8788';
 const WRITE = { Origin: ORIGIN, 'X-PP-Request': '1', 'Content-Type': 'application/json' };
 
 const call = (path: string, init?: RequestInit) => exports.default.fetch(ORIGIN + path, init);
-// Saves are not written yet, so 501 shows that a request passed every check.
+// Nobody is logged in here, so 401 shows that a request passed every check.
 const put = (body: BodyInit, headers: Record<string, string> = WRITE) =>
   call('/api/save', { method: 'PUT', headers, body });
 
@@ -44,9 +44,9 @@ describe('routing', () => {
     await expectError(await call('/api/login', { method: 'OPTIONS' }), 405, 'method_not_allowed');
   });
 
-  it('answers 501 for endpoints that are not written yet', async () => {
-    await expectError(await call('/api/save'), 501, 'not_implemented');
-    await expectError(await put('{}'), 501, 'not_implemented');
+  it('asks for a login before anything about a save', async () => {
+    await expectError(await call('/api/save'), 401, 'unauthenticated');
+    await expectError(await put('{}'), 401, 'unauthenticated');
   });
 });
 
@@ -71,7 +71,7 @@ describe('write requests', () => {
       await expectError(await put('{}', { ...WRITE, 'Content-Type': type }), 415, 'unsupported_type');
     }
     const withCharset = { ...WRITE, 'Content-Type': 'Application/JSON; charset=utf-8' };
-    await expectError(await put('{}', withCharset), 501, 'not_implemented');
+    await expectError(await put('{}', withCharset), 401, 'unauthenticated');
   });
 
   it('refuses a body that is not a JSON object', async () => {
@@ -83,7 +83,7 @@ describe('write requests', () => {
   it('allows a body of exactly the limit and no more', async () => {
     const body = (bytes: number) => JSON.stringify({ a: 'x'.repeat(bytes - 8) });
     expect(body(MAX_BODY_BYTES).length).toBe(MAX_BODY_BYTES);
-    await expectError(await put(body(MAX_BODY_BYTES)), 501, 'not_implemented');
+    await expectError(await put(body(MAX_BODY_BYTES)), 401, 'unauthenticated');
     await expectError(await put(body(MAX_BODY_BYTES + 1)), 413, 'too_large');
   });
 

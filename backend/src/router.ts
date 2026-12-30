@@ -1,6 +1,7 @@
 import { currentSession, login, logout, register } from './accounts';
 import type { Env } from './env';
 import { ApiError, errorResponse, json } from './http';
+import { getSave, putSave } from './saves';
 import { checkWriteRequest, readJsonObject, type JsonObject } from './validate';
 
 export interface Context {
@@ -22,17 +23,14 @@ const health: Handler = async ({ env }) => {
   return json(200, { ok: true });
 };
 
-// The endpoints of docs/accounts/API.md. Those not written yet answer 501, after the same
-// checks they will have: Phase 6 brings saves.
-const later: Handler = async () => errorResponse('not_implemented');
-
+// The endpoints of docs/accounts/API.md.
 export const ROUTES: Readonly<Record<string, Readonly<Record<string, Handler>>>> = {
   '/api/health': { GET: health },
   '/api/register': { POST: register },
   '/api/login': { POST: login },
   '/api/session': { GET: currentSession },
   '/api/logout': { POST: logout },
-  '/api/save': { GET: later, PUT: later },
+  '/api/save': { GET: getSave, PUT: putSave },
 };
 
 export async function route(request: Request, env: Env): Promise<Response> {

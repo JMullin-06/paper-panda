@@ -36,6 +36,9 @@ phase keeps native and web builds working, adds tests, updates these documents a
   session check of a logged-out browser was seen working; the real cookie across a restart has not
   been checked in a browser.
 
+- Phase 6: done. `GET` and `PUT /api/save` with validation, revisions, retry safety and the preserved
+  copy. No migration was needed. The game does not call them yet. Writes are not rate limited.
+
 ## Needed from the repository owner
 
 | Before | What |
