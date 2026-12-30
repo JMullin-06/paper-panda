@@ -55,6 +55,18 @@ std::string registrationProblem(const account::Action& a) {
     return "";
 }
 
+AccountScreen::AccountScreen(account::AccountService& service) : service_(service) {
+    check();
+}
+
+void AccountScreen::check() {
+    form_ = account::Form::Checking;
+    error_.clear();
+    busy_ = true;
+    busyTime_ = 0.f;
+    service_.checkSession();
+}
+
 bool AccountScreen::update(float dt, const SDL_FRect& area) {
     if (signedIn_)
         return true;
@@ -78,6 +90,13 @@ bool AccountScreen::update(float dt, const SDL_FRect& area) {
 
 void AccountScreen::act(const account::Action& action) {
     using Type = account::Action::Type;
+    if (form_ == account::Form::OtherTab)
+        return;
+    if (form_ == account::Form::Offline) {
+        if (action.type == Type::Submit)
+            check(); // its only button: try again
+        return;
+    }
     if (action.type != Type::Submit) {
         form_ = action.type == Type::ShowRegister ? account::Form::Register : account::Form::Login;
         error_.clear();
@@ -101,10 +120,19 @@ void AccountScreen::act(const account::Action& action) {
 void AccountScreen::finish(const account::Result& result) {
     using Outcome = account::Outcome;
     busy_ = false;
-    switch (result.outcome) {
-    case Outcome::SignedIn:
+    if (result.outcome == Outcome::SignedIn) {
         signedIn_ = true;
         error_.clear();
+        if (!result.username.empty())
+            username_ = result.username;
+        return;
+    }
+    if (form_ == account::Form::Checking) {
+        finishCheck(result);
+        return;
+    }
+    switch (result.outcome) {
+    case Outcome::SignedIn: // handled above
         break;
     case Outcome::BadCredentials:
         error_ = "Wrong username or password";
@@ -121,16 +149,36 @@ void AccountScreen::finish(const account::Result& result) {
     case Outcome::Unreachable:
         error_ = "Can't reach the server. Try again";
         break;
+    case Outcome::NoSession: // only a session check gets these two
+    case Outcome::OtherTab:
     case Outcome::Failed:
         error_ = "Something went wrong. Try again";
         break;
     }
 }
 
+void AccountScreen::finishCheck(const account::Result& result) {
+    using Outcome = account::Outcome;
+    if (result.outcome == Outcome::NoSession) {
+        form_ = account::Form::Login;
+    } else if (result.outcome == Outcome::OtherTab) {
+        form_ = account::Form::OtherTab;
+    } else {
+        form_ = account::Form::Offline;
+        error_ = result.outcome == Outcome::Unreachable
+                     ? "Can't reach the server. Check your connection"
+                     : "Something went wrong on the way";
+    }
+}
+
 std::string AccountScreen::message() const {
+    if (form_ == account::Form::OtherTab)
+        return "Paper Panda is open in another tab. Close that tab to play here";
     if (!busy_)
         return error_;
-    const std::string what = form_ == account::Form::Login ? "Logging in" : "Creating your account";
+    const std::string what = form_ == account::Form::Login      ? "Logging in"
+                             : form_ == account::Form::Register ? "Creating your account"
+                                                                : "Checking your login";
     return what + std::string(1 + static_cast<std::size_t>(busyTime_ * 3.f) % 3, '.');
 }
 
@@ -145,10 +193,16 @@ void AccountScreen::render(Renderer& r, const Texture& page) const {
         drawWrapped(r, 220.f, 274.f, message(), 30, color);
         drawWrapped(r, 465.f, 94.f, "New here?", 17, ink);
         drawWrapped(r, 465.f, 200.f, "Start your own adventure", 17, ink);
-    } else {
+    } else if (form_ == account::Form::Register) {
         drawWrapped(r, 320.f, 74.f, "Create Account", 30, ink);
         drawWrapped(r, 320.f, 90.f, "There is no password recovery", 32, ink);
         drawWrapped(r, 320.f, 312.f, message(), 32, color);
+    } else {
+        const char* title = form_ == account::Form::Checking  ? "One moment"
+                            : form_ == account::Form::Offline ? "Can't connect"
+                                                              : "Already open";
+        drawWrapped(r, 320.f, 130.f, title, 30, ink);
+        drawWrapped(r, 320.f, 168.f, message(), 30, form_ == account::Form::Offline ? kRed : ink);
     }
 }
 

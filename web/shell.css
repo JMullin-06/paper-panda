@@ -112,6 +112,8 @@ dd { margin: 0; }
 .account-login .account-submit { top: 232px; height: 26px; }
 #account .account-login .account-switch { left: 400px; top: 232px; width: 130px; height: 26px; background: #b8433a; color: #fff6e4; }
 
+.account-status .account-submit { left: 250px; top: 240px; width: 140px; height: 26px; }
+
 .account-register label, .account-register input, .account-register button { left: 200px; width: 240px; }
 .account-register label.account-username { top: 108px; }
 .account-register input.account-username { top: 121px; }

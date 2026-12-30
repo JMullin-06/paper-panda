@@ -3,14 +3,19 @@
 // work. What is typed stays here: the game only hears the username and the password's length.
 (function () {
   var TIMEOUT_MS = 15000;
+  var TAB_LOCK = 'paper-panda';
+  // account::Form, in the same order.
+  var FORMS = ['login', 'register', 'status', 'status', 'status'];
+  var REGISTER = 1, OFFLINE = 3;
 
   var layer = null; // a 640x360 sheet laid over the game's picture
   var form = null;
   var live = null; // reads messages out
-  var kind = -1; // 0 log in, 1 create account
+  var kind = -1; // account::Form
   var busy = false;
   var actions = [];
   var result = '';
+  var ownsTab = false;
 
   var LOADING_HINT = 'Keyboard and mouse or trackpad. Log in or create an account to play. ' +
     'Progress is still saved in this browser only.';
@@ -65,27 +70,32 @@
     kind = wanted;
     busy = false;
     var typed = value('username');
-    form = element('form', { novalidate: '', class: wanted ? 'account-register' : 'account-login' });
-    field('username', 'Username', 'text', 'username');
-    field('password', 'Password', 'password', wanted ? 'new-password' : 'current-password');
-    if (wanted) {
+    form = element('form', { novalidate: '', class: 'account-' + FORMS[wanted] });
+    if (FORMS[wanted] !== 'status') {
+      field('username', 'Username', 'text', 'username');
+      field('password', 'Password', 'password', wanted === REGISTER ? 'new-password' : 'current-password');
+    }
+    if (wanted === REGISTER) {
       field('confirm', 'Confirm password', 'password', 'new-password');
       button('submit', 'submit', 'Create Account');
       button('switch', 'button', 'Back to log in').onclick = function () { push('login'); };
-    } else {
+    } else if (FORMS[wanted] === 'login') {
       button('submit', 'submit', 'Login');
       button('switch', 'button', 'Create Account').onclick = function () { push('register'); };
+    } else if (wanted === OFFLINE) {
+      button('submit', 'submit', 'Try again');
     }
     form.addEventListener('submit', function (event) {
       event.preventDefault(); // the page must not reload or send the fields itself
       push('submit');
     });
     form.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape' && kind === 1) push('login');
+      if (event.key === 'Escape' && kind === REGISTER) push('login');
     });
     layer.replaceChildren(form, live);
-    form.elements['username'].value = typed;
-    form.elements['username'].focus({ preventScroll: true });
+    var first = form.elements['username'] || form.querySelector('button');
+    if (form.elements['username']) form.elements['username'].value = typed;
+    if (first) first.focus({ preventScroll: true });
   }
 
   function place(x, y, width) {
@@ -119,14 +129,59 @@
     return 'failed';
   }
 
-  function done(name, retryAfter) {
-    result = JSON.stringify({ outcome: name, retryAfter: retryAfter || 0 });
+  function done(name, retryAfter, username) {
+    result = JSON.stringify({ outcome: name, retryAfter: retryAfter || 0, username: username || '' });
     // After a refusal the password is typed again.
-    if (name === 'badCredentials' && form) {
+    if (name === 'badCredentials' && form && form.elements['password']) {
       var password = form.elements['password'];
       password.value = '';
       password.focus({ preventScroll: true });
     }
+  }
+
+  // One tab at a time: each keeps its own copy of the save files, so two would overwrite each
+  // other's. Resolves false if another tab has the game; this one reloads once that tab closes,
+  // to read the files it left behind.
+  function claimTab() {
+    if (ownsTab || !navigator.locks) return Promise.resolve(true);
+    var forever = function () { return new Promise(function () {}); }; // held until the page goes
+    return new Promise(function (resolve) {
+      navigator.locks.request(TAB_LOCK, { ifAvailable: true }, function (lock) {
+        if (lock) {
+          ownsTab = true;
+          resolve(true);
+          return forever();
+        }
+        resolve(false);
+        navigator.locks.request(TAB_LOCK, function () {
+          location.reload();
+          return forever();
+        });
+      }).catch(function () { resolve(true); }); // locks refused: play without the guard
+    });
+  }
+
+  // Calls the API and reports what came of it. `accepted` is the statuses that carry the account.
+  function call(url, options, accepted) {
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, TIMEOUT_MS);
+    options.credentials = 'same-origin';
+    options.cache = 'no-store';
+    options.signal = controller.signal;
+    fetch(url, options).then(function (response) {
+      if (accepted.indexOf(response.status) < 0) {
+        var name = response.status === 401 && !options.method ? 'noSession' : outcome(response.status);
+        done(name, Number(response.headers.get('Retry-After')));
+        return;
+      }
+      // A host with no API can answer 200 with a web page.
+      return response.json().then(function (body) {
+        if (body && body.accountId) done('signedIn', 0, body.username);
+        else done('failed');
+      }, function () { done('failed'); });
+    }, function () {
+      done('unreachable');
+    }).finally(function () { clearTimeout(timer); });
   }
 
   Module['ppAccounts'] = {
@@ -152,28 +207,19 @@
       return actions.length ? JSON.stringify(actions.shift()) : '';
     },
 
+    checkSession: function () {
+      claimTab().then(function (mine) {
+        if (mine) call('/api/session', {}, [200]);
+        else done('otherTab');
+      });
+    },
+
     submit: function (wanted) {
-      var controller = new AbortController();
-      var timer = setTimeout(function () { controller.abort(); }, TIMEOUT_MS);
-      fetch(wanted ? '/api/register' : '/api/login', {
+      call(wanted === REGISTER ? '/api/register' : '/api/login', {
         method: 'POST',
-        credentials: 'same-origin',
-        signal: controller.signal,
         headers: { 'Content-Type': 'application/json', 'X-PP-Request': '1' },
         body: JSON.stringify({ username: value('username'), password: value('password') })
-      }).then(function (response) {
-        var name = outcome(response.status);
-        if (name !== 'signedIn') {
-          done(name, Number(response.headers.get('Retry-After')));
-          return;
-        }
-        // A host with no API can answer 200 with a web page.
-        return response.json().then(function (body) {
-          done(body && body.accountId ? 'signedIn' : 'failed');
-        }, function () { done('failed'); });
-      }, function () {
-        done('unreachable');
-      }).finally(function () { clearTimeout(timer); });
+      }, [200, 201]);
     },
 
     takeResult: function () {

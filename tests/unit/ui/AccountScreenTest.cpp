@@ -10,7 +10,7 @@ using FormAction = account::Action;
 using account::Form;
 using account::Outcome;
 
-class AccountScreenTest : public ::testing::Test {
+class AccountForm : public ::testing::Test {
   protected:
     test::FakeAccountService service;
     screens::AccountScreen screen{service};
@@ -20,6 +20,15 @@ class AccountScreenTest : public ::testing::Test {
     }
     void openRegister() {
         service.choose(FormAction::Type::ShowRegister);
+        step();
+    }
+};
+
+// The forms: the session check has found nobody logged in.
+class AccountScreenTest : public AccountForm {
+  protected:
+    void SetUp() override {
+        service.answer(Outcome::NoSession);
         step();
     }
 };
@@ -130,4 +139,66 @@ TEST_F(AccountScreenTest, SigningInRemovesTheForm) {
     EXPECT_TRUE(step());
     EXPECT_FALSE(service.visible);
     EXPECT_EQ(screen.username(), "Panda_1");
+}
+
+class SessionCheckTest : public AccountForm {};
+
+TEST_F(SessionCheckTest, AsksOnceAndShowsNoFieldsUntilAnswered) {
+    service.press(); // nothing to press yet
+    for (int i = 0; i < 120; ++i)
+        EXPECT_FALSE(step());
+    EXPECT_EQ(service.checks, 1);
+    EXPECT_TRUE(service.sent.empty());
+    EXPECT_EQ(service.view.form, Form::Checking);
+    EXPECT_TRUE(service.view.busy);
+    EXPECT_EQ(service.view.message.rfind("Checking your login", 0), 0u);
+}
+
+TEST_F(SessionCheckTest, AKeptSessionSkipsTheForms) {
+    service.answer(Outcome::SignedIn, 0, "Panda_1");
+    EXPECT_TRUE(step());
+    EXPECT_FALSE(service.visible);
+    EXPECT_EQ(screen.username(), "Panda_1");
+}
+
+TEST_F(SessionCheckTest, NoSessionOpensAnEmptyLoginForm) {
+    service.answer(Outcome::NoSession);
+    EXPECT_FALSE(step());
+    EXPECT_EQ(service.view.form, Form::Login);
+    EXPECT_EQ(service.view.message, "");
+    EXPECT_FALSE(service.view.busy);
+}
+
+TEST_F(SessionCheckTest, AFailedCheckWaitsForTryAgain) {
+    const std::pair<Outcome, const char*> cases[] = {
+        {Outcome::Unreachable, "Can't reach the server. Check your connection"},
+        {Outcome::Failed, "Something went wrong on the way"},
+        {Outcome::TooManyAttempts, "Something went wrong on the way"}};
+    int checks = 1;
+    for (const auto& [outcome, text] : cases) {
+        service.answer(outcome);
+        step();
+        EXPECT_EQ(service.view.form, Form::Offline);
+        EXPECT_EQ(service.view.message, text);
+        step(60.f);
+        EXPECT_EQ(service.checks, checks); // never by itself
+        service.press();
+        service.press(); // a second press while checking is dropped
+        step();
+        EXPECT_EQ(service.checks, ++checks);
+        EXPECT_EQ(service.view.form, Form::Checking);
+    }
+    EXPECT_TRUE(service.sent.empty());
+}
+
+TEST_F(SessionCheckTest, AnotherTabLeavesNothingToPress) {
+    service.answer(Outcome::OtherTab);
+    step();
+    service.press();
+    service.choose(FormAction::Type::ShowRegister);
+    EXPECT_FALSE(step());
+    EXPECT_EQ(service.view.form, Form::OtherTab);
+    EXPECT_NE(service.view.message.find("another tab"), std::string::npos);
+    EXPECT_EQ(service.checks, 1);
+    EXPECT_TRUE(service.sent.empty());
 }

@@ -1,0 +1,1173 @@
+diff --git a/.github/workflows/pages.yml b/.github/workflows/pages.yml
+index db5d13a..b2df681 100644
+--- a/.github/workflows/pages.yml
++++ b/.github/workflows/pages.yml
+@@ -29,7 +29,8 @@ jobs:
+ 
+       - name: Build and package
+         run: |
+-          emcmake cmake --preset web-release
++          # GitHub Pages has no account API, so no login screen.
++          emcmake cmake --preset web-release -DPP_ACCOUNTS=OFF
+           cmake --build --preset web-release --target dist
+ 
+       - uses: actions/upload-pages-artifact@v5
+diff --git a/cmake/Web.cmake b/cmake/Web.cmake
+index c86c8b3..8635bbf 100644
+--- a/cmake/Web.cmake
++++ b/cmake/Web.cmake
+@@ -7,9 +7,9 @@
+ add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fwasm-exceptions>)
+ add_link_options(-fwasm-exceptions)
+ 
+-# Off by default: it needs the account API (backend/) behind the same address, which a static
+-# host does not have.
+-option(PP_ACCOUNTS "Browser build: open on a login screen" OFF)
++# On by default. It needs the account API (backend/) behind the same address, which a static host
++# does not have: configure with -DPP_ACCOUNTS=OFF for one.
++option(PP_ACCOUNTS "Browser build: open on a login screen" ON)
+ 
+ # Link settings for the game's page: paperpanda.html/.js/.wasm/.data
+ function(pp_configure_web_executable target)
+diff --git a/docs/WEB.md b/docs/WEB.md
+index 2ae8aa4..921dcc2 100644
+--- a/docs/WEB.md
++++ b/docs/WEB.md
+@@ -71,6 +71,9 @@ npx wrangler login
+ npx wrangler pages deploy dist --project-name=paper-panda
+ ```
+ 
++> Web builds open on a login screen, which needs the account API (docs/accounts/SETUP.md). For a
++> host without it, such as GitHub Pages, Netlify or Vercel, add `-DPP_ACCOUNTS=OFF` when configuring.
++
+ ### Netlify
+ 
+ ```bash
+diff --git a/docs/accounts/ARCHITECTURE.md b/docs/accounts/ARCHITECTURE.md
+index 6df43f3..b7b7328 100644
+--- a/docs/accounts/ARCHITECTURE.md
++++ b/docs/accounts/ARCHITECTURE.md
+@@ -142,7 +142,10 @@ Guards are per client address, so only players sharing an address wait for each
+ 4. `GET /api/save`. Failure: Retry. Gameplay never starts without an answer.
+ 5. Reconcile with this account's local cache (§8.3), apply, enter the HUB.
+ 
+-The constructor is split in Phase 5: construction, then `applyAccount(SaveData)`.
++The constructor builds the window and assets; `startPlaying()` loads the save, applies it
++(`applySave`) and enters the HUB. `saveGame()` does nothing before that, so a hidden tab on the
++login screen cannot overwrite the save. Steps 4 and 5 arrive in Phase 7; until then the save is this
++browser's. A second tab waits, and reloads when the first closes.
+ 
+ ## 8. Cloud save
+ 
+@@ -269,9 +272,8 @@ deploying. Daily limits reset at 00:00 UTC.
+   **before** a client that writes it ships.
+ - Database changes are numbered D1 migrations, additive where possible, applied before the Worker.
+ - Rollback: redeploy the previous Pages build and Worker. Old clients keep using `save.json`.
+-- **Open decision (needed before Phase 5):** what happens to hosts without a backend. Recommended: a
+-  CMake option `PP_ACCOUNTS`, on by default for web, turned off in `pages.yml` and for self-hosted
+-  static builds, which then behave as today. The alternative is to retire those deployments.
++- Hosts without a backend (decided in Phase 5): the CMake option `PP_ACCOUNTS` is on by default for
++  web and off in `pages.yml`. Self-hosted static builds must pass `-DPP_ACCOUNTS=OFF`.
+ 
+ ## 13. Known limitations
+ 
+diff --git a/docs/accounts/ROADMAP.md b/docs/accounts/ROADMAP.md
+index e5afa0c..0b5549c 100644
+--- a/docs/accounts/ROADMAP.md
++++ b/docs/accounts/ROADMAP.md
+@@ -30,6 +30,12 @@ phase keeps native and web builds working, adds tests, updates these documents a
+   browser's save; a reload asks again. Browser tests answer the API themselves and ran on Chromium
+   only. CI does not build with `PP_ACCOUNTS` yet.
+ 
++- Phase 5: done. The game opens by checking the session; the save is neither read nor written
++  until signed in. Retry screen, one active tab, `PP_ACCOUNTS` on by default (off for GitHub Pages).
++  Browser tests use a stand-in API and ran on Chromium only. Against the real local backend only the
++  session check of a logged-out browser was seen working; the real cookie across a restart has not
++  been checked in a browser.
++
+ ## Needed from the repository owner
+ 
+ | Before | What |
+diff --git a/docs/accounts/SETUP.md b/docs/accounts/SETUP.md
+index f677744..12aa216 100644
+--- a/docs/accounts/SETUP.md
++++ b/docs/accounts/SETUP.md
+@@ -56,10 +56,10 @@ live session, so delete it afterwards.
+ 
+ ## The login screens
+ 
+-They are only in builds made with `PP_ACCOUNTS`:
++Web builds have them unless made with `-DPP_ACCOUNTS=OFF`:
+ 
+ ```bash
+-emcmake cmake --preset web-release -DPP_ACCOUNTS=ON
++emcmake cmake --preset web-release -DPP_ACCOUNTS=ON   # ON matters only in an old build folder
+ cmake --build --preset web-release --target dist
+ ```
+ 
+@@ -68,10 +68,10 @@ with both servers as above (`https://localhost:8788`). The browser tests need no
+ 
+ ```bash
+ cd tests/web
+-PP_ACCOUNTS=1 npx playwright test login.spec.js      # PowerShell: $env:PP_ACCOUNTS = "1"
++npx playwright test login.spec.js startup.spec.js
+ ```
+ 
+-The other browser tests expect a build without it. The Cloudflare workflow turns it on for the
++For a build without the screens, set `PP_ACCOUNTS=0` when testing. The Cloudflare workflow turns it on for the
+ `login-development` preview only.
+ 
+ ## Set up Cloudflare (once)
+diff --git a/src/account/AccountService.hpp b/src/account/AccountService.hpp
+index 28579ef..6696773 100644
+--- a/src/account/AccountService.hpp
++++ b/src/account/AccountService.hpp
+@@ -7,7 +7,10 @@
+ // that answers. Passwords are typed, checked for length and sent without ever reaching the game.
+ namespace pp::account {
+ 
+-enum class Form { Login, Register };
++// Checking: asking whether this browser is still logged in. Offline: that could not be asked.
++// OtherTab: the game is already open in another tab, which has the save.
++// web/accounts.js counts on this order.
++enum class Form { Login, Register, Checking, Offline, OtherTab };
+ 
+ // Something the player did on the form.
+ struct Action {
+@@ -24,13 +27,16 @@ enum class Outcome {
+     UsernameTaken,
+     TooManyAttempts,
+     Invalid,
++    NoSession, // nobody is logged in here, or the login has run out
++    OtherTab,
+     Unreachable,
+     Failed
+ };
+ 
+ struct Result {
+     Outcome outcome = Outcome::Failed;
+-    int retryAfter = 0; // seconds, with TooManyAttempts
++    int retryAfter = 0;   // seconds, with TooManyAttempts
++    std::string username; // with SignedIn, as the server has it
+ };
+ 
+ // How the form should look now.
+@@ -49,6 +55,7 @@ class AccountService {
+     virtual void show(const View& view) = 0; // every update while a form is up
+     virtual void hide() = 0;                 // removes the form and what was typed
+     virtual std::optional<Action> takeAction() = 0;
++    virtual void checkSession() = 0;    // is this browser still logged in?
+     virtual void submit(Form form) = 0; // send what is typed
+     virtual std::optional<Result> takeResult() = 0;
+ };
+@@ -63,6 +70,7 @@ class UnavailableAccountService final : public AccountService {
+     std::optional<Action> takeAction() override {
+         return std::nullopt;
+     }
++    void checkSession() override {}
+     void submit(Form) override {}
+     std::optional<Result> takeResult() override {
+         return std::nullopt;
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index c3617e3..996ca8d 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -126,44 +126,48 @@ Game::Game(std::filesystem::path savePath, platform::Rules rules, SaveStorage* s
+ 
+   save_ = SaveFile(savePath.empty() ? SaveFile::defaultPath() : std::move(savePath), &storage_);
+   std::printf("Save file: %s\n", save_.path().string().c_str());  // information, not an error
+-  const SaveFile::LoadResult loaded = save_.load();
+-  if (loaded.status == SaveFile::LoadStatus::Loaded ||
+-      loaded.status == SaveFile::LoadStatus::Recovered) {
+-    progress_ = loaded.data.progress;
+-    settings_ = loaded.data.settings;
+-    BindingTable bindings = loaded.data.bindings;
+-    if (rules_.reservesBrowserKeys) {  // e.g. a desktop save with Ctrl bound
+-      for (auto& list : bindings) {
+-        std::erase_if(list, [](const Binding& b) {
+-          return platform::isBrowserKey(static_cast<SDL_Scancode>(b.code));
+-        });
+-      }
+-    }
+-    input_.applySavedBindings(bindings);
++  if (accounts_.available()) {
++    applySettings();  // the defaults, until there is a save to read
++    loginPage_ = renderer_->loadImage(kLoginPagePath);
++    registerPage_ = renderer_->loadImage(kRegisterPagePath);
++    account_ = std::make_unique<screens::AccountScreen>(accounts_);
++    state_ = State::SessionCheck;
++  } else {
++    startPlaying();
+   }
++}
++
++void Game::startPlaying() {
++  const SaveFile::LoadResult loaded = save_.load();
+   // Storage that can't be read matters more than anything the files said.
+   const std::string notice =
+       storage_.readable() ? loaded.message : "Can't reach your saves - progress won't be kept";
+-  if (!notice.empty()) {
+-    menuMessage_ = notice;
+-    messageTime_ = 8.f;
++  if (!notice.empty()) {  // e.g. a recovered save: say so where the game starts
++    menuMessage_ = toastMessage_ = notice;
++    messageTime_ = toastTime_ = 8.f;
+   }
++  applySave(loaded.data);  // the defaults if there was nothing to load
++  playing_ = true;
++  enterHub();
++}
++
++void Game::applySave(const SaveData& data) {
++  progress_ = data.progress;
++  settings_ = data.settings;
++  BindingTable bindings = data.bindings;
++  if (rules_.reservesBrowserKeys) {  // e.g. a desktop save with Ctrl bound
++    for (auto& list : bindings) {
++      std::erase_if(list, [](const Binding& b) {
++        return platform::isBrowserKey(static_cast<SDL_Scancode>(b.code));
++      });
++    }
++  }
++  input_.applySavedBindings(bindings);
+   applyCosmetic();
+   progress_.grantMapPieces(worlds_);
+   rememberMapPieces();
+   applySettings();
+-  if (!notice.empty()) {  // e.g. a recovered save: say so where the game starts
+-    toastMessage_ = notice;
+-    toastTime_ = 8.f;
+-  }
+-  if (accounts_.available()) {
+-    loginPage_ = renderer_->loadImage(kLoginPagePath);
+-    registerPage_ = renderer_->loadImage(kRegisterPagePath);
+-    account_ = std::make_unique<screens::AccountScreen>(accounts_);
+-    state_ = State::Login;
+-  } else {
+-    enterHub();
+-  }
++  saveDirty_ = false;  // nothing done before this belongs in the save
+ }
+ 
+ Game::~Game() {
+@@ -251,6 +255,8 @@ void Game::captureWindowSettings() {
+ }
+ 
+ bool Game::saveGame() {
++  // Before the save is loaded, writing would replace it with an empty one (a hidden tab flushes).
++  if (!playing_) return true;
+   captureWindowSettings();
+   SaveData data;
+   data.progress = progress_;
+@@ -1583,19 +1589,24 @@ void Game::render(float alpha) {
+ void Game::updateAccount(float dt) {
+   updateAudio();
+   if (!account_->update(dt, renderer_->presentationArea())) {
+-    state_ = account_->form() == account::Form::Login ? State::Login : State::Register;
++    switch (account_->form()) {
++      case account::Form::Login: state_ = State::Login; break;
++      case account::Form::Register: state_ = State::Register; break;
++      default: state_ = State::SessionCheck; break;
++    }
+     return;
+   }
+   const std::string name = account_->username();
+   account_.reset();
++  startPlaying();
+   if (toastTime_ <= 0.f) {
+     toastMessage_ = "Welcome, " + name + "!";
+     toastTime_ = 4.f;
+   }
+-  enterHub();
+ }
+ 
+ void Game::renderAccount(Renderer& r) {
++  // The pages without fields use the single blank card of the create-account art.
+   account_->render(r, account_->form() == account::Form::Login ? loginPage_ : registerPage_);
+   r.endFrame();  // no coin counters: nobody is playing yet
+ }
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index 0481418..eef691e 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -49,8 +49,8 @@ class Game {
+     // `rules`: this build's, unless a test asks for another platform's.
+     // `storage`: where saves are kept, this build's if null. It must outlive the game.
+     // `page`: fullscreen when the page owns the window, this build's if null. Same lifetime.
+-    // `accounts`: this build's if null; with one that is available, the game opens on the login
+-    // screen. Same lifetime.
++    // `accounts`: this build's if null; with one that is available, the game opens by checking
++    // the session, and shows the login screen if there is none. Same lifetime.
+     explicit Game(std::filesystem::path savePath = {}, platform::Rules rules = platform::rules(),
+                   SaveStorage* storage = nullptr, platform::PageScreen* page = nullptr,
+                   account::AccountService* accounts = nullptr);
+@@ -93,11 +93,14 @@ class Game {
+         MapPieceReward,
+         LevelComplete,
+         Dead,
+-        // Before the game: no world is shown or running
++        // Before the game: no save is applied and no world is shown or running
++        SessionCheck, // also while the server can't be reached, or another tab has the game
+         Login,
+         Register
+     };
+-    static bool isAccount(State s) { return s == State::Login || s == State::Register; }
++    static bool isAccount(State s) {
++        return s == State::SessionCheck || s == State::Login || s == State::Register;
++    }
+     // Level screens that show buttons over the game.
+     static bool isOverlay(State s) {
+         return s == State::AbilityIntro || s == State::MapPieceReward || s == State::LevelComplete ||
+@@ -141,6 +144,10 @@ class Game {
+     std::string overlayTitle() const;
+     std::vector<std::string> overlayLines() const;
+ 
++    // Loads the save, applies it and enters the HUB: at once without accounts, and only after
++    // signing in with them.
++    void startPlaying();
++    void applySave(const SaveData& data);
+     void enterHub();
+ 
+     void updateAccount(float dt);
+@@ -215,6 +222,7 @@ class Game {
+     std::unique_ptr<screens::AccountScreen> account_; // null once signed in, or without accounts
+     Texture loginPage_, registerPage_;                // after the renderer, like all textures
+     SaveFile save_;
++    bool playing_ = false; // the save has been loaded; until then nothing may be written
+     Settings settings_;
+     bool saveDirty_ = false; // something changed since the last write
+     float unsavedTime_ = 0.f; // how long it has been waiting
+diff --git a/src/platform/PlatformWeb.cpp b/src/platform/PlatformWeb.cpp
+index 2470584..8a1b90d 100644
+--- a/src/platform/PlatformWeb.cpp
++++ b/src/platform/PlatformWeb.cpp
+@@ -58,6 +58,7 @@ EM_JS(void, accountShow, (int form, int busy, const char* message, float x, floa
+     Module['ppAccounts'].show(form, !!busy, UTF8ToString(message), x, y, w);
+ });
+ EM_JS(void, accountHide, (), { Module['ppAccounts'].hide(); });
++EM_JS(void, accountCheckSession, (), { Module['ppAccounts'].checkSession(); });
+ EM_JS(void, accountSubmit, (int form), { Module['ppAccounts'].submit(form); });
+ EM_JS(char*, accountTakeAction, (), { return stringToNewUTF8(Module['ppAccounts'].takeAction()); });
+ EM_JS(char*, accountTakeResult, (), { return stringToNewUTF8(Module['ppAccounts'].takeResult()); });
+@@ -87,6 +88,7 @@ class BrowserAccounts : public account::AccountService {
+                                                   : Type::Submit,
+                                data->at("username"), data->at("passwordLength"), data->at("confirmMatches")};
+     }
++    void checkSession() override { accountCheckSession(); }
+     void submit(account::Form form) override { accountSubmit(static_cast<int>(form)); }
+     std::optional<account::Result> takeResult() override {
+         const auto data = takeJson(accountTakeResult());
+@@ -98,9 +100,11 @@ class BrowserAccounts : public account::AccountService {
+                                 : name == "usernameTaken"   ? Outcome::UsernameTaken
+                                 : name == "tooManyAttempts" ? Outcome::TooManyAttempts
+                                 : name == "invalid"         ? Outcome::Invalid
++                                : name == "noSession"       ? Outcome::NoSession
++                                : name == "otherTab"        ? Outcome::OtherTab
+                                 : name == "unreachable"     ? Outcome::Unreachable
+                                                             : Outcome::Failed;
+-        return account::Result{outcome, data->at("retryAfter")};
++        return account::Result{outcome, data->at("retryAfter"), data->at("username")};
+     }
+ };
+ #endif
+diff --git a/src/ui/screens/AccountScreen.cpp b/src/ui/screens/AccountScreen.cpp
+index 042d413..2a98c1a 100644
+--- a/src/ui/screens/AccountScreen.cpp
++++ b/src/ui/screens/AccountScreen.cpp
+@@ -55,6 +55,18 @@ std::string registrationProblem(const account::Action& a) {
+     return "";
+ }
+ 
++AccountScreen::AccountScreen(account::AccountService& service) : service_(service) {
++    check();
++}
++
++void AccountScreen::check() {
++    form_ = account::Form::Checking;
++    error_.clear();
++    busy_ = true;
++    busyTime_ = 0.f;
++    service_.checkSession();
++}
++
+ bool AccountScreen::update(float dt, const SDL_FRect& area) {
+     if (signedIn_)
+         return true;
+@@ -78,6 +90,13 @@ bool AccountScreen::update(float dt, const SDL_FRect& area) {
+ 
+ void AccountScreen::act(const account::Action& action) {
+     using Type = account::Action::Type;
++    if (form_ == account::Form::OtherTab)
++        return;
++    if (form_ == account::Form::Offline) {
++        if (action.type == Type::Submit)
++            check(); // its only button: try again
++        return;
++    }
+     if (action.type != Type::Submit) {
+         form_ = action.type == Type::ShowRegister ? account::Form::Register : account::Form::Login;
+         error_.clear();
+@@ -101,10 +120,19 @@ void AccountScreen::act(const account::Action& action) {
+ void AccountScreen::finish(const account::Result& result) {
+     using Outcome = account::Outcome;
+     busy_ = false;
+-    switch (result.outcome) {
+-    case Outcome::SignedIn:
++    if (result.outcome == Outcome::SignedIn) {
+         signedIn_ = true;
+         error_.clear();
++        if (!result.username.empty())
++            username_ = result.username;
++        return;
++    }
++    if (form_ == account::Form::Checking) {
++        finishCheck(result);
++        return;
++    }
++    switch (result.outcome) {
++    case Outcome::SignedIn: // handled above
+         break;
+     case Outcome::BadCredentials:
+         error_ = "Wrong username or password";
+@@ -121,16 +149,36 @@ void AccountScreen::finish(const account::Result& result) {
+     case Outcome::Unreachable:
+         error_ = "Can't reach the server. Try again";
+         break;
++    case Outcome::NoSession: // only a session check gets these two
++    case Outcome::OtherTab:
+     case Outcome::Failed:
+         error_ = "Something went wrong. Try again";
+         break;
+     }
+ }
+ 
++void AccountScreen::finishCheck(const account::Result& result) {
++    using Outcome = account::Outcome;
++    if (result.outcome == Outcome::NoSession) {
++        form_ = account::Form::Login;
++    } else if (result.outcome == Outcome::OtherTab) {
++        form_ = account::Form::OtherTab;
++    } else {
++        form_ = account::Form::Offline;
++        error_ = result.outcome == Outcome::Unreachable
++                     ? "Can't reach the server. Check your connection"
++                     : "Something went wrong on the way";
++    }
++}
++
+ std::string AccountScreen::message() const {
++    if (form_ == account::Form::OtherTab)
++        return "Paper Panda is open in another tab. Close that tab to play here";
+     if (!busy_)
+         return error_;
+-    const std::string what = form_ == account::Form::Login ? "Logging in" : "Creating your account";
++    const std::string what = form_ == account::Form::Login      ? "Logging in"
++                             : form_ == account::Form::Register ? "Creating your account"
++                                                                : "Checking your login";
+     return what + std::string(1 + static_cast<std::size_t>(busyTime_ * 3.f) % 3, '.');
+ }
+ 
+@@ -145,10 +193,16 @@ void AccountScreen::render(Renderer& r, const Texture& page) const {
+         drawWrapped(r, 220.f, 274.f, message(), 30, color);
+         drawWrapped(r, 465.f, 94.f, "New here?", 17, ink);
+         drawWrapped(r, 465.f, 200.f, "Start your own adventure", 17, ink);
+-    } else {
++    } else if (form_ == account::Form::Register) {
+         drawWrapped(r, 320.f, 74.f, "Create Account", 30, ink);
+         drawWrapped(r, 320.f, 90.f, "There is no password recovery", 32, ink);
+         drawWrapped(r, 320.f, 312.f, message(), 32, color);
++    } else {
++        const char* title = form_ == account::Form::Checking  ? "One moment"
++                            : form_ == account::Form::Offline ? "Can't connect"
++                                                              : "Already open";
++        drawWrapped(r, 320.f, 130.f, title, 30, ink);
++        drawWrapped(r, 320.f, 168.f, message(), 30, form_ == account::Form::Offline ? kRed : ink);
+     }
+ }
+ 
+diff --git a/src/ui/screens/AccountScreen.hpp b/src/ui/screens/AccountScreen.hpp
+index 5b57ae1..7311210 100644
+--- a/src/ui/screens/AccountScreen.hpp
++++ b/src/ui/screens/AccountScreen.hpp
+@@ -6,10 +6,12 @@
+ 
+ namespace pp::screens {
+ 
+-// The login and create-account screens: rules, messages and the one request in flight.
++// Everything before the game: the session check, then the login and create-account screens if
++// it finds nobody. Holds the rules, the messages and the one request in flight.
+ class AccountScreen {
+   public:
+-    explicit AccountScreen(account::AccountService& service) : service_(service) {}
++    // Starts the session check.
++    explicit AccountScreen(account::AccountService& service);
+ 
+     // One fixed step. True once the player is signed in; the form is then gone.
+     bool update(float dt, const SDL_FRect& area);
+@@ -32,9 +34,11 @@ class AccountScreen {
+   private:
+     void act(const account::Action& action);
+     void finish(const account::Result& result);
++    void finishCheck(const account::Result& result);
++    void check();
+ 
+     account::AccountService& service_;
+-    account::Form form_ = account::Form::Login;
++    account::Form form_ = account::Form::Checking;
+     bool busy_ = false;
+     bool signedIn_ = false;
+     float busyTime_ = 0.f;
+diff --git a/tests/helpers/FakeAccountService.hpp b/tests/helpers/FakeAccountService.hpp
+index 08b8657..4abe1df 100644
+--- a/tests/helpers/FakeAccountService.hpp
++++ b/tests/helpers/FakeAccountService.hpp
+@@ -16,6 +16,7 @@ class FakeAccountService final : public account::AccountService {
+     std::optional<account::Result> result;
+     std::vector<account::Form> sent;
+     account::View view;
++    int checks = 0; // session checks asked for
+     bool visible = false;
+ 
+     bool available() const override {
+@@ -34,6 +35,9 @@ class FakeAccountService final : public account::AccountService {
+         actions.pop_front();
+         return next;
+     }
++    void checkSession() override {
++        ++checks;
++    }
+     void submit(account::Form form) override {
+         sent.push_back(form);
+     }
+@@ -47,8 +51,8 @@ class FakeAccountService final : public account::AccountService {
+     void choose(account::Action::Type type) {
+         actions.push_back({type, "", 0, false});
+     }
+-    void answer(account::Outcome outcome, int retryAfter = 0) {
+-        result = account::Result{outcome, retryAfter};
++    void answer(account::Outcome outcome, int retryAfter = 0, std::string username = "") {
++        result = account::Result{outcome, retryAfter, std::move(username)};
+     }
+ };
+ 
+diff --git a/tests/system/AccountFlowTest.cpp b/tests/system/AccountFlowTest.cpp
+index 3d2ab02..0ef9bfe 100644
+--- a/tests/system/AccountFlowTest.cpp
++++ b/tests/system/AccountFlowTest.cpp
+@@ -2,6 +2,9 @@
+ #include "FakeAccountService.hpp"
+ #include "GameTestAccess.hpp"
+ 
++#include <fstream>
++#include <iterator>
++
+ using namespace pp;
+ using State = GameTestAccess::State;
+ using FormAction = account::Action;
+@@ -11,8 +14,26 @@ class AccountFlow : public ::testing::Test {
+     test::TempDir dir;
+     test::FakeAccountService service;
+     GameTestAccess g{dir / "save.json", platform::browserRules(), nullptr, nullptr, &service};
++
++    void SetUp() override { // nobody is logged in
++        service.answer(account::Outcome::NoSession);
++        g.tick();
++    }
+ };
+ 
++// A save with something in it, written as an earlier visit would have.
++void writeSave(const std::filesystem::path& path) {
++    SaveData data;
++    data.progress.restoreCoins(42);
++    data.settings.masterVolume = 0.3f;
++    SaveFile{path}.save(data);
++}
++
++std::string contents(const std::filesystem::path& path) {
++    std::ifstream in(path, std::ios::binary);
++    return {std::istreambuf_iterator<char>(in), {}};
++}
++
+ TEST_F(AccountFlow, OpensOnTheLoginScreenAndStaysThere) {
+     EXPECT_EQ(g.state(), State::Login);
+     EXPECT_TRUE(service.visible);
+@@ -51,3 +72,83 @@ TEST_F(AccountFlow, EntersTheHubOnlyOnSuccess) {
+     g.tick(60);
+     EXPECT_FALSE(service.visible);
+ }
++
++class StartupFlow : public ::testing::Test {
++  protected:
++    test::TempDir dir;
++    std::filesystem::path save = dir / "save.json";
++    test::FakeAccountService service;
++    std::unique_ptr<GameTestAccess> g;
++
++    void start() {
++        g = std::make_unique<GameTestAccess>(save, platform::browserRules(), nullptr, nullptr, &service);
++    }
++    void answer(account::Outcome outcome, std::string name = "") {
++        service.answer(outcome, 0, std::move(name));
++        g->tick();
++    }
++};
++
++TEST_F(StartupFlow, NothingIsReadOrWrittenBeforeSigningIn) {
++    writeSave(save);
++    const std::string before = contents(save);
++    start();
++    for (const account::Outcome outcome : {account::Outcome::Unreachable, account::Outcome::NoSession}) {
++        g->key(SDL_SCANCODE_F11); // changes a setting, which must not be written either
++        g->flush();               // what a hidden or closing tab does
++        g->tick(300);
++        EXPECT_EQ(g->progress().coins(), 0);
++        EXPECT_EQ(contents(save), before);
++        answer(outcome);
++        if (outcome == account::Outcome::Unreachable) {
++            service.press();
++            g->tick();
++        }
++    }
++    service.press();
++    g->tick();
++    answer(account::Outcome::SignedIn);
++    EXPECT_EQ(g->state(), State::Hub);
++    EXPECT_EQ(g->progress().coins(), 42);
++}
++
++TEST_F(StartupFlow, ADamagedSaveIsLeftAloneUntilSigningIn) {
++    std::ofstream(save) << "not a save";
++    start();
++    g->tick(60);
++    EXPECT_EQ(contents(save), "not a save");
++}
++
++TEST_F(StartupFlow, AKeptSessionGoesStraightToTheHubWithTheSave) {
++    writeSave(save);
++    start();
++    EXPECT_EQ(g->state(), State::SessionCheck);
++    answer(account::Outcome::SignedIn, "Panda_1");
++    EXPECT_EQ(g->state(), State::Hub);
++    EXPECT_EQ(g->progress().coins(), 42);
++    EXPECT_FALSE(service.visible);
++    EXPECT_TRUE(service.sent.empty());
++}
++
++TEST_F(StartupFlow, AnOfflineStartCanBeRetried) {
++    start();
++    answer(account::Outcome::Unreachable);
++    EXPECT_EQ(g->state(), State::SessionCheck);
++    g->tick(600);
++    EXPECT_EQ(g->state(), State::SessionCheck);
++    service.press();
++    g->tick();
++    EXPECT_EQ(service.checks, 2);
++    answer(account::Outcome::SignedIn);
++    EXPECT_EQ(g->state(), State::Hub);
++}
++
++TEST_F(StartupFlow, AnotherTabKeepsTheGameShut) {
++    writeSave(save);
++    start();
++    answer(account::Outcome::OtherTab);
++    service.press();
++    g->tick(120);
++    EXPECT_EQ(g->state(), State::SessionCheck);
++    EXPECT_EQ(g->progress().coins(), 0);
++}
+diff --git a/tests/unit/ui/AccountScreenTest.cpp b/tests/unit/ui/AccountScreenTest.cpp
+index ef52e3f..6a949ff 100644
+--- a/tests/unit/ui/AccountScreenTest.cpp
++++ b/tests/unit/ui/AccountScreenTest.cpp
+@@ -10,7 +10,7 @@ using FormAction = account::Action;
+ using account::Form;
+ using account::Outcome;
+ 
+-class AccountScreenTest : public ::testing::Test {
++class AccountForm : public ::testing::Test {
+   protected:
+     test::FakeAccountService service;
+     screens::AccountScreen screen{service};
+@@ -24,6 +24,15 @@ class AccountScreenTest : public ::testing::Test {
+     }
+ };
+ 
++// The forms: the session check has found nobody logged in.
++class AccountScreenTest : public AccountForm {
++  protected:
++    void SetUp() override {
++        service.answer(Outcome::NoSession);
++        step();
++    }
++};
++
+ TEST_F(AccountScreenTest, StartsOnAnEmptyLoginForm) {
+     EXPECT_FALSE(step());
+     EXPECT_TRUE(service.visible);
+@@ -131,3 +140,65 @@ TEST_F(AccountScreenTest, SigningInRemovesTheForm) {
+     EXPECT_FALSE(service.visible);
+     EXPECT_EQ(screen.username(), "Panda_1");
+ }
++
++class SessionCheckTest : public AccountForm {};
++
++TEST_F(SessionCheckTest, AsksOnceAndShowsNoFieldsUntilAnswered) {
++    service.press(); // nothing to press yet
++    for (int i = 0; i < 120; ++i)
++        EXPECT_FALSE(step());
++    EXPECT_EQ(service.checks, 1);
++    EXPECT_TRUE(service.sent.empty());
++    EXPECT_EQ(service.view.form, Form::Checking);
++    EXPECT_TRUE(service.view.busy);
++    EXPECT_EQ(service.view.message.rfind("Checking your login", 0), 0u);
++}
++
++TEST_F(SessionCheckTest, AKeptSessionSkipsTheForms) {
++    service.answer(Outcome::SignedIn, 0, "Panda_1");
++    EXPECT_TRUE(step());
++    EXPECT_FALSE(service.visible);
++    EXPECT_EQ(screen.username(), "Panda_1");
++}
++
++TEST_F(SessionCheckTest, NoSessionOpensAnEmptyLoginForm) {
++    service.answer(Outcome::NoSession);
++    EXPECT_FALSE(step());
++    EXPECT_EQ(service.view.form, Form::Login);
++    EXPECT_EQ(service.view.message, "");
++    EXPECT_FALSE(service.view.busy);
++}
++
++TEST_F(SessionCheckTest, AFailedCheckWaitsForTryAgain) {
++    const std::pair<Outcome, const char*> cases[] = {
++        {Outcome::Unreachable, "Can't reach the server. Check your connection"},
++        {Outcome::Failed, "Something went wrong on the way"},
++        {Outcome::TooManyAttempts, "Something went wrong on the way"}};
++    int checks = 1;
++    for (const auto& [outcome, text] : cases) {
++        service.answer(outcome);
++        step();
++        EXPECT_EQ(service.view.form, Form::Offline);
++        EXPECT_EQ(service.view.message, text);
++        step(60.f);
++        EXPECT_EQ(service.checks, checks); // never by itself
++        service.press();
++        service.press(); // a second press while checking is dropped
++        step();
++        EXPECT_EQ(service.checks, ++checks);
++        EXPECT_EQ(service.view.form, Form::Checking);
++    }
++    EXPECT_TRUE(service.sent.empty());
++}
++
++TEST_F(SessionCheckTest, AnotherTabLeavesNothingToPress) {
++    service.answer(Outcome::OtherTab);
++    step();
++    service.press();
++    service.choose(FormAction::Type::ShowRegister);
++    EXPECT_FALSE(step());
++    EXPECT_EQ(service.view.form, Form::OtherTab);
++    EXPECT_NE(service.view.message.find("another tab"), std::string::npos);
++    EXPECT_EQ(service.checks, 1);
++    EXPECT_TRUE(service.sent.empty());
++}
+diff --git a/tests/web/api.js b/tests/web/api.js
+new file mode 100644
+index 0000000..4dee809
+--- /dev/null
++++ b/tests/web/api.js
+@@ -0,0 +1,29 @@
++// Stands in for the account API, so the browser tests need no backend. A login is a cookie in
++// the test's browser context, which lasts across reloads as the real one does.
++
++const ACCOUNT = { accountId: 'id', username: 'Panda_1' };
++const COOKIE = 'pp_test';
++
++// Everyone is logged in already: for the tests of the game itself.
++async function signedIn(page) {
++  await page.route('**/api/session', (route) => route.fulfill({ status: 200, json: ACCOUNT }));
++}
++
++// Logged in only after logging in. `down` makes every call fail, as with no network.
++async function accounts(context) {
++  const server = { down: false };
++  await context.route('**/api/**', async (route) => {
++    if (server.down) return route.abort();
++    const request = route.request();
++    if (request.method() === 'POST') {
++      await context.addCookies([{ name: COOKIE, value: '1', url: request.url(),
++        expires: Math.floor(Date.now() / 1000) + 3600 }]);
++      return route.fulfill({ status: 200, json: ACCOUNT });
++    }
++    const loggedIn = (await context.cookies()).some((cookie) => cookie.name === COOKIE);
++    return route.fulfill({ status: loggedIn ? 200 : 401, json: loggedIn ? ACCOUNT : {} });
++  });
++  return server;
++}
++
++module.exports = { signedIn, accounts };
+diff --git a/tests/web/login.spec.js b/tests/web/login.spec.js
+index 3b25e4b..1366b22 100644
+--- a/tests/web/login.spec.js
++++ b/tests/web/login.spec.js
+@@ -1,16 +1,18 @@
+ // The login screens in a build made with -DPP_ACCOUNTS=ON. The API is answered by the test,
+-// so no backend is needed. Run with PP_ACCOUNTS=1.
++// so no backend is needed. PP_ACCOUNTS=0 skips them, for a build without the screens.
+ const { test, expect } = require('@playwright/test');
+ const game = require('./game');
+ 
+-test.skip(!process.env.PP_ACCOUNTS, 'needs a build with PP_ACCOUNTS');
++test.skip(process.env.PP_ACCOUNTS === '0', 'needs a build with PP_ACCOUNTS');
+ 
+ const PASSWORD = 'correct horse battery';
+ 
+ // Answers every API call with `replies` in turn (the last repeats) and records the requests.
++// The session check before the form finds nobody, and is not counted.
+ async function api(page, ...replies) {
+   const requests = [];
+   await page.route('**/api/**', async (route) => {
++    if (route.request().method() === 'GET') return route.fulfill({ status: 401, json: {} });
+     requests.push(route.request());
+     const reply = replies[Math.min(requests.length, replies.length) - 1];
+     if (reply.delay) await new Promise((resolve) => setTimeout(resolve, reply.delay));
+@@ -93,6 +95,7 @@ test('creates an account, checking the fields first', async ({ page }) => {
+ });
+ 
+ test('goes back with Escape and clears the password', async ({ page }) => {
++  await api(page, { status: 500 }); // nothing is submitted
+   await start(page);
+   await button(page, 'Create Account').click();
+   await fill(page, PASSWORD);
+@@ -103,6 +106,7 @@ test('goes back with Escape and clears the password', async ({ page }) => {
+ });
+ 
+ test('the form follows the picture when the window changes size', async ({ page }) => {
++  await api(page, { status: 500 }); // nothing is submitted
+   await start(page);
+   for (const size of [{ width: 1280, height: 800 }, { width: 800, height: 700 }]) {
+     await page.setViewportSize(size);
+diff --git a/tests/web/profile.js b/tests/web/profile.js
+index 88a274c..9d47122 100644
+--- a/tests/web/profile.js
++++ b/tests/web/profile.js
+@@ -7,6 +7,7 @@ const zlib = require('zlib');
+ const { chromium } = require('@playwright/test');
+ const { serve, root } = require('./serve');
+ const game = require('./game');
++const api = require('./api');
+ 
+ const cpu = Number((process.argv.find((a) => a.startsWith('--cpu=')) || '=1').split('=')[1]);
+ const FILES = ['paperpanda.html', 'shell.css', 'shell.js', 'paperpanda.js', 'paperpanda.wasm',
+@@ -56,6 +57,7 @@ async function memory(page, session, when) {
+ async function newPage(browser, base) {
+   const page = await browser.newPage({ baseURL: base, viewport: { width: 1280, height: 800 } });
+   await page.addInitScript(instrument);
++  await api.signedIn(page);
+   const session = await page.context().newCDPSession(page);
+   await session.send('Performance.enable');
+   await session.send('Emulation.setCPUThrottlingRate', { rate: cpu });
+diff --git a/tests/web/smoke.spec.js b/tests/web/smoke.spec.js
+index e493dde..586c8cd 100644
+--- a/tests/web/smoke.spec.js
++++ b/tests/web/smoke.spec.js
+@@ -1,10 +1,12 @@
+ const { test, expect } = require('@playwright/test');
+ const game = require('./game');
++const api = require('./api');
+ 
+ // Every test fails on a console error, an uncaught exception or a failed download.
+ let problems;
+ 
+-test.beforeEach(({ page }) => {
++test.beforeEach(async ({ page }) => {
++  await api.signedIn(page); // these are tests of the game behind the login screen
+   problems = [];
+ 
+   // Firefox can report this browser-generated error when an old page
+diff --git a/tests/web/startup.spec.js b/tests/web/startup.spec.js
+new file mode 100644
+index 0000000..86e6f47
+--- /dev/null
++++ b/tests/web/startup.spec.js
+@@ -0,0 +1,98 @@
++// What happens between Play and the HUB in a build with accounts: the session check.
++const { test, expect } = require('@playwright/test');
++const game = require('./game');
++const api = require('./api');
++
++test.skip(process.env.PP_ACCOUNTS === '0', 'needs a build with PP_ACCOUNTS');
++
++const form = (page) => page.locator('#account');
++const message = (page) => page.locator('#account [role=status]');
++const field = (page) => page.locator('#account-username');
++
++async function start(page) {
++  await game.open(page);
++  await game.play(page);
++}
++
++async function logIn(page) {
++  await start(page);
++  await field(page).fill('Panda_1');
++  await page.locator('#account-password').fill('correct horse battery');
++  await page.getByRole('button', { name: 'Login', exact: true }).click();
++  await expect(form(page)).toHaveCount(0);
++}
++
++// One press of Settings' first row, which writes the save.
++async function lowerVolume(page) {
++  await page.waitForTimeout(500);
++  await game.openSettings(page);
++  await game.press(page, 'ArrowLeft');
++}
++
++const volume = async (page) => (await game.readSave(page))?.settings.masterVolume;
++
++test('stays logged in across a reload and in a new browser context', async ({ page, context, browser }) => {
++  await api.accounts(context);
++  await logIn(page);
++  await lowerVolume(page);
++  await expect.poll(() => volume(page)).toBeCloseTo(0.7);
++
++  await page.reload();
++  await start(page);
++  await expect(form(page)).toHaveCount(0);
++  await lowerVolume(page); // the HUB, with the kept save
++  await expect.poll(() => volume(page)).toBeCloseTo(0.6);
++
++  // As after a browser restart: only what the browser stores comes back.
++  const later = await browser.newContext({ storageState: await context.storageState() });
++  await api.accounts(later);
++  const next = await later.newPage();
++  await start(next);
++  await expect(form(next)).toHaveCount(0);
++  await later.close();
++});
++
++test('returns to login when the session has ended, leaving the save alone', async ({ page, context }) => {
++  await api.accounts(context);
++  await logIn(page);
++  await lowerVolume(page);
++  await expect.poll(() => volume(page)).toBeCloseTo(0.7);
++
++  await context.clearCookies();
++  await page.reload();
++  await start(page);
++  await expect(field(page)).toBeFocused();
++  await expect(message(page)).toHaveText('');
++  // What a hidden or closing tab does must not write an unloaded, empty game.
++  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
++  await page.waitForTimeout(1000);
++  expect(await volume(page)).toBeCloseTo(0.7);
++});
++
++test('offers to try again when the server cannot be reached', async ({ page, context }) => {
++  const server = await api.accounts(context);
++  server.down = true;
++  await start(page);
++  await expect(message(page)).toContainText("Can't reach the server");
++  await expect(field(page)).toHaveCount(0);
++  const retry = page.getByRole('button', { name: 'Try again' });
++  await expect(retry).toBeFocused();
++  server.down = false;
++  await page.keyboard.press('Enter');
++  await expect(field(page)).toBeFocused();
++});
++
++test('keeps a second tab waiting until the first is closed', async ({ page, context }) => {
++  await api.accounts(context);
++  await logIn(page);
++  const second = await context.newPage();
++  await start(second);
++  await expect(message(second)).toContainText('another tab');
++  await expect(second.locator('#account input, #account button')).toHaveCount(0);
++
++  await page.close();
++  // It reloads, to read what the first tab saved.
++  await expect(second.locator('#play')).toBeVisible({ timeout: 60_000 });
++  await game.play(second);
++  await expect(form(second)).toHaveCount(0);
++});
+diff --git a/web/accounts.js b/web/accounts.js
+index ee83352..0d20ad4 100644
+--- a/web/accounts.js
++++ b/web/accounts.js
+@@ -3,14 +3,19 @@
+ // work. What is typed stays here: the game only hears the username and the password's length.
+ (function () {
+   var TIMEOUT_MS = 15000;
++  var TAB_LOCK = 'paper-panda';
++  // account::Form, in the same order.
++  var FORMS = ['login', 'register', 'status', 'status', 'status'];
++  var REGISTER = 1, OFFLINE = 3;
+ 
+   var layer = null; // a 640x360 sheet laid over the game's picture
+   var form = null;
+   var live = null; // reads messages out
+-  var kind = -1; // 0 log in, 1 create account
++  var kind = -1; // account::Form
+   var busy = false;
+   var actions = [];
+   var result = '';
++  var ownsTab = false;
+ 
+   var LOADING_HINT = 'Keyboard and mouse or trackpad. Log in or create an account to play. ' +
+     'Progress is still saved in this browser only.';
+@@ -65,27 +70,32 @@
+     kind = wanted;
+     busy = false;
+     var typed = value('username');
+-    form = element('form', { novalidate: '', class: wanted ? 'account-register' : 'account-login' });
+-    field('username', 'Username', 'text', 'username');
+-    field('password', 'Password', 'password', wanted ? 'new-password' : 'current-password');
+-    if (wanted) {
++    form = element('form', { novalidate: '', class: 'account-' + FORMS[wanted] });
++    if (FORMS[wanted] !== 'status') {
++      field('username', 'Username', 'text', 'username');
++      field('password', 'Password', 'password', wanted === REGISTER ? 'new-password' : 'current-password');
++    }
++    if (wanted === REGISTER) {
+       field('confirm', 'Confirm password', 'password', 'new-password');
+       button('submit', 'submit', 'Create Account');
+       button('switch', 'button', 'Back to log in').onclick = function () { push('login'); };
+-    } else {
++    } else if (FORMS[wanted] === 'login') {
+       button('submit', 'submit', 'Login');
+       button('switch', 'button', 'Create Account').onclick = function () { push('register'); };
++    } else if (wanted === OFFLINE) {
++      button('submit', 'submit', 'Try again');
+     }
+     form.addEventListener('submit', function (event) {
+       event.preventDefault(); // the page must not reload or send the fields itself
+       push('submit');
+     });
+     form.addEventListener('keydown', function (event) {
+-      if (event.key === 'Escape' && kind === 1) push('login');
++      if (event.key === 'Escape' && kind === REGISTER) push('login');
+     });
+     layer.replaceChildren(form, live);
+-    form.elements['username'].value = typed;
+-    form.elements['username'].focus({ preventScroll: true });
++    var first = form.elements['username'] || form.querySelector('button');
++    if (form.elements['username']) form.elements['username'].value = typed;
++    if (first) first.focus({ preventScroll: true });
+   }
+ 
+   function place(x, y, width) {
+@@ -119,16 +129,61 @@
+     return 'failed';
+   }
+ 
+-  function done(name, retryAfter) {
+-    result = JSON.stringify({ outcome: name, retryAfter: retryAfter || 0 });
++  function done(name, retryAfter, username) {
++    result = JSON.stringify({ outcome: name, retryAfter: retryAfter || 0, username: username || '' });
+     // After a refusal the password is typed again.
+-    if (name === 'badCredentials' && form) {
++    if (name === 'badCredentials' && form && form.elements['password']) {
+       var password = form.elements['password'];
+       password.value = '';
+       password.focus({ preventScroll: true });
+     }
+   }
+ 
++  // One tab at a time: each keeps its own copy of the save files, so two would overwrite each
++  // other's. Resolves false if another tab has the game; this one reloads once that tab closes,
++  // to read the files it left behind.
++  function claimTab() {
++    if (ownsTab || !navigator.locks) return Promise.resolve(true);
++    var forever = function () { return new Promise(function () {}); }; // held until the page goes
++    return new Promise(function (resolve) {
++      navigator.locks.request(TAB_LOCK, { ifAvailable: true }, function (lock) {
++        if (lock) {
++          ownsTab = true;
++          resolve(true);
++          return forever();
++        }
++        resolve(false);
++        navigator.locks.request(TAB_LOCK, function () {
++          location.reload();
++          return forever();
++        });
++      }).catch(function () { resolve(true); }); // locks refused: play without the guard
++    });
++  }
++
++  // Calls the API and reports what came of it. `accepted` is the statuses that carry the account.
++  function call(url, options, accepted) {
++    var controller = new AbortController();
++    var timer = setTimeout(function () { controller.abort(); }, TIMEOUT_MS);
++    options.credentials = 'same-origin';
++    options.cache = 'no-store';
++    options.signal = controller.signal;
++    fetch(url, options).then(function (response) {
++      if (accepted.indexOf(response.status) < 0) {
++        var name = response.status === 401 && !options.method ? 'noSession' : outcome(response.status);
++        done(name, Number(response.headers.get('Retry-After')));
++        return;
++      }
++      // A host with no API can answer 200 with a web page.
++      return response.json().then(function (body) {
++        if (body && body.accountId) done('signedIn', 0, body.username);
++        else done('failed');
++      }, function () { done('failed'); });
++    }, function () {
++      done('unreachable');
++    }).finally(function () { clearTimeout(timer); });
++  }
++
+   Module['ppAccounts'] = {
+     show: function (wanted, isBusy, message, x, y, width) {
+       if (!layer || !form || wanted !== kind) build(wanted);
+@@ -152,28 +207,19 @@
+       return actions.length ? JSON.stringify(actions.shift()) : '';
+     },
+ 
++    checkSession: function () {
++      claimTab().then(function (mine) {
++        if (mine) call('/api/session', {}, [200]);
++        else done('otherTab');
++      });
++    },
++
+     submit: function (wanted) {
+-      var controller = new AbortController();
+-      var timer = setTimeout(function () { controller.abort(); }, TIMEOUT_MS);
+-      fetch(wanted ? '/api/register' : '/api/login', {
++      call(wanted === REGISTER ? '/api/register' : '/api/login', {
+         method: 'POST',
+-        credentials: 'same-origin',
+-        signal: controller.signal,
+         headers: { 'Content-Type': 'application/json', 'X-PP-Request': '1' },
+         body: JSON.stringify({ username: value('username'), password: value('password') })
+-      }).then(function (response) {
+-        var name = outcome(response.status);
+-        if (name !== 'signedIn') {
+-          done(name, Number(response.headers.get('Retry-After')));
+-          return;
+-        }
+-        // A host with no API can answer 200 with a web page.
+-        return response.json().then(function (body) {
+-          done(body && body.accountId ? 'signedIn' : 'failed');
+-        }, function () { done('failed'); });
+-      }, function () {
+-        done('unreachable');
+-      }).finally(function () { clearTimeout(timer); });
++      }, [200, 201]);
+     },
+ 
+     takeResult: function () {
+diff --git a/web/shell.css b/web/shell.css
+index aa2bb48..d988668 100644
+--- a/web/shell.css
++++ b/web/shell.css
+@@ -112,6 +112,8 @@ dd { margin: 0; }
+ .account-login .account-submit { top: 232px; height: 26px; }
+ #account .account-login .account-switch { left: 400px; top: 232px; width: 130px; height: 26px; background: #b8433a; color: #fff6e4; }
+ 
++.account-status .account-submit { left: 250px; top: 240px; width: 140px; height: 26px; }
++
+ .account-register label, .account-register input, .account-register button { left: 200px; width: 240px; }
+ .account-register label.account-username { top: 108px; }
+ .account-register input.account-username { top: 121px; }
+ 

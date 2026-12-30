@@ -56,10 +56,10 @@ live session, so delete it afterwards.
 
 ## The login screens
 
-They are only in builds made with `PP_ACCOUNTS`:
+Web builds have them unless made with `-DPP_ACCOUNTS=OFF`:
 
 ```bash
-emcmake cmake --preset web-release -DPP_ACCOUNTS=ON
+emcmake cmake --preset web-release -DPP_ACCOUNTS=ON   # ON matters only in an old build folder
 cmake --build --preset web-release --target dist
 ```
 
@@ -68,10 +68,10 @@ with both servers as above (`https://localhost:8788`). The browser tests need no
 
 ```bash
 cd tests/web
-PP_ACCOUNTS=1 npx playwright test login.spec.js      # PowerShell: $env:PP_ACCOUNTS = "1"
+npx playwright test login.spec.js startup.spec.js
 ```
 
-The other browser tests expect a build without it. The Cloudflare workflow turns it on for the
+For a build without the screens, set `PP_ACCOUNTS=0` when testing. The Cloudflare workflow turns it on for the
 `login-development` preview only.
 
 ## Set up Cloudflare (once)

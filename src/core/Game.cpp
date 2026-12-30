@@ -126,44 +126,48 @@ Game::Game(std::filesystem::path savePath, platform::Rules rules, SaveStorage* s
 
   save_ = SaveFile(savePath.empty() ? SaveFile::defaultPath() : std::move(savePath), &storage_);
   std::printf("Save file: %s\n", save_.path().string().c_str());  // information, not an error
-  const SaveFile::LoadResult loaded = save_.load();
-  if (loaded.status == SaveFile::LoadStatus::Loaded ||
-      loaded.status == SaveFile::LoadStatus::Recovered) {
-    progress_ = loaded.data.progress;
-    settings_ = loaded.data.settings;
-    BindingTable bindings = loaded.data.bindings;
-    if (rules_.reservesBrowserKeys) {  // e.g. a desktop save with Ctrl bound
-      for (auto& list : bindings) {
-        std::erase_if(list, [](const Binding& b) {
-          return platform::isBrowserKey(static_cast<SDL_Scancode>(b.code));
-        });
-      }
-    }
-    input_.applySavedBindings(bindings);
+  if (accounts_.available()) {
+    applySettings();  // the defaults, until there is a save to read
+    loginPage_ = renderer_->loadImage(kLoginPagePath);
+    registerPage_ = renderer_->loadImage(kRegisterPagePath);
+    account_ = std::make_unique<screens::AccountScreen>(accounts_);
+    state_ = State::SessionCheck;
+  } else {
+    startPlaying();
   }
+}
+
+void Game::startPlaying() {
+  const SaveFile::LoadResult loaded = save_.load();
   // Storage that can't be read matters more than anything the files said.
   const std::string notice =
       storage_.readable() ? loaded.message : "Can't reach your saves - progress won't be kept";
-  if (!notice.empty()) {
-    menuMessage_ = notice;
-    messageTime_ = 8.f;
+  if (!notice.empty()) {  // e.g. a recovered save: say so where the game starts
+    menuMessage_ = toastMessage_ = notice;
+    messageTime_ = toastTime_ = 8.f;
   }
+  applySave(loaded.data);  // the defaults if there was nothing to load
+  playing_ = true;
+  enterHub();
+}
+
+void Game::applySave(const SaveData& data) {
+  progress_ = data.progress;
+  settings_ = data.settings;
+  BindingTable bindings = data.bindings;
+  if (rules_.reservesBrowserKeys) {  // e.g. a desktop save with Ctrl bound
+    for (auto& list : bindings) {
+      std::erase_if(list, [](const Binding& b) {
+        return platform::isBrowserKey(static_cast<SDL_Scancode>(b.code));
+      });
+    }
+  }
+  input_.applySavedBindings(bindings);
   applyCosmetic();
   progress_.grantMapPieces(worlds_);
   rememberMapPieces();
   applySettings();
-  if (!notice.empty()) {  // e.g. a recovered save: say so where the game starts
-    toastMessage_ = notice;
-    toastTime_ = 8.f;
-  }
-  if (accounts_.available()) {
-    loginPage_ = renderer_->loadImage(kLoginPagePath);
-    registerPage_ = renderer_->loadImage(kRegisterPagePath);
-    account_ = std::make_unique<screens::AccountScreen>(accounts_);
-    state_ = State::Login;
-  } else {
-    enterHub();
-  }
+  saveDirty_ = false;  // nothing done before this belongs in the save
 }
 
 Game::~Game() {
@@ -251,6 +255,8 @@ void Game::captureWindowSettings() {
 }
 
 bool Game::saveGame() {
+  // Before the save is loaded, writing would replace it with an empty one (a hidden tab flushes).
+  if (!playing_) return true;
   captureWindowSettings();
   SaveData data;
   data.progress = progress_;
@@ -1583,19 +1589,24 @@ void Game::render(float alpha) {
 void Game::updateAccount(float dt) {
   updateAudio();
   if (!account_->update(dt, renderer_->presentationArea())) {
-    state_ = account_->form() == account::Form::Login ? State::Login : State::Register;
+    switch (account_->form()) {
+      case account::Form::Login: state_ = State::Login; break;
+      case account::Form::Register: state_ = State::Register; break;
+      default: state_ = State::SessionCheck; break;
+    }
     return;
   }
   const std::string name = account_->username();
   account_.reset();
+  startPlaying();
   if (toastTime_ <= 0.f) {
     toastMessage_ = "Welcome, " + name + "!";
     toastTime_ = 4.f;
   }
-  enterHub();
 }
 
 void Game::renderAccount(Renderer& r) {
+  // The pages without fields use the single blank card of the create-account art.
   account_->render(r, account_->form() == account::Form::Login ? loginPage_ : registerPage_);
   r.endFrame();  // no coin counters: nobody is playing yet
 }

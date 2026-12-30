@@ -16,6 +16,7 @@ class FakeAccountService final : public account::AccountService {
     std::optional<account::Result> result;
     std::vector<account::Form> sent;
     account::View view;
+    int checks = 0; // session checks asked for
     bool visible = false;
 
     bool available() const override {
@@ -34,6 +35,9 @@ class FakeAccountService final : public account::AccountService {
         actions.pop_front();
         return next;
     }
+    void checkSession() override {
+        ++checks;
+    }
     void submit(account::Form form) override {
         sent.push_back(form);
     }
@@ -47,8 +51,8 @@ class FakeAccountService final : public account::AccountService {
     void choose(account::Action::Type type) {
         actions.push_back({type, "", 0, false});
     }
-    void answer(account::Outcome outcome, int retryAfter = 0) {
-        result = account::Result{outcome, retryAfter};
+    void answer(account::Outcome outcome, int retryAfter = 0, std::string username = "") {
+        result = account::Result{outcome, retryAfter, std::move(username)};
     }
 };
 

@@ -7,9 +7,9 @@
 add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fwasm-exceptions>)
 add_link_options(-fwasm-exceptions)
 
-# Off by default: it needs the account API (backend/) behind the same address, which a static
-# host does not have.
-option(PP_ACCOUNTS "Browser build: open on a login screen" OFF)
+# On by default. It needs the account API (backend/) behind the same address, which a static host
+# does not have: configure with -DPP_ACCOUNTS=OFF for one.
+option(PP_ACCOUNTS "Browser build: open on a login screen" ON)
 
 # Link settings for the game's page: paperpanda.html/.js/.wasm/.data
 function(pp_configure_web_executable target)

@@ -7,6 +7,7 @@ const zlib = require('zlib');
 const { chromium } = require('@playwright/test');
 const { serve, root } = require('./serve');
 const game = require('./game');
+const api = require('./api');
 
 const cpu = Number((process.argv.find((a) => a.startsWith('--cpu=')) || '=1').split('=')[1]);
 const FILES = ['paperpanda.html', 'shell.css', 'shell.js', 'paperpanda.js', 'paperpanda.wasm',
@@ -56,6 +57,7 @@ async function memory(page, session, when) {
 async function newPage(browser, base) {
   const page = await browser.newPage({ baseURL: base, viewport: { width: 1280, height: 800 } });
   await page.addInitScript(instrument);
+  await api.signedIn(page);
   const session = await page.context().newCDPSession(page);
   await session.send('Performance.enable');
   await session.send('Emulation.setCPUThrottlingRate', { rate: cpu });

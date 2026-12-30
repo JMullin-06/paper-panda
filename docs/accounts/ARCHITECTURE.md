@@ -142,7 +142,10 @@ Guards are per client address, so only players sharing an address wait for each 
 4. `GET /api/save`. Failure: Retry. Gameplay never starts without an answer.
 5. Reconcile with this account's local cache (§8.3), apply, enter the HUB.
 
-The constructor is split in Phase 5: construction, then `applyAccount(SaveData)`.
+The constructor builds the window and assets; `startPlaying()` loads the save, applies it
+(`applySave`) and enters the HUB. `saveGame()` does nothing before that, so a hidden tab on the
+login screen cannot overwrite the save. Steps 4 and 5 arrive in Phase 7; until then the save is this
+browser's. A second tab waits, and reloads when the first closes.
 
 ## 8. Cloud save
 
@@ -269,9 +272,8 @@ deploying. Daily limits reset at 00:00 UTC.
   **before** a client that writes it ships.
 - Database changes are numbered D1 migrations, additive where possible, applied before the Worker.
 - Rollback: redeploy the previous Pages build and Worker. Old clients keep using `save.json`.
-- **Open decision (needed before Phase 5):** what happens to hosts without a backend. Recommended: a
-  CMake option `PP_ACCOUNTS`, on by default for web, turned off in `pages.yml` and for self-hosted
-  static builds, which then behave as today. The alternative is to retire those deployments.
+- Hosts without a backend (decided in Phase 5): the CMake option `PP_ACCOUNTS` is on by default for
+  web and off in `pages.yml`. Self-hosted static builds must pass `-DPP_ACCOUNTS=OFF`.
 
 ## 13. Known limitations
 

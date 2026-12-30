@@ -1,16 +1,18 @@
 // The login screens in a build made with -DPP_ACCOUNTS=ON. The API is answered by the test,
-// so no backend is needed. Run with PP_ACCOUNTS=1.
+// so no backend is needed. PP_ACCOUNTS=0 skips them, for a build without the screens.
 const { test, expect } = require('@playwright/test');
 const game = require('./game');
 
-test.skip(!process.env.PP_ACCOUNTS, 'needs a build with PP_ACCOUNTS');
+test.skip(process.env.PP_ACCOUNTS === '0', 'needs a build with PP_ACCOUNTS');
 
 const PASSWORD = 'correct horse battery';
 
 // Answers every API call with `replies` in turn (the last repeats) and records the requests.
+// The session check before the form finds nobody, and is not counted.
 async function api(page, ...replies) {
   const requests = [];
   await page.route('**/api/**', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ status: 401, json: {} });
     requests.push(route.request());
     const reply = replies[Math.min(requests.length, replies.length) - 1];
     if (reply.delay) await new Promise((resolve) => setTimeout(resolve, reply.delay));
@@ -93,6 +95,7 @@ test('creates an account, checking the fields first', async ({ page }) => {
 });
 
 test('goes back with Escape and clears the password', async ({ page }) => {
+  await api(page, { status: 500 }); // nothing is submitted
   await start(page);
   await button(page, 'Create Account').click();
   await fill(page, PASSWORD);
@@ -103,6 +106,7 @@ test('goes back with Escape and clears the password', async ({ page }) => {
 });
 
 test('the form follows the picture when the window changes size', async ({ page }) => {
+  await api(page, { status: 500 }); // nothing is submitted
   await start(page);
   for (const size of [{ width: 1280, height: 800 }, { width: 800, height: 700 }]) {
     await page.setViewportSize(size);

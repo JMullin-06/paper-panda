@@ -6,10 +6,12 @@
 
 namespace pp::screens {
 
-// The login and create-account screens: rules, messages and the one request in flight.
+// Everything before the game: the session check, then the login and create-account screens if
+// it finds nobody. Holds the rules, the messages and the one request in flight.
 class AccountScreen {
   public:
-    explicit AccountScreen(account::AccountService& service) : service_(service) {}
+    // Starts the session check.
+    explicit AccountScreen(account::AccountService& service);
 
     // One fixed step. True once the player is signed in; the form is then gone.
     bool update(float dt, const SDL_FRect& area);
@@ -32,9 +34,11 @@ class AccountScreen {
   private:
     void act(const account::Action& action);
     void finish(const account::Result& result);
+    void finishCheck(const account::Result& result);
+    void check();
 
     account::AccountService& service_;
-    account::Form form_ = account::Form::Login;
+    account::Form form_ = account::Form::Checking;
     bool busy_ = false;
     bool signedIn_ = false;
     float busyTime_ = 0.f;

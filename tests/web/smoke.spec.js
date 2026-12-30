@@ -1,10 +1,12 @@
 const { test, expect } = require('@playwright/test');
 const game = require('./game');
+const api = require('./api');
 
 // Every test fails on a console error, an uncaught exception or a failed download.
 let problems;
 
-test.beforeEach(({ page }) => {
+test.beforeEach(async ({ page }) => {
+  await api.signedIn(page); // these are tests of the game behind the login screen
   problems = [];
 
   // Firefox can report this browser-generated error when an old page

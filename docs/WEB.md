@@ -71,6 +71,9 @@ npx wrangler login
 npx wrangler pages deploy dist --project-name=paper-panda
 ```
 
+> Web builds open on a login screen, which needs the account API (docs/accounts/SETUP.md). For a
+> host without it, such as GitHub Pages, Netlify or Vercel, add `-DPP_ACCOUNTS=OFF` when configuring.
+
 ### Netlify
 
 ```bash

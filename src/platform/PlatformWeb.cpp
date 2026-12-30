@@ -58,6 +58,7 @@ EM_JS(void, accountShow, (int form, int busy, const char* message, float x, floa
     Module['ppAccounts'].show(form, !!busy, UTF8ToString(message), x, y, w);
 });
 EM_JS(void, accountHide, (), { Module['ppAccounts'].hide(); });
+EM_JS(void, accountCheckSession, (), { Module['ppAccounts'].checkSession(); });
 EM_JS(void, accountSubmit, (int form), { Module['ppAccounts'].submit(form); });
 EM_JS(char*, accountTakeAction, (), { return stringToNewUTF8(Module['ppAccounts'].takeAction()); });
 EM_JS(char*, accountTakeResult, (), { return stringToNewUTF8(Module['ppAccounts'].takeResult()); });
@@ -87,6 +88,7 @@ class BrowserAccounts : public account::AccountService {
                                                   : Type::Submit,
                                data->at("username"), data->at("passwordLength"), data->at("confirmMatches")};
     }
+    void checkSession() override { accountCheckSession(); }
     void submit(account::Form form) override { accountSubmit(static_cast<int>(form)); }
     std::optional<account::Result> takeResult() override {
         const auto data = takeJson(accountTakeResult());
@@ -98,9 +100,11 @@ class BrowserAccounts : public account::AccountService {
                                 : name == "usernameTaken"   ? Outcome::UsernameTaken
                                 : name == "tooManyAttempts" ? Outcome::TooManyAttempts
                                 : name == "invalid"         ? Outcome::Invalid
+                                : name == "noSession"       ? Outcome::NoSession
+                                : name == "otherTab"        ? Outcome::OtherTab
                                 : name == "unreachable"     ? Outcome::Unreachable
                                                             : Outcome::Failed;
-        return account::Result{outcome, data->at("retryAfter")};
+        return account::Result{outcome, data->at("retryAfter"), data->at("username")};
     }
 };
 #endif

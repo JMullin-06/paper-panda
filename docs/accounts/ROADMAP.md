@@ -30,6 +30,12 @@ phase keeps native and web builds working, adds tests, updates these documents a
   browser's save; a reload asks again. Browser tests answer the API themselves and ran on Chromium
   only. CI does not build with `PP_ACCOUNTS` yet.
 
+- Phase 5: done. The game opens by checking the session; the save is neither read nor written
+  until signed in. Retry screen, one active tab, `PP_ACCOUNTS` on by default (off for GitHub Pages).
+  Browser tests use a stand-in API and ran on Chromium only. Against the real local backend only the
+  session check of a logged-out browser was seen working; the real cookie across a restart has not
+  been checked in a browser.
+
 ## Needed from the repository owner
 
 | Before | What |

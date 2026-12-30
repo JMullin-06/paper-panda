@@ -49,8 +49,8 @@ class Game {
     // `rules`: this build's, unless a test asks for another platform's.
     // `storage`: where saves are kept, this build's if null. It must outlive the game.
     // `page`: fullscreen when the page owns the window, this build's if null. Same lifetime.
-    // `accounts`: this build's if null; with one that is available, the game opens on the login
-    // screen. Same lifetime.
+    // `accounts`: this build's if null; with one that is available, the game opens by checking
+    // the session, and shows the login screen if there is none. Same lifetime.
     explicit Game(std::filesystem::path savePath = {}, platform::Rules rules = platform::rules(),
                   SaveStorage* storage = nullptr, platform::PageScreen* page = nullptr,
                   account::AccountService* accounts = nullptr);
@@ -93,11 +93,14 @@ class Game {
         MapPieceReward,
         LevelComplete,
         Dead,
-        // Before the game: no world is shown or running
+        // Before the game: no save is applied and no world is shown or running
+        SessionCheck, // also while the server can't be reached, or another tab has the game
         Login,
         Register
     };
-    static bool isAccount(State s) { return s == State::Login || s == State::Register; }
+    static bool isAccount(State s) {
+        return s == State::SessionCheck || s == State::Login || s == State::Register;
+    }
     // Level screens that show buttons over the game.
     static bool isOverlay(State s) {
         return s == State::AbilityIntro || s == State::MapPieceReward || s == State::LevelComplete ||
@@ -141,6 +144,10 @@ class Game {
     std::string overlayTitle() const;
     std::vector<std::string> overlayLines() const;
 
+    // Loads the save, applies it and enters the HUB: at once without accounts, and only after
+    // signing in with them.
+    void startPlaying();
+    void applySave(const SaveData& data);
     void enterHub();
 
     void updateAccount(float dt);
@@ -215,6 +222,7 @@ class Game {
     std::unique_ptr<screens::AccountScreen> account_; // null once signed in, or without accounts
     Texture loginPage_, registerPage_;                // after the renderer, like all textures
     SaveFile save_;
+    bool playing_ = false; // the save has been loaded; until then nothing may be written
     Settings settings_;
     bool saveDirty_ = false; // something changed since the last write
     float unsavedTime_ = 0.f; // how long it has been waiting
