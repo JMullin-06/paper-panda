@@ -107,6 +107,7 @@ account can have it.
   (`backend/src/savedata.ts`): strings and keys 64, entries per list or object 512, depth 6. Unknown
   fields are kept if within those bounds. A new save version must be accepted here before the game
   that writes it is released.
-- Errors: 400, 401, 409 `revision_conflict` or `session_changed`, 413.
+- At most 30 writes a minute per account, then 429 with `Retry-After`.
+- Errors: 400, 401, 409 `revision_conflict` or `session_changed`, 413, 429.
 
 Errors: 400, 401, 403, 409, 413, 415.

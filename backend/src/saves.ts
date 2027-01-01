@@ -38,6 +38,10 @@ export const putSave: Handler = async (context) => {
   // The cookie may now belong to someone who logged in from another tab.
   if (request.headers.get('X-PP-Session-Tag') !== session.sessionTag) throw new ApiError('session_changed');
 
+  const wait = await env.GUARD.get(env.GUARD.idFromName('save:' + session.accountId))
+    .saveWrite(Math.floor(Date.now() / 1000));
+  if (wait > 0) throw new ApiError('rate_limited', { 'Retry-After': String(wait) });
+
   onlyFields(body, ['baseRevision', 'mutationId', 'replace', 'data']);
   const { baseRevision, mutationId, replace = false, data } = body;
   if (

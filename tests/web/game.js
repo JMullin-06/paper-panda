@@ -54,7 +54,12 @@ async function startFirstLevel(page) {
 // The save file as stored in IndexedDB, parsed, or null if there is none yet. A build with
 // accounts keeps one per account.
 function readSave(page) {
-  const account = process.env.PP_ACCOUNTS === '0' ? '' : `accounts/${require('./api').ACCOUNT.accountId}/`;
+  return readSaveOf(page, process.env.PP_ACCOUNTS === '0' ? '' : require('./api').ACCOUNT.accountId);
+}
+
+// The same for a given account; '' for the save of a build without accounts.
+function readSaveOf(page, accountId) {
+  const account = accountId ? `accounts/${accountId}/` : '';
   return page.evaluate((folder) => new Promise((resolve, reject) => {
     const opening = indexedDB.open('/libsdl');
     opening.onerror = () => reject(opening.error);
@@ -72,4 +77,4 @@ function readSave(page) {
   }), account);
 }
 
-module.exports = { ENTRY, open, play, press, hold, openSettings, startFirstLevel, readSave };
+module.exports = { ENTRY, open, play, press, hold, openSettings, startFirstLevel, readSave, readSaveOf };

@@ -291,6 +291,16 @@ jobs:
         env:
           PP_WEB_DIR: ${{ github.workspace }}/dist
 
+      # The same build against the real account API, run locally.
+      - name: End-to-end test
+        run: |
+          (cd ../../backend && npm ci)
+          if [ "${{ matrix.browser }}" = chromium ]; then
+            npx playwright test -c playwright.e2e.config.js --project=chromium
+          else
+            xvfb-run -a npx playwright test -c playwright.e2e.config.js --project=${{ matrix.browser }} --headed
+          fi
+
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

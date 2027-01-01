@@ -1,3 +1,10 @@
-# Netlify and Cloudflare Pages. A build folder's name changes whenever its contents do.
+# Netlify and Cloudflare Pages. (/api/ answers set their own: backend/src/http.ts.)
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+  Strict-Transport-Security: max-age=31536000
+  X-Content-Type-Options: nosniff
+
+# A build folder's name changes whenever its contents do.
 /build/*
   Cache-Control: public, max-age=31536000, immutable

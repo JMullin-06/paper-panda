@@ -71,7 +71,15 @@ cd tests/web
 npx playwright test login.spec.js startup.spec.js
 ```
 
-For a build without the screens, set `PP_ACCOUNTS=0` when testing. The Cloudflare workflow turns it on for the
+For a build without the screens, set `PP_ACCOUNTS=0` when testing.
+
+### End to end, against the real API
+
+With `npm ci` done in `backend/` and `dist/` built, from `tests/web/`:
+
+```bash
+npx playwright test -c playwright.e2e.config.js --project=chromium
+``` The Cloudflare workflow turns it on for the
 `login-development` preview only.
 
 ## Set up Cloudflare (once)

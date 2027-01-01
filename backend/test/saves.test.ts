@@ -1,5 +1,6 @@
 import { env, exports } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { WRITE_LIMIT } from '../src/guard';
 import { isSaveData } from '../src/savedata';
 import { MAX_BODY_BYTES } from '../src/validate';
 import fullSave from './fixtures/full-save.json';
@@ -186,5 +187,17 @@ describe('validation', () => {
   it('refuses a body over the limit', async () => {
     const response = await put(panda, { ...write(0), data: { ...save(1), pad: 'x'.repeat(MAX_BODY_BYTES) } });
     expect(response.status).toBe(413);
+  });
+});
+
+describe('rate limit', () => {
+  it('stops one account writing without end, and no other', async () => {
+    for (let i = 0; i < WRITE_LIMIT; i++) expect((await put(panda, write(i))).status).toBe(200);
+    const refused = await put(panda, write(WRITE_LIMIT));
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get('Retry-After'))).toBeGreaterThan(0);
+    expect(await row(panda)).toMatchObject({ revision: WRITE_LIMIT });
+    const other = await signIn('register', 'Panda_2');
+    expect((await put(other, write(0))).status).toBe(200);
   });
 });

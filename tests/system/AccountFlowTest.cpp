@@ -454,3 +454,22 @@ TEST_F(LogOutFlow, NothingOfOnePlayerReachesTheNext) {
         EXPECT_EQ(g->progress().coins(), 50); // and it comes back to its owner
     }
 }
+
+TEST_F(CloudFlow, TheImportQuestionIsAskedAgainIfThePageClosedOnIt) {
+    writeSave(save);
+    start();
+    answer(account::Outcome::NoSession);
+    service.choose(account::Action::Type::ShowRegister);
+    g->tick();
+    service.press();
+    g->tick();
+    signIn();
+    EXPECT_EQ(g->state(), State::ImportSave);
+    g.reset();
+    signIn(); // the kept session, on the next visit
+    EXPECT_EQ(g->state(), State::ImportSave);
+    choose(1);
+    g.reset();
+    signIn();
+    EXPECT_EQ(g->state(), State::Hub);
+}

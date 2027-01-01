@@ -10,6 +10,7 @@
 #include "ui/screens/SettingsScreens.hpp"
 #include "ui/screens/ShopScreen.hpp"
 
+#include <fstream>
 #include <algorithm>
 #include <array>
 #include <climits>
@@ -214,8 +215,7 @@ void Game::updateSync(float dt) {
   }
 
   if (const std::optional<SaveData> data = sync_->takeData()) {
-    const bool offer = justRegistered_ && sync_->cloudEmpty();
-    justRegistered_ = false;
+    const bool offer = std::filesystem::exists(importMarker()) && sync_->cloudEmpty();
     if (offer) {
       const SaveFile::LoadResult old = SaveFile{anonymousSave_, &storage_}.load();
       if (hasProgress(old.data.progress)) {
@@ -224,6 +224,7 @@ void Game::updateSync(float dt) {
         return;
       }
     }
+    clearImportMarker();
     enterGame(*data, storage_.readable() ? "" : "Can't keep a copy here - stay online");
   } else if (state_ == State::SaveConflict || (state_ == State::CloudLoad && playing_)) {
     // Nothing new to show: back to the game that was interrupted.
@@ -270,9 +271,15 @@ void Game::updateCloudPage() {
   } else {
     const SaveData data = first ? SaveFile{anonymousSave_, &storage_}.load().data : *fresh_;
     fresh_.reset();
+    clearImportMarker();
     enterGame(data, "");
     if (first) saveGame();  // into the account's own file, and from there to the server
   }
+}
+
+void Game::clearImportMarker() {
+  std::error_code ignored;
+  if (std::filesystem::remove(importMarker(), ignored)) storage_.commit();
 }
 
 void Game::startLogOut() {
@@ -367,7 +374,7 @@ void Game::leaveSession(const std::string& notice) {
   cloudPage_ = {};
   menu_.setItems({});
   fresh_.reset();
-  capturing_ = justRegistered_ = offlineTold_ = false;
+  capturing_ = offlineTold_ = false;
   toastTime_ = messageTime_ = 0.f;
   account_ = std::make_unique<screens::AccountScreen>(accounts_, notice);
   state_ = State::SessionCheck;
@@ -1861,13 +1868,19 @@ void Game::updateAccount(float dt) {
   }
   const std::string name = account_->username();
   const std::string accountId = account_->accountId();
-  justRegistered_ = account_->created();
+  const bool created = account_->created();
   if (!sync_->begin(accountId)) {
     leaveSession("Something went wrong. Please try again");
     return;
   }
   account_.reset();
   save_ = SaveFile{sync_->cachePath(), &storage_};
+  if (created) {
+    std::error_code ignored;
+    std::filesystem::create_directories(importMarker().parent_path(), ignored);
+    std::ofstream{importMarker()} << "1";
+    storage_.commit();
+  }
   showCloudPage(State::CloudLoad);
   if (toastTime_ <= 0.f) {
     toastMessage_ = "Welcome, " + name + "!";

@@ -237,6 +237,8 @@ can use that browser profile.
 - **SQL:** bound parameters only.
 - **CSRF and origin:** `SameSite=Strict`, exact `Origin` match, `Content-Type: application/json` and
   an `X-PP-Request: 1` header on writes. CORS is not enabled and is not treated as authentication.
+- **Save writes:** 30 a minute per account, counted in memory in the Durable Object named for the
+  account, so an eviction resets the count.
 - **Rate limits:** in the Durable Object named for the client IP (IPv6 by /64). Login: 5 failures per
   IP and username per 15 minutes with growing delay, 30 per IP. Signup: 5 per IP per hour. No account
   is ever locked for everyone.

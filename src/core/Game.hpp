@@ -251,7 +251,11 @@ class Game {
     std::unique_ptr<account::CloudSync> sync_; // only with accounts
     screens::CloudPage cloudPage_;
     std::optional<SaveData> fresh_; // the new account's empty save, while importing is offered
-    bool justRegistered_ = false;
+    // Left in a new account's folder until the import question is answered.
+    std::filesystem::path importMarker() const {
+        return sync_->cachePath().parent_path() / "import-pending";
+    }
+    void clearImportMarker();
     bool offlineTold_ = false;
     std::filesystem::path anonymousSave_;
     bool playing_ = false; // the save has been loaded; until then nothing may be written

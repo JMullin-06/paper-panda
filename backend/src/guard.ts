@@ -1,3 +1,4 @@
+
 // One AuthGuard per client address. It holds that address's rate-limit counters and runs scrypt.
 //
 // Each method checks the limit, does the work and records the result without awaiting anything,
@@ -14,11 +15,18 @@ export const LOGIN_LIMIT = 5;
 export const ADDRESS_LIMIT = 30;
 /** Attempts to create an account from one address, per SIGNUP_WINDOW. */
 export const SIGNUP_LIMIT = 5;
+/** Save writes by one account per WRITE_WINDOW. The game sends about four a minute. */
+export const WRITE_LIMIT = 30;
+export const WRITE_WINDOW = 60;
 
 export type LoginResult = { retryAfter: number } | { ok: boolean };
 export type RegisterResult = { retryAfter: number } | { credential: Credential };
 
 export class AuthGuard extends DurableObject<Env> {
+  // In memory only: storing each write would cost as much as it protects. A flood keeps the
+  // object, and so the count, alive.
+  private writes: number[] = [];
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS hits (key TEXT NOT NULL, at INTEGER NOT NULL, expires INTEGER NOT NULL)');
@@ -55,6 +63,14 @@ export class AuthGuard extends DurableObject<Env> {
     const credential = hashPassword(password);
     await this.scheduleCleanup(now);
     return { credential };
+  }
+
+  /** For the guard named for an account. 0 if the write may go ahead, else seconds to wait. */
+  saveWrite(now: number): number {
+    this.writes = this.writes.filter((at) => at > now - WRITE_WINDOW);
+    if (this.writes.length >= WRITE_LIMIT) return this.writes[0] + WRITE_WINDOW - now;
+    this.writes.push(now);
+    return 0;
   }
 
   // Addresses are kept no longer than the counters that need them.

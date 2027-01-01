@@ -46,6 +46,11 @@ phase keeps native and web builds working, adds tests, updates these documents a
 - Phase 8: done. Log out from either pause menu, with confirmation, flush, server logout, a warning
   when progress can't be sent, and a full reset between players.
 
+- Phase 9: done except Firefox and WebKit, which are left to CI. Security review: added the page's
+  security headers (`web/host/_headers`), a save write limit, a patched `ws` in local tooling;
+  removed an inline handler; the import question is asked again if the page closed on it.
+  End-to-end test against the real local backend added (`tests/web/e2e/`).
+
 ## Needed from the repository owner
 
 | Before | What |

@@ -215,3 +215,6 @@ var Module = (function () {
     }
   };
 })();
+
+// A right click is for the game. (Here, not in the page: its security policy allows no inline script.)
+document.getElementById('canvas').addEventListener('contextmenu', (event) => event.preventDefault());
