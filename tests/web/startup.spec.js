@@ -137,3 +137,24 @@ test('logs out from the pause menu and leaves nothing behind for the next player
   await start(page);
   await expect(field(page)).toBeFocused();
 });
+
+// The login form takes the keyboard while Enter is still down, so the game never sees the key
+// come back up. It must not go on thinking Enter is held.
+test('hears Enter again after it was still down at logout', async ({ page, context }) => {
+  await api.accounts(context);
+  await logIn(page);
+  await page.waitForTimeout(1500);
+  await game.press(page, 'p', 'ArrowUp', 'Enter', 'ArrowDown');
+  await page.keyboard.down('Enter');
+  await expect(field(page)).toBeFocused({ timeout: 30_000 });
+  await page.keyboard.up('Enter');
+
+  await field(page).fill('Panda_1');
+  await page.locator('#account-password').fill('correct horse battery');
+  await page.getByRole('button', { name: 'Login', exact: true }).click();
+  await expect(form(page)).toHaveCount(0);
+  await page.waitForTimeout(1500);
+
+  await game.press(page, 'p', 'ArrowUp', 'Enter', 'ArrowDown', 'Enter');
+  await expect(field(page)).toBeFocused({ timeout: 30_000 });
+});

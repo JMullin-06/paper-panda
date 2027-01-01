@@ -376,6 +376,9 @@ void Game::leaveSession(const std::string& notice) {
   fresh_.reset();
   capturing_ = offlineTold_ = false;
   toastTime_ = messageTime_ = 0.f;
+  // The form is about to take the keyboard. A key still down, such as the Enter that confirmed
+  // logout, would be released on the form, and its next press here taken for a repeat.
+  SDL_ResetKeyboard();
   account_ = std::make_unique<screens::AccountScreen>(accounts_, notice);
   state_ = State::SessionCheck;
 }
