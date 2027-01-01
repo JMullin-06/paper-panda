@@ -132,6 +132,10 @@ Game::Game(std::filesystem::path savePath, platform::Rules rules, SaveStorage* s
     registerPage_ = renderer_->loadImage(kRegisterPagePath);
     account_ = std::make_unique<screens::AccountScreen>(accounts_);
     state_ = State::SessionCheck;
+    anonymousSave_ = save_.path();
+    sync_ = std::make_unique<account::CloudSync>(
+        accounts_, anonymousSave_.parent_path() / "accounts", &storage_,
+        [this](const ProgressState& p) { return hasProgress(p); });
   } else {
     startPlaying();
   }
@@ -142,13 +146,135 @@ void Game::startPlaying() {
   // Storage that can't be read matters more than anything the files said.
   const std::string notice =
       storage_.readable() ? loaded.message : "Can't reach your saves - progress won't be kept";
+  enterGame(loaded.data, notice);  // the defaults if there was nothing to load
+}
+
+void Game::enterGame(const SaveData& data, const std::string& notice) {
   if (!notice.empty()) {  // e.g. a recovered save: say so where the game starts
     menuMessage_ = toastMessage_ = notice;
     messageTime_ = toastTime_ = 8.f;
   }
-  applySave(loaded.data);  // the defaults if there was nothing to load
+  session_.reset();  // this may replace a game in progress
+  backdrop_.reset();
+  applySave(data);
   playing_ = true;
+  worldIndex_ = 0;
+  levelNumber_ = 1;
+  hub_ = std::make_unique<hub::HubSession>(*renderer_, kHubMapPath);
   enterHub();
+}
+
+bool Game::hasProgress(const ProgressState& progress) const {
+  ProgressState copy = progress;
+  copy.grantMapPieces(worlds_);  // the pieces everyone starts with don't count
+  return copy.hasProgress();
+}
+
+void Game::showCloudPage(State state) {
+  screens::CloudPage page;
+  if (state == State::SaveConflict) {
+    page = {"Two different saves",
+            "This device and your account have both changed since they last matched. "
+            "Which should be kept?",
+            {"Use cloud save", "Keep this device's"}};
+  } else if (state == State::ImportSave) {
+    page = {"Bring your progress?",
+            "This browser has a game saved from before you had an account. Add it to this account?",
+            {"Import it", "Start fresh"}};
+  } else if (sync_->phase() == account::CloudSync::Phase::LoadFailed) {
+    page = {"Can't load your save", "Check your connection or reload the page, then try again.", {"Try again"}};
+  } else {
+    page = {"One moment", "Loading your save...", {}};
+  }
+  if (state_ == state && page.message == cloudPage_.message) return;  // keeps the selection
+  state_ = state;
+  cloudPage_ = std::move(page);
+  capturing_ = false;
+  std::vector<MenuItem> items;
+  for (const std::string& label : cloudPage_.buttons) items.push_back({label, "", true});
+  menu_.setItems(std::move(items));
+  nav_.reset();
+}
+
+void Game::updateSync(float dt) {
+  using Phase = account::CloudSync::Phase;
+  sync_->update(dt);
+  switch (sync_->phase()) {
+    case Phase::Idle: return;
+    case Phase::Loading:
+    case Phase::LoadFailed: showCloudPage(State::CloudLoad); return;
+    case Phase::Conflict:
+      if (state_ != State::SaveConflict) {
+        if (playing_ && saveDirty_) saveGame();
+        showCloudPage(State::SaveConflict);
+      }
+      return;
+    case Phase::SignedOut: leaveSession("Your login ended. Please log in again"); return;
+    case Phase::Ready: break;
+  }
+
+  if (const std::optional<SaveData> data = sync_->takeData()) {
+    const bool offer = justRegistered_ && sync_->cloudEmpty();
+    justRegistered_ = false;
+    if (offer) {
+      const SaveFile::LoadResult old = SaveFile{anonymousSave_, &storage_}.load();
+      if (hasProgress(old.data.progress)) {
+        fresh_ = *data;
+        showCloudPage(State::ImportSave);
+        return;
+      }
+    }
+    enterGame(*data, storage_.readable() ? "" : "Can't keep a copy here - stay online");
+  } else if (state_ == State::SaveConflict || (state_ == State::CloudLoad && playing_)) {
+    // Nothing new to show: back to the game that was interrupted.
+    if (session_) enterMenu(State::Paused);
+    else enterHub();
+  }
+
+  if (sync_->takeRejected()) {
+    menuMessage_ = toastMessage_ = "Couldn't save to your account";
+    messageTime_ = toastTime_ = 4.f;
+  }
+  if (sync_->offline() && !offlineTold_) {
+    menuMessage_ = toastMessage_ = "Offline - saved on this device";
+    messageTime_ = toastTime_ = 4.f;
+  }
+  offlineTold_ = sync_->offline();
+}
+
+void Game::updateCloudPage() {
+  if (cloudPage_.buttons.empty()) return;
+  const NavResult nav = nav_.updateSpatial(menu_, screens::cloudButtonRects(cloudPage_.buttons.size()),
+                                           navKeys(true), input_.pointer());
+  if (nav.moved) audio_.play(Sfx::MenuMove);
+  if (!nav.activated) return;
+  audio_.play(Sfx::MenuSelect);
+  const bool first = menu_.selected() == 0;
+  if (state_ == State::CloudLoad) {
+    sync_->retryLoad();
+  } else if (state_ == State::SaveConflict) {
+    if (first) sync_->keepCloud();
+    else sync_->keepDevice();
+  } else {
+    const SaveData data = first ? SaveFile{anonymousSave_, &storage_}.load().data : *fresh_;
+    fresh_.reset();
+    enterGame(data, "");
+    if (first) saveGame();  // into the account's own file, and from there to the server
+  }
+}
+
+void Game::leaveSession(const std::string& notice) {
+  if (playing_ && saveDirty_) saveGame();  // kept for when this account is back
+  playing_ = saveDirty_ = false;
+  session_.reset();
+  backdrop_.reset();
+  progress_ = ProgressState{};
+  mapPiecesSeen_.clear();
+  fresh_.reset();
+  capturing_ = justRegistered_ = offlineTold_ = false;
+  toastTime_ = messageTime_ = 0.f;
+  account_ = std::make_unique<screens::AccountScreen>(accounts_, notice);
+  state_ = State::SessionCheck;
 }
 
 void Game::applySave(const SaveData& data) {
@@ -267,6 +393,7 @@ bool Game::saveGame() {
   try {
     save_.save(data);
     saveDirty_ = false;
+    if (sync_) sync_->changed(data);
     return true;
   } catch (const std::exception& e) {
     std::fprintf(stderr, "Could not save: %s\n", e.what());
@@ -301,6 +428,7 @@ void Game::updateSaving(float dt) {
 
 void Game::flush() {
   if (saveDirty_) saveGame();
+  if (sync_ && playing_) sync_->hidden();
 }
 
 void Game::openPause(screens::PauseAction focus) {
@@ -347,6 +475,7 @@ void Game::startNewGame() {
     if (saveDirty_) saveGame();
     save_.archive("before-new-game");
   }
+  if (sync_) sync_->newGame();  // the server keeps a copy of what this replaces
   progress_ = ProgressState{};  // settings and key bindings live outside it
   progress_.grantMapPieces(worlds_);
   applyCosmetic();
@@ -751,7 +880,7 @@ void Game::updateMenu() {
 // Navigation shared by menus and overlays
 // ---------------------------------------------------------------------------
 
-NavResult Game::navigate(bool jumpConfirms) {
+NavKeys Game::navKeys(bool jumpConfirms) const {
   const auto edge = [&](Action a, SDL_Scancode alt) { return input_.pressed(a) || input_.keyPressed(alt); };
   NavKeys keys;
   keys.up = edge(Action::MoveUp, SDL_SCANCODE_UP);
@@ -760,7 +889,11 @@ NavResult Game::navigate(bool jumpConfirms) {
   keys.right = edge(Action::MoveRight, SDL_SCANCODE_RIGHT);
   keys.confirm = input_.pressed(Action::Interact) || (jumpConfirms && input_.pressed(Action::Jump)) ||
                  input_.keyPressed(SDL_SCANCODE_RETURN) || input_.keyPressed(SDL_SCANCODE_KP_ENTER);
+  return keys;
+}
 
+NavResult Game::navigate(bool jumpConfirms) {
+  NavKeys keys = navKeys(jumpConfirms);
   NavResult result;
   if (state_ == State::Inventory || state_ == State::Shop) {
       const bool shop = state_ == State::Shop;
@@ -1070,12 +1203,22 @@ void Game::update(float dt) {
   fade_.update(dt);
   uiTime_ += dt;
   if (isAccount(state_)) {  // before the timers: a notice about the save waits for the HUB
-    updateAccount(dt);
+    if (isCloud(state_)) {
+      updateAudio();
+      updateSync(dt);
+      if (isCloud(state_)) updateCloudPage();
+    } else {
+      updateAccount(dt);
+    }
     return;
   }
   toastTime_ = std::max(0.f, toastTime_ - dt);
   messageTime_ = std::max(0.f, messageTime_ - dt);
   updateSaving(dt);
+  if (sync_) {
+    updateSync(dt);
+    if (isAccount(state_)) return;
+  }
   updateAudio();
   if (state_ != State::Playing) clearHitStop();
 
@@ -1597,8 +1740,15 @@ void Game::updateAccount(float dt) {
     return;
   }
   const std::string name = account_->username();
+  const std::string accountId = account_->accountId();
+  justRegistered_ = account_->created();
+  if (!sync_->begin(accountId)) {
+    leaveSession("Something went wrong. Please try again");
+    return;
+  }
   account_.reset();
-  startPlaying();
+  save_ = SaveFile{sync_->cachePath(), &storage_};
+  showCloudPage(State::CloudLoad);
   if (toastTime_ <= 0.f) {
     toastMessage_ = "Welcome, " + name + "!";
     toastTime_ = 4.f;
@@ -1606,6 +1756,11 @@ void Game::updateAccount(float dt) {
 }
 
 void Game::renderAccount(Renderer& r) {
+  if (isCloud(state_)) {
+    screens::renderCloudPage(r, registerPage_, cloudPage_, menu_.selected());
+    r.endFrame();
+    return;
+  }
   // The pages without fields use the single blank card of the create-account art.
   account_->render(r, account_->form() == account::Form::Login ? loginPage_ : registerPage_);
   r.endFrame();  // no coin counters: nobody is playing yet

@@ -12,6 +12,9 @@ const PASSWORD = 'correct horse battery';
 async function api(page, ...replies) {
   const requests = [];
   await page.route('**/api/**', async (route) => {
+    if (new URL(route.request().url()).pathname === '/api/save') {
+      return route.fulfill({ status: 200, json: { revision: 0, data: null } });
+    }
     if (route.request().method() === 'GET') return route.fulfill({ status: 401, json: {} });
     requests.push(route.request());
     const reply = replies[Math.min(requests.length, replies.length) - 1];
@@ -36,7 +39,7 @@ async function fill(page, confirm) {
 
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 const message = (page) => page.locator('#account [role=status]');
-const signedIn = { status: 200, body: { accountId: 'id', username: 'Panda_1' } };
+const signedIn = { status: 200, body: { accountId: '11111111-1111-4111-8111-111111111111', username: 'Panda_1' } };
 
 test('logs in from the keyboard, sending one request however often Enter is pressed', async ({ page }) => {
   const requests = await api(page, { ...signedIn, delay: 1500 });

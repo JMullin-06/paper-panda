@@ -1,4 +1,5 @@
 #include "ui/screens/AccountScreen.hpp"
+#include "ui/screens/WrappedText.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -16,25 +17,6 @@ std::string waitText(int seconds) {
     if (seconds < 90)
         return std::to_string(seconds) + (seconds == 1 ? " second" : " seconds");
     return std::to_string((seconds + 59) / 60) + " minutes";
-}
-
-// Centred lines of the 8x8 font, broken at spaces to fit `columns` characters.
-void drawWrapped(Renderer& r, float centreX, float y, std::string text, std::size_t columns,
-                 SDL_Color color) {
-    while (!text.empty()) {
-        std::size_t cut = text.size();
-        if (cut > columns) {
-            cut = text.rfind(' ', columns);
-            if (cut == std::string::npos || cut == 0)
-                cut = columns;
-        }
-        const std::string line = text.substr(0, cut);
-        r.drawDebugText(centreX - static_cast<float>(line.size()) * 4.f, y, line, color);
-        text.erase(0, cut);
-        if (!text.empty() && text.front() == ' ')
-            text.erase(0, 1);
-        y += 11.f;
-    }
 }
 
 } // namespace
@@ -55,7 +37,8 @@ std::string registrationProblem(const account::Action& a) {
     return "";
 }
 
-AccountScreen::AccountScreen(account::AccountService& service) : service_(service) {
+AccountScreen::AccountScreen(account::AccountService& service, std::string notice)
+    : service_(service), notice_(std::move(notice)) {
     check();
 }
 
@@ -122,6 +105,7 @@ void AccountScreen::finish(const account::Result& result) {
     busy_ = false;
     if (result.outcome == Outcome::SignedIn) {
         signedIn_ = true;
+        accountId_ = result.accountId;
         error_.clear();
         if (!result.username.empty())
             username_ = result.username;
@@ -161,6 +145,7 @@ void AccountScreen::finishCheck(const account::Result& result) {
     using Outcome = account::Outcome;
     if (result.outcome == Outcome::NoSession) {
         form_ = account::Form::Login;
+        error_ = notice_;
     } else if (result.outcome == Outcome::OtherTab) {
         form_ = account::Form::OtherTab;
     } else {

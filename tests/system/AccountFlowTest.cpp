@@ -21,6 +21,12 @@ class AccountFlow : public ::testing::Test {
     }
 };
 
+std::string cloudSave(int coins) {
+    SaveData data;
+    data.progress.restoreCoins(coins);
+    return SaveFile::serialize(data);
+}
+
 // A save with something in it, written as an earlier visit would have.
 void writeSave(const std::filesystem::path& path) {
     SaveData data;
@@ -66,7 +72,7 @@ TEST_F(AccountFlow, EntersTheHubOnlyOnSuccess) {
     g.tick(60);
     EXPECT_EQ(g.state(), State::Login);
     service.answer(account::Outcome::SignedIn);
-    g.tick();
+    g.tick(2); // one for the login, one for the save
     EXPECT_EQ(g.state(), State::Hub);
     EXPECT_FALSE(service.visible);
     g.tick(60);
@@ -107,9 +113,12 @@ TEST_F(StartupFlow, NothingIsReadOrWrittenBeforeSigningIn) {
     }
     service.press();
     g->tick();
+    service.save() = {1, cloudSave(7)};
     answer(account::Outcome::SignedIn);
+    g->tick(2);
     EXPECT_EQ(g->state(), State::Hub);
-    EXPECT_EQ(g->progress().coins(), 42);
+    EXPECT_EQ(g->progress().coins(), 7);
+    EXPECT_EQ(contents(save), before); // the anonymous save is left alone
 }
 
 TEST_F(StartupFlow, ADamagedSaveIsLeftAloneUntilSigningIn) {
@@ -120,10 +129,11 @@ TEST_F(StartupFlow, ADamagedSaveIsLeftAloneUntilSigningIn) {
 }
 
 TEST_F(StartupFlow, AKeptSessionGoesStraightToTheHubWithTheSave) {
-    writeSave(save);
+    service.save() = {1, cloudSave(42)};
     start();
     EXPECT_EQ(g->state(), State::SessionCheck);
     answer(account::Outcome::SignedIn, "Panda_1");
+    g->tick(2);
     EXPECT_EQ(g->state(), State::Hub);
     EXPECT_EQ(g->progress().coins(), 42);
     EXPECT_FALSE(service.visible);
@@ -140,6 +150,7 @@ TEST_F(StartupFlow, AnOfflineStartCanBeRetried) {
     g->tick();
     EXPECT_EQ(service.checks, 2);
     answer(account::Outcome::SignedIn);
+    g->tick(2);
     EXPECT_EQ(g->state(), State::Hub);
 }
 
@@ -150,5 +161,171 @@ TEST_F(StartupFlow, AnotherTabKeepsTheGameShut) {
     service.press();
     g->tick(120);
     EXPECT_EQ(g->state(), State::SessionCheck);
+    EXPECT_EQ(g->progress().coins(), 0);
+}
+
+class CloudFlow : public StartupFlow {
+  protected:
+    using Fake = test::FakeAccountService;
+    void signIn() {
+        if (!g)
+            start();
+        answer(account::Outcome::SignedIn, "Panda_1");
+        g->tick(2);
+    }
+    void choose(int button) { // on a cloud page
+        if (button == 1)
+            g->key(SDL_SCANCODE_DOWN);
+        g->key(SDL_SCANCODE_RETURN);
+        g->tick(2);
+    }
+    void earn(int coins) {
+        g->progress().restoreCoins(coins);
+        g->markUnsaved();
+        g->flush();
+    }
+    int cloudCoins() {
+        return SaveFile::parse(service.save().data).value().progress.coins();
+    }
+};
+
+TEST_F(CloudFlow, ProgressIsUploadedAndComesBack) {
+    signIn();
+    EXPECT_EQ(g->state(), State::Hub);
+    EXPECT_TRUE(service.puts.empty()); // nothing has changed
+    earn(5);
+    g->tick(2);
+    EXPECT_EQ(cloudCoins(), 5);
+    EXPECT_TRUE(service.puts.back().keepalive);
+    g.reset();
+    signIn();
+    EXPECT_EQ(g->progress().coins(), 5);
+}
+
+TEST_F(CloudFlow, AFailedLoadWaitsForTryAgain) {
+    service.save() = {1, cloudSave(9)};
+    service.down = true;
+    signIn();
+    g->tick(600);
+    EXPECT_EQ(g->state(), State::CloudLoad);
+    EXPECT_TRUE(service.puts.empty());
+    service.down = false;
+    choose(0);
+    EXPECT_EQ(g->state(), State::Hub);
+    EXPECT_EQ(g->progress().coins(), 9);
+}
+
+TEST_F(CloudFlow, ASaveThatCannotBeReadIsNeverOverwritten) {
+    service.save() = {4, R"({"version":99,"progress":{}})"};
+    signIn();
+    g->flush();
+    g->tick(600);
+    EXPECT_EQ(g->state(), State::CloudLoad);
+    EXPECT_TRUE(service.puts.empty());
+}
+
+TEST_F(CloudFlow, ChangesMadeOfflineSurviveARestart) {
+    signIn();
+    service.down = true;
+    earn(11);
+    g.reset();
+    service.down = false;
+    signIn();
+    EXPECT_EQ(g->progress().coins(), 11);
+    g->tick(2);
+    EXPECT_EQ(cloudCoins(), 11);
+}
+
+TEST_F(CloudFlow, AConflictAsksAndCanTakeTheCloudSave) {
+    signIn();
+    service.down = true;
+    earn(11);
+    g.reset();
+    service.down = false;
+    service.elsewhere(cloudSave(20));
+    signIn();
+    EXPECT_EQ(g->state(), State::SaveConflict);
+    g->key(SDL_SCANCODE_ESCAPE);
+    g->tick(60);
+    EXPECT_EQ(g->state(), State::SaveConflict);
+    choose(0);
+    EXPECT_EQ(g->state(), State::Hub);
+    EXPECT_EQ(g->progress().coins(), 20);
+    EXPECT_EQ(cloudCoins(), 20);
+}
+
+TEST_F(CloudFlow, AConflictDuringPlayCanKeepThisDevices) {
+    signIn();
+    service.elsewhere(cloudSave(20));
+    earn(11);
+    g->tick(3);
+    EXPECT_EQ(g->state(), State::SaveConflict);
+    choose(1);
+    EXPECT_EQ(g->state(), State::Hub);
+    EXPECT_EQ(g->progress().coins(), 11);
+    EXPECT_EQ(cloudCoins(), 11);
+    EXPECT_EQ(SaveFile::parse(service.save().preserved).value().progress.coins(), 20);
+}
+
+TEST_F(CloudFlow, AnEndedLoginAsksAgainAndUploadsOnlyForTheSameAccount) {
+    signIn();
+    service.signedOut = true;
+    earn(11);
+    g->tick(3);
+    EXPECT_EQ(g->state(), State::SessionCheck);
+    EXPECT_EQ(g->progress().coins(), 0);
+    answer(account::Outcome::NoSession);
+    EXPECT_EQ(g->state(), State::Login);
+
+    service.signedOut = false;
+    service.account = Fake::kOtherAccount; // somebody else logs in first
+    service.press();
+    g->tick();
+    signIn();
+    EXPECT_EQ(g->progress().coins(), 0);
+    g->tick(2000);
+    EXPECT_EQ(service.save().revision, 0);
+
+    service.signedOut = true;
+    earn(1);
+    g->tick(3);
+    service.signedOut = false;
+    service.account = Fake::kAccount;
+    signIn();
+    EXPECT_EQ(g->progress().coins(), 11);
+    g->tick(2);
+    EXPECT_EQ(cloudCoins(), 11);
+}
+
+TEST_F(CloudFlow, ANewAccountIsOfferedTheAnonymousSaveOnce) {
+    for (const int button : {0, 1}) {
+        service.saves.clear();
+        std::filesystem::remove_all(dir / "accounts");
+        writeSave(save);
+        const std::string before = contents(save);
+        start();
+        answer(account::Outcome::NoSession);
+        service.choose(account::Action::Type::ShowRegister);
+        g->tick();
+        service.press();
+        g->tick();
+        signIn();
+        EXPECT_EQ(g->state(), State::ImportSave);
+        EXPECT_TRUE(service.puts.empty());
+        choose(button);
+        EXPECT_EQ(g->state(), State::Hub);
+        EXPECT_EQ(g->progress().coins(), button == 0 ? 42 : 0);
+        g->tick(3);
+        EXPECT_EQ(service.save().revision, button == 0 ? 1 : 0);
+        EXPECT_EQ(contents(save), before);
+        g.reset();
+        service.puts.clear();
+    }
+}
+
+TEST_F(CloudFlow, LoggingInNeverOffersTheAnonymousSave) {
+    writeSave(save);
+    signIn();
+    EXPECT_EQ(g->state(), State::Hub);
     EXPECT_EQ(g->progress().coins(), 0);
 }

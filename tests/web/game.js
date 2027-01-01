@@ -51,15 +51,17 @@ async function startFirstLevel(page) {
   await page.waitForTimeout(1000);
 }
 
-// The save file as stored in IndexedDB, parsed, or null if there is none yet.
+// The save file as stored in IndexedDB, parsed, or null if there is none yet. A build with
+// accounts keeps one per account.
 function readSave(page) {
-  return page.evaluate(() => new Promise((resolve, reject) => {
+  const account = process.env.PP_ACCOUNTS === '0' ? '' : `accounts/${require('./api').ACCOUNT.accountId}/`;
+  return page.evaluate((folder) => new Promise((resolve, reject) => {
     const opening = indexedDB.open('/libsdl');
     opening.onerror = () => reject(opening.error);
     opening.onsuccess = () => {
       const database = opening.result;
       const files = database.transaction('FILE_DATA').objectStore('FILE_DATA');
-      const reading = files.get('/libsdl/PaperPanda/PaperPanda/save.json');
+      const reading = files.get(`/libsdl/PaperPanda/PaperPanda/${folder}save.json`);
       reading.onerror = () => reject(reading.error);
       reading.onsuccess = () => {
         database.close();
@@ -67,7 +69,7 @@ function readSave(page) {
         resolve(file ? JSON.parse(new TextDecoder().decode(file.contents)) : null);
       };
     };
-  }));
+  }), account);
 }
 
 module.exports = { ENTRY, open, play, press, hold, openSettings, startFirstLevel, readSave };

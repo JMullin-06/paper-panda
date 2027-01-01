@@ -62,6 +62,11 @@ EM_JS(void, accountCheckSession, (), { Module['ppAccounts'].checkSession(); });
 EM_JS(void, accountSubmit, (int form), { Module['ppAccounts'].submit(form); });
 EM_JS(char*, accountTakeAction, (), { return stringToNewUTF8(Module['ppAccounts'].takeAction()); });
 EM_JS(char*, accountTakeResult, (), { return stringToNewUTF8(Module['ppAccounts'].takeResult()); });
+EM_JS(void, accountFetchSave, (int request), { Module['ppAccounts'].fetchSave(request); });
+EM_JS(void, accountPutSave, (int request, double base, const char* id, int replace, const char* data, int keepalive), {
+    Module['ppAccounts'].putSave(request, base, UTF8ToString(id), !!replace, UTF8ToString(data), !!keepalive);
+});
+EM_JS(char*, accountTakeCloudResult, (), { return stringToNewUTF8(Module['ppAccounts'].takeCloudResult()); });
 EM_JS_DEPS(accounts, "$stringToNewUTF8");
 
 // Null for "nothing". The string was allocated by the call that returned it.
@@ -104,7 +109,25 @@ class BrowserAccounts : public account::AccountService {
                                 : name == "otherTab"        ? Outcome::OtherTab
                                 : name == "unreachable"     ? Outcome::Unreachable
                                                             : Outcome::Failed;
-        return account::Result{outcome, data->at("retryAfter"), data->at("username")};
+        return account::Result{outcome, data->at("retryAfter"), data->at("username"), data->at("accountId")};
+    }
+    void fetchSave(int request) override { accountFetchSave(request); }
+    void putSave(const account::Upload& u) override {
+        accountPutSave(u.request, static_cast<double>(u.baseRevision), u.mutationId.c_str(), u.replace ? 1 : 0,
+                       u.data.c_str(), u.keepalive ? 1 : 0);
+    }
+    std::optional<account::CloudResult> takeCloudResult() override {
+        const auto data = takeJson(accountTakeCloudResult());
+        if (!data) return std::nullopt;
+        using Outcome = account::CloudOutcome;
+        const std::string name = data->at("outcome");
+        const Outcome outcome = name == "ok"            ? Outcome::Ok
+                                : name == "conflict"    ? Outcome::Conflict
+                                : name == "signedOut"   ? Outcome::SignedOut
+                                : name == "rejected"    ? Outcome::Rejected
+                                : name == "unreachable" ? Outcome::Unreachable
+                                                        : Outcome::Failed;
+        return account::CloudResult{data->at("request"), outcome, data->at("revision"), data->at("data")};
     }
 };
 #endif

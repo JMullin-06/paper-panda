@@ -200,6 +200,16 @@ SaveData readFile(const fs::path& file) {
 
 }  // namespace
 
+std::string SaveFile::serialize(const SaveData& data) { return toJson(data).dump(); }
+
+std::optional<SaveData> SaveFile::parse(const std::string& text) {
+  try {
+    return fromJson(json::parse(text));
+  } catch (const std::exception&) {
+    return std::nullopt;
+  }
+}
+
 fs::path SaveFile::defaultPath() {
   if (char* dir = SDL_GetPrefPath("PaperPanda", "PaperPanda")) {
     // SDL returns UTF-8; construct from char8_t so non-ASCII user names work on Windows.

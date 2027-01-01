@@ -32,10 +32,11 @@ async function lowerVolume(page) {
 const volume = async (page) => (await game.readSave(page))?.settings.masterVolume;
 
 test('stays logged in across a reload and in a new browser context', async ({ page, context, browser }) => {
-  await api.accounts(context);
+  const server = await api.accounts(context);
   await logIn(page);
   await lowerVolume(page);
   await expect.poll(() => volume(page)).toBeCloseTo(0.7);
+  await expect.poll(() => server.data?.settings.masterVolume, { timeout: 30_000 }).toBeCloseTo(0.7);
 
   await page.reload();
   await start(page);
@@ -45,7 +46,7 @@ test('stays logged in across a reload and in a new browser context', async ({ pa
 
   // As after a browser restart: only what the browser stores comes back.
   const later = await browser.newContext({ storageState: await context.storageState() });
-  await api.accounts(later);
+  await api.accounts(later, server);
   const next = await later.newPage();
   await start(next);
   await expect(form(next)).toHaveCount(0);
@@ -95,4 +96,27 @@ test('keeps a second tab waiting until the first is closed', async ({ page, cont
   await expect(second.locator('#play')).toBeVisible({ timeout: 60_000 });
   await game.play(second);
   await expect(form(second)).toHaveCount(0);
+});
+
+test('brings the save to a browser that has never had it, and asks when two differ', async ({ page, context, browser }) => {
+  const server = await api.accounts(context);
+  await logIn(page);
+  await lowerVolume(page);
+  await expect.poll(() => server.data?.settings.masterVolume, { timeout: 30_000 }).toBeCloseTo(0.7);
+
+  const other = await browser.newContext();
+  await api.accounts(other, server);
+  const second = await other.newPage();
+  await logIn(second);
+  await expect.poll(async () => (await game.readSave(second))?.settings.masterVolume).toBeCloseTo(0.7);
+  await other.close();
+
+  // Another device writes, then this one changes something: the cloud save is chosen.
+  server.data = { ...server.data, settings: { ...server.data.settings, masterVolume: 0.2 } };
+  server.revision += 1;
+  await game.press(page, 'ArrowLeft');
+  await page.waitForTimeout(18_000); // past the gap between uploads
+  await game.press(page, 'Enter'); // "Use cloud save" is selected
+  await expect.poll(() => volume(page)).toBeCloseTo(0.2);
+  expect(server.data.settings.masterVolume).toBeCloseTo(0.2);
 });

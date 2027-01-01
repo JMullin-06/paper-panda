@@ -39,6 +39,10 @@ phase keeps native and web builds working, adds tests, updates these documents a
 - Phase 6: done. `GET` and `PUT /api/save` with validation, revisions, retry safety and the preserved
   copy. No migration was needed. The game does not call them yet. Writes are not rate limited.
 
+- Phase 7: done. The game loads the account's save and syncs it: per-account cache, retries,
+  conflict question, one-time import of the anonymous save after creating an account. Register,
+  upload, browser restart, second browser and stale write were run against the real local backend.
+
 ## Needed from the repository owner
 
 | Before | What |

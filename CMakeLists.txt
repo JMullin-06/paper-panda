@@ -144,6 +144,8 @@ add_library(paperpanda_core STATIC
   src/ui/screens/InventoryScreen.cpp
   src/ui/screens/ShopScreen.cpp
   src/ui/screens/AccountScreen.cpp
+  src/ui/screens/CloudPage.cpp
+  src/account/CloudSync.cpp
   src/ui/screens/TabbedList.cpp
   src/ui/screens/PandaPreview.cpp
   src/ui/screens/ScreenText.cpp

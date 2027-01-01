@@ -16,6 +16,8 @@
   var actions = [];
   var result = '';
   var ownsTab = false;
+  var sessionTag = ''; // names this login in writes; useless for logging in
+  var cloudResults = [];
 
   var LOADING_HINT = 'Keyboard and mouse or trackpad. Log in or create an account to play. ' +
     'Progress is still saved in this browser only.';
@@ -129,8 +131,10 @@
     return 'failed';
   }
 
-  function done(name, retryAfter, username) {
-    result = JSON.stringify({ outcome: name, retryAfter: retryAfter || 0, username: username || '' });
+  function done(name, retryAfter, account) {
+    result = JSON.stringify({ outcome: name, retryAfter: retryAfter || 0,
+      username: (account && account.username) || '', accountId: (account && account.accountId) || '' });
+    if (account) sessionTag = account.sessionTag || '';
     // After a refusal the password is typed again.
     if (name === 'badCredentials' && form && form.elements['password']) {
       var password = form.elements['password'];
@@ -176,11 +180,46 @@
       }
       // A host with no API can answer 200 with a web page.
       return response.json().then(function (body) {
-        if (body && body.accountId) done('signedIn', 0, body.username);
+        if (body && body.accountId) done('signedIn', 0, body);
         else done('failed');
       }, function () { done('failed'); });
     }, function () {
       done('unreachable');
+    }).finally(function () { clearTimeout(timer); });
+  }
+
+  function cloudDone(request, outcome, revision, data) {
+    cloudResults.push(JSON.stringify({ request: request, outcome: outcome, revision: revision || 0,
+      data: data || '' }));
+  }
+
+  function cloudOutcome(status, body) {
+    var code = body && body.error && body.error.code;
+    if (status === 401 || code === 'session_changed') return 'signedOut';
+    if (code === 'revision_conflict') return 'conflict';
+    if (status === 400 || status === 413) return 'rejected';
+    return status === 429 || status >= 502 ? 'unreachable' : 'failed';
+  }
+
+  // One call about the save. keepalive lets it outlive the page, so it has no time limit then.
+  function cloud(request, options) {
+    var controller = new AbortController();
+    var timer = options.keepalive ? 0 : setTimeout(function () { controller.abort(); }, TIMEOUT_MS);
+    options.credentials = 'same-origin';
+    options.cache = 'no-store';
+    options.signal = controller.signal;
+    fetch('/api/save', options).then(function (response) {
+      return response.json().then(function (body) {
+        if (response.status !== 200) {
+          cloudDone(request, cloudOutcome(response.status, body));
+        } else if (body && typeof body.revision === 'number') {
+          cloudDone(request, 'ok', body.revision, body.data ? JSON.stringify(body.data) : '');
+        } else {
+          cloudDone(request, 'failed');
+        }
+      }, function () { cloudDone(request, cloudOutcome(response.status)); });
+    }, function () {
+      cloudDone(request, 'unreachable');
     }).finally(function () { clearTimeout(timer); });
   }
 
@@ -220,6 +259,25 @@
         headers: { 'Content-Type': 'application/json', 'X-PP-Request': '1' },
         body: JSON.stringify({ username: value('username'), password: value('password') })
       }, [200, 201]);
+    },
+
+    fetchSave: function (request) {
+      cloud(request, {});
+    },
+
+    // `data` is already JSON, so it goes into the body as it is.
+    putSave: function (request, baseRevision, mutationId, replace, data, keepalive) {
+      cloud(request, {
+        method: 'PUT',
+        keepalive: keepalive,
+        headers: { 'Content-Type': 'application/json', 'X-PP-Request': '1', 'X-PP-Session-Tag': sessionTag },
+        body: '{"baseRevision":' + baseRevision + ',"mutationId":' + JSON.stringify(mutationId) +
+          ',"replace":' + replace + ',"data":' + data + '}'
+      });
+    },
+
+    takeCloudResult: function () {
+      return cloudResults.length ? cloudResults.shift() : '';
     },
 
     takeResult: function () {

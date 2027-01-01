@@ -1,4 +1,6 @@
 #pragma once
+#include "account/CloudSync.hpp"
+#include "ui/screens/CloudPage.hpp"
 #include "account/AccountService.hpp"
 #include "audio/AudioManager.hpp"
 #include "core/Camera.hpp"
@@ -96,10 +98,17 @@ class Game {
         // Before the game: no save is applied and no world is shown or running
         SessionCheck, // also while the server can't be reached, or another tab has the game
         Login,
-        Register
+        Register,
+        // Signed in, but the save is in question. No world runs.
+        CloudLoad,    // fetching it, or unable to
+        SaveConflict, // this device and the account have both moved on; also during play
+        ImportSave    // a new account, and this browser holds an anonymous save
     };
+    static bool isCloud(State s) {
+        return s == State::CloudLoad || s == State::SaveConflict || s == State::ImportSave;
+    }
     static bool isAccount(State s) {
-        return s == State::SessionCheck || s == State::Login || s == State::Register;
+        return s == State::SessionCheck || s == State::Login || s == State::Register || isCloud(s);
     }
     // Level screens that show buttons over the game.
     static bool isOverlay(State s) {
@@ -135,6 +144,7 @@ class Game {
     void drawOverlay(Renderer& r, float alpha);
 
     // Navigation shared by menus and overlays.
+    NavKeys navKeys(bool jumpConfirms) const;
     NavResult navigate(bool jumpConfirms);
     MenuFrame menuFrame() const;
     ThemeId themeId() const; // the look of the menu on screen
@@ -147,6 +157,12 @@ class Game {
     // Loads the save, applies it and enters the HUB: at once without accounts, and only after
     // signing in with them.
     void startPlaying();
+    void enterGame(const SaveData& data, const std::string& notice);
+    void updateSync(float dt);
+    void showCloudPage(State state);
+    void updateCloudPage();
+    void leaveSession(const std::string& notice);
+    bool hasProgress(const ProgressState& progress) const;
     void applySave(const SaveData& data);
     void enterHub();
 
@@ -222,6 +238,12 @@ class Game {
     std::unique_ptr<screens::AccountScreen> account_; // null once signed in, or without accounts
     Texture loginPage_, registerPage_;                // after the renderer, like all textures
     SaveFile save_;
+    std::unique_ptr<account::CloudSync> sync_; // only with accounts
+    screens::CloudPage cloudPage_;
+    std::optional<SaveData> fresh_; // the new account's empty save, while importing is offered
+    bool justRegistered_ = false;
+    bool offlineTold_ = false;
+    std::filesystem::path anonymousSave_;
     bool playing_ = false; // the save has been loaded; until then nothing may be written
     Settings settings_;
     bool saveDirty_ = false; // something changed since the last write

@@ -1,6 +1,6 @@
 # Account API
 
-Status: every endpoint below works. The game does not call `/api/save` yet (Phase 7).
+Status: every endpoint below works. The game loads and syncs its save through them.
 
 Same origin as the game, under `/api`. JSON in and out. Every response has `Cache-Control: no-store`.
 

@@ -36,7 +36,34 @@ enum class Outcome {
 struct Result {
     Outcome outcome = Outcome::Failed;
     int retryAfter = 0;   // seconds, with TooManyAttempts
-    std::string username; // with SignedIn, as the server has it
+    std::string username;  // with SignedIn, as the server has it
+    std::string accountId; // with SignedIn
+};
+
+// One write of the account's save (docs/accounts/API.md).
+struct Upload {
+    int request = 0; // echoed in the answer
+    long long baseRevision = 0;
+    std::string mutationId;
+    bool replace = false;
+    std::string data;       // the save document
+    bool keepalive = false; // the page is going away
+};
+
+enum class CloudOutcome {
+    Ok,
+    Conflict,  // somebody else has written since baseRevision
+    SignedOut, // the login has ended, or now belongs to another
+    Rejected,  // the server will never take this save
+    Unreachable,
+    Failed
+};
+
+struct CloudResult {
+    int request = 0;
+    CloudOutcome outcome = CloudOutcome::Failed;
+    long long revision = 0;
+    std::string data{}; // answering fetchSave; empty for an account with no save
 };
 
 // How the form should look now.
@@ -58,6 +85,9 @@ class AccountService {
     virtual void checkSession() = 0;    // is this browser still logged in?
     virtual void submit(Form form) = 0; // send what is typed
     virtual std::optional<Result> takeResult() = 0;
+    virtual void fetchSave(int request) = 0;
+    virtual void putSave(const Upload& upload) = 0;
+    virtual std::optional<CloudResult> takeCloudResult() = 0;
 };
 
 class UnavailableAccountService final : public AccountService {
@@ -73,6 +103,11 @@ class UnavailableAccountService final : public AccountService {
     void checkSession() override {}
     void submit(Form) override {}
     std::optional<Result> takeResult() override {
+        return std::nullopt;
+    }
+    void fetchSave(int) override {}
+    void putSave(const Upload&) override {}
+    std::optional<CloudResult> takeCloudResult() override {
         return std::nullopt;
     }
 };

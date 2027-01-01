@@ -144,8 +144,8 @@ Guards are per client address, so only players sharing an address wait for each 
 
 The constructor builds the window and assets; `startPlaying()` loads the save, applies it
 (`applySave`) and enters the HUB. `saveGame()` does nothing before that, so a hidden tab on the
-login screen cannot overwrite the save. Steps 4 and 5 arrive in Phase 7; until then the save is this
-browser's. A second tab waits, and reloads when the first closes.
+login screen cannot overwrite the save. With accounts, steps 4 and 5
+are `CloudSync` (`src/account/`), and the anonymous save is only read for the import. A second tab waits, and reloads when the first closes.
 
 ## 8. Cloud save
 
@@ -167,7 +167,9 @@ browser's. A second tab waits, and reloads when the first closes.
   coalesced into the next.
 - Level completion, boss, ability, map piece, purchase, New Game, logout and a hidden page upload at
   once (a `keepalive` request when the page is hidden, hence the 60 KiB limit).
-- A retried request keeps its `mutationId`. Retries back off from 2 s to 60 s.
+- A retried request keeps its `mutationId` and data. Retries back off from 2 s to 60 s. What was sent
+  is kept in `sync.json`: after a restart, a cloud save equal to it means the write arrived.
+- A save equal to the cloud's is never a conflict.
 - The upload is the compact JSON form of the same document. Serialization is exposed from
   `SaveFile` without changing the format.
 

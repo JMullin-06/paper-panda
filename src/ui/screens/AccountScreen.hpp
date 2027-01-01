@@ -11,7 +11,8 @@ namespace pp::screens {
 class AccountScreen {
   public:
     // Starts the session check.
-    explicit AccountScreen(account::AccountService& service);
+    // `notice` is shown if the check finds nobody logged in.
+    explicit AccountScreen(account::AccountService& service, std::string notice = "");
 
     // One fixed step. True once the player is signed in; the form is then gone.
     bool update(float dt, const SDL_FRect& area);
@@ -21,6 +22,13 @@ class AccountScreen {
     }
     bool busy() const {
         return busy_;
+    }
+    const std::string& accountId() const {
+        return accountId_;
+    }
+    // The sign-in was by creating the account.
+    bool created() const {
+        return signedIn_ && form_ == account::Form::Register;
     }
     const std::string& username() const {
         return username_;
@@ -38,6 +46,8 @@ class AccountScreen {
     void check();
 
     account::AccountService& service_;
+    std::string accountId_;
+    std::string notice_;
     account::Form form_ = account::Form::Checking;
     bool busy_ = false;
     bool signedIn_ = false;

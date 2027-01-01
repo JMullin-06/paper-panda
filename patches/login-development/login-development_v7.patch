@@ -1,0 +1,1991 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 8757568..189c6f8 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -144,6 +144,8 @@ add_library(paperpanda_core STATIC
+   src/ui/screens/InventoryScreen.cpp
+   src/ui/screens/ShopScreen.cpp
+   src/ui/screens/AccountScreen.cpp
++  src/ui/screens/CloudPage.cpp
++  src/account/CloudSync.cpp
+   src/ui/screens/TabbedList.cpp
+   src/ui/screens/PandaPreview.cpp
+   src/ui/screens/ScreenText.cpp
+diff --git a/docs/accounts/API.md b/docs/accounts/API.md
+index 4baf1f6..976f6ec 100644
+--- a/docs/accounts/API.md
++++ b/docs/accounts/API.md
+@@ -1,6 +1,6 @@
+ # Account API
+ 
+-Status: every endpoint below works. The game does not call `/api/save` yet (Phase 7).
++Status: every endpoint below works. The game loads and syncs its save through them.
+ 
+ Same origin as the game, under `/api`. JSON in and out. Every response has `Cache-Control: no-store`.
+ 
+diff --git a/docs/accounts/ARCHITECTURE.md b/docs/accounts/ARCHITECTURE.md
+index b7b7328..c8056ae 100644
+--- a/docs/accounts/ARCHITECTURE.md
++++ b/docs/accounts/ARCHITECTURE.md
+@@ -144,8 +144,8 @@ Guards are per client address, so only players sharing an address wait for each
+ 
+ The constructor builds the window and assets; `startPlaying()` loads the save, applies it
+ (`applySave`) and enters the HUB. `saveGame()` does nothing before that, so a hidden tab on the
+-login screen cannot overwrite the save. Steps 4 and 5 arrive in Phase 7; until then the save is this
+-browser's. A second tab waits, and reloads when the first closes.
++login screen cannot overwrite the save. With accounts, steps 4 and 5
++are `CloudSync` (`src/account/`), and the anonymous save is only read for the import. A second tab waits, and reloads when the first closes.
+ 
+ ## 8. Cloud save
+ 
+@@ -167,7 +167,9 @@ browser's. A second tab waits, and reloads when the first closes.
+   coalesced into the next.
+ - Level completion, boss, ability, map piece, purchase, New Game, logout and a hidden page upload at
+   once (a `keepalive` request when the page is hidden, hence the 60 KiB limit).
+-- A retried request keeps its `mutationId`. Retries back off from 2 s to 60 s.
++- A retried request keeps its `mutationId` and data. Retries back off from 2 s to 60 s. What was sent
++  is kept in `sync.json`: after a restart, a cloud save equal to it means the write arrived.
++- A save equal to the cloud's is never a conflict.
+ - The upload is the compact JSON form of the same document. Serialization is exposed from
+   `SaveFile` without changing the format.
+ 
+diff --git a/docs/accounts/ROADMAP.md b/docs/accounts/ROADMAP.md
+index 6ce5923..a75487b 100644
+--- a/docs/accounts/ROADMAP.md
++++ b/docs/accounts/ROADMAP.md
+@@ -39,6 +39,10 @@ phase keeps native and web builds working, adds tests, updates these documents a
+ - Phase 6: done. `GET` and `PUT /api/save` with validation, revisions, retry safety and the preserved
+   copy. No migration was needed. The game does not call them yet. Writes are not rate limited.
+ 
++- Phase 7: done. The game loads the account's save and syncs it: per-account cache, retries,
++  conflict question, one-time import of the anonymous save after creating an account. Register,
++  upload, browser restart, second browser and stale write were run against the real local backend.
++
+ ## Needed from the repository owner
+ 
+ | Before | What |
+diff --git a/src/account/AccountService.hpp b/src/account/AccountService.hpp
+index 6696773..b264df9 100644
+--- a/src/account/AccountService.hpp
++++ b/src/account/AccountService.hpp
+@@ -36,7 +36,34 @@ enum class Outcome {
+ struct Result {
+     Outcome outcome = Outcome::Failed;
+     int retryAfter = 0;   // seconds, with TooManyAttempts
+-    std::string username; // with SignedIn, as the server has it
++    std::string username;  // with SignedIn, as the server has it
++    std::string accountId; // with SignedIn
++};
++
++// One write of the account's save (docs/accounts/API.md).
++struct Upload {
++    int request = 0; // echoed in the answer
++    long long baseRevision = 0;
++    std::string mutationId;
++    bool replace = false;
++    std::string data;       // the save document
++    bool keepalive = false; // the page is going away
++};
++
++enum class CloudOutcome {
++    Ok,
++    Conflict,  // somebody else has written since baseRevision
++    SignedOut, // the login has ended, or now belongs to another
++    Rejected,  // the server will never take this save
++    Unreachable,
++    Failed
++};
++
++struct CloudResult {
++    int request = 0;
++    CloudOutcome outcome = CloudOutcome::Failed;
++    long long revision = 0;
++    std::string data{}; // answering fetchSave; empty for an account with no save
+ };
+ 
+ // How the form should look now.
+@@ -58,6 +85,9 @@ class AccountService {
+     virtual void checkSession() = 0;    // is this browser still logged in?
+     virtual void submit(Form form) = 0; // send what is typed
+     virtual std::optional<Result> takeResult() = 0;
++    virtual void fetchSave(int request) = 0;
++    virtual void putSave(const Upload& upload) = 0;
++    virtual std::optional<CloudResult> takeCloudResult() = 0;
+ };
+ 
+ class UnavailableAccountService final : public AccountService {
+@@ -75,6 +105,11 @@ class UnavailableAccountService final : public AccountService {
+     std::optional<Result> takeResult() override {
+         return std::nullopt;
+     }
++    void fetchSave(int) override {}
++    void putSave(const Upload&) override {}
++    std::optional<CloudResult> takeCloudResult() override {
++        return std::nullopt;
++    }
+ };
+ 
+ } // namespace pp::account
+diff --git a/src/account/CloudSync.cpp b/src/account/CloudSync.cpp
+new file mode 100644
+index 0000000..8152a2e
+--- /dev/null
++++ b/src/account/CloudSync.cpp
+@@ -0,0 +1,361 @@
++#include "account/CloudSync.hpp"
++
++#include <algorithm>
++#include <cctype>
++#include <cstdio>
++#include <fstream>
++#include <nlohmann/json.hpp>
++#include <random>
++
++namespace pp::account {
++namespace {
++
++using json = nlohmann::json;
++
++bool isUuid(const std::string& id) {
++    if (id.size() != 36)
++        return false;
++    for (std::size_t i = 0; i < id.size(); ++i) {
++        const bool dash = i == 8 || i == 13 || i == 18 || i == 23;
++        if (dash ? id[i] != '-' : !std::isxdigit(static_cast<unsigned char>(id[i])))
++            return false;
++    }
++    return true;
++}
++
++std::string newUuid() {
++    std::random_device random; // the browser's cryptographic source in the web build
++    std::uniform_int_distribution<int> digit(0, 15);
++    std::string id = "xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx";
++    for (char& c : id) {
++        if (c == 'x')
++            c = "0123456789abcdef"[digit(random)];
++    }
++    return id;
++}
++
++// What should reach the server without waiting: finishing, unlocking, finding and buying.
++std::string milestonesOf(const ProgressState& p) {
++    int complete = 0, bosses = 0, upgrades = 0;
++    for (const auto& [key, record] : p.records()) {
++        complete += record.complete;
++        bosses += record.bossDefeated;
++    }
++    for (const auto& [id, level] : p.upgrades())
++        upgrades += level;
++    const Abilities& a = p.abilities();
++    std::string out;
++    for (const std::size_t n : {static_cast<std::size_t>(complete), static_cast<std::size_t>(bosses),
++                                static_cast<std::size_t>(upgrades), p.mapPieces().size(), p.cosmetics().size(),
++                                static_cast<std::size_t>(p.relicsSpent()),
++                                static_cast<std::size_t>(a.sword + 2 * a.doubleJump + 4 * a.boomerang)})
++        out += std::to_string(n) + ',';
++    return out;
++}
++
++} // namespace
++
++CloudSync::CloudSync(AccountService& service, std::filesystem::path root, SaveStorage* storage,
++                     std::function<bool(const ProgressState&)> hasProgress)
++    : service_(service), root_(std::move(root)), storage_(storage), hasProgress_(std::move(hasProgress)) {}
++
++bool CloudSync::begin(const std::string& accountId) {
++    if (!isUuid(accountId))
++        return false;
++    folder_ = root_ / accountId;
++    base_ = revision_ = 0;
++    pending_ = replace_ = stale_ = urgent_ = offline_ = rejected_ = cloudProgress_ = false;
++    sent_.reset();
++    data_.reset();
++    local_.clear();
++    synced_.clear();
++    cloud_.clear();
++    milestones_.clear();
++    sinceSend_ = kInterval;
++    wait_ = delay_ = 0.f;
++    readState();
++    loading_ = true;
++    phase_ = Phase::Loading;
++    fetch();
++    return true;
++}
++
++void CloudSync::retryLoad() {
++    if (phase_ != Phase::LoadFailed)
++        return;
++    phase_ = Phase::Loading;
++    fetch();
++}
++
++std::optional<SaveData> CloudSync::takeData() {
++    std::optional<SaveData> out = std::move(data_);
++    data_.reset();
++    return out;
++}
++
++bool CloudSync::takeRejected() {
++    const bool out = rejected_;
++    rejected_ = false;
++    return out;
++}
++
++void CloudSync::fetch() {
++    waiting_ = Waiting::Fetch;
++    service_.fetchSave(++request_);
++}
++
++void CloudSync::put(bool keepalive) {
++    if (!sent_) { // otherwise the same write again, which the server applies only once
++        // An empty game never takes the place of progress unless the player started it.
++        if (!replace_ && cloudProgress_ && !progressIn(local_)) {
++            pending_ = false;
++            writeState();
++            return;
++        }
++        sent_ = Sent{newUuid(), local_, replace_};
++        writeState();
++    }
++    urgent_ = false;
++    sinceSend_ = 0.f;
++    waiting_ = Waiting::Put;
++    service_.putSave({++request_, base_, sent_->mutationId, sent_->replace, sent_->data, keepalive});
++}
++
++void CloudSync::update(float dt) {
++    while (const std::optional<CloudResult> result = service_.takeCloudResult()) {
++        if (result->request == request_ && waiting_ != Waiting::Nothing)
++            receive(*result);
++    }
++    sinceSend_ += dt;
++    wait_ = std::max(0.f, wait_ - dt);
++    if (phase_ != Phase::Ready || waiting_ != Waiting::Nothing || wait_ > 0.f)
++        return;
++    if (stale_)
++        fetch();
++    else if (pending_ && (sent_ || urgent_ || sinceSend_ >= kInterval))
++        put(false);
++}
++
++void CloudSync::hidden() {
++    if (phase_ == Phase::Ready && waiting_ == Waiting::Nothing && !stale_ && pending_)
++        put(true);
++}
++
++void CloudSync::backOff() {
++    delay_ = delay_ > 0.f ? std::min(kLastRetry, delay_ * 2.f) : kFirstRetry;
++    wait_ = delay_;
++}
++
++void CloudSync::receive(const CloudResult& result) {
++    const Waiting was = waiting_;
++    waiting_ = Waiting::Nothing;
++    switch (result.outcome) {
++    case CloudOutcome::SignedOut:
++        phase_ = Phase::SignedOut;
++        return;
++    case CloudOutcome::Ok:
++        break;
++    case CloudOutcome::Conflict:
++        stale_ = true;
++        return;
++    case CloudOutcome::Rejected:
++        if (loading_) {
++            phase_ = Phase::LoadFailed;
++            return;
++        }
++        sent_.reset(); // sending it again would be refused again; a newer save may not be
++        rejected_ = true;
++        wait_ = kLastRetry;
++        writeState();
++        return;
++    case CloudOutcome::Unreachable:
++    case CloudOutcome::Failed:
++        if (loading_) {
++            phase_ = Phase::LoadFailed;
++        } else {
++            offline_ = true;
++            backOff();
++        }
++        return;
++    }
++    offline_ = false;
++    delay_ = 0.f;
++    if (was == Waiting::Fetch) {
++        reconcile(result);
++        return;
++    }
++    base_ = revision_ = result.revision;
++    synced_ = sent_->data;
++    cloudProgress_ = progressIn(synced_);
++    if (sent_->replace)
++        replace_ = false;
++    sent_.reset();
++    pending_ = local_ != synced_;
++    writeState();
++}
++
++void CloudSync::reconcile(const CloudResult& result) {
++    std::optional<SaveData> cloud;
++    std::string cloudText;
++    if (result.revision > 0) {
++        cloud = SaveFile::parse(result.data);
++        if (!cloud) { // e.g. written by a newer game: never overwrite what can't be read
++            phase_ = Phase::LoadFailed;
++            stale_ = true;
++            return;
++        }
++        cloudText = SaveFile::serialize(*cloud);
++    }
++    stale_ = false;
++    revision_ = result.revision;
++    cloudProgress_ = cloud && progressIn(cloudText);
++
++    // Did the unanswered write get there after all?
++    if (sent_ && sent_->data == cloudText) {
++        base_ = revision_;
++        if (sent_->replace)
++            replace_ = false;
++    }
++    sent_.reset();
++
++    std::optional<SaveData> cache;
++    if (pending_) {
++        const SaveFile::LoadResult loaded = SaveFile{cachePath(), storage_}.load();
++        if (loaded.status == SaveFile::LoadStatus::Loaded || loaded.status == SaveFile::LoadStatus::Recovered)
++            cache = loaded.data;
++        local_ = cache ? SaveFile::serialize(*cache) : std::string{};
++        if (!cache || local_ == cloudText || (!replace_ && cloudProgress_ && !progressIn(local_)))
++            pending_ = false;
++    }
++
++    if (pending_ && base_ != revision_) {
++        cloud_ = cloudText;
++        synced_ = cloudText;
++        phase_ = Phase::Conflict;
++        writeState();
++        return;
++    }
++    if (pending_) { // only this device has moved on
++        synced_ = cloudText;
++        urgent_ = true;
++        if (loading_) {
++            milestones_ = milestonesOf(cache->progress);
++            data_ = std::move(cache);
++        }
++    } else {
++        const bool differs = loading_ || local_ != cloudText;
++        base_ = revision_;
++        replace_ = false;
++        local_ = synced_ = cloudText;
++        if (differs) {
++            const SaveData data = cloud ? *cloud : SaveData{};
++            try {
++                SaveFile{cachePath(), storage_}.save(data);
++            } catch (const std::exception& e) { // the game still has it in memory
++                std::fprintf(stderr, "Could not cache the save: %s\n", e.what());
++            }
++            milestones_ = milestonesOf(data.progress);
++            data_ = data;
++        }
++    }
++    loading_ = false;
++    phase_ = Phase::Ready;
++    writeState();
++}
++
++void CloudSync::keepCloud() {
++    if (phase_ != Phase::Conflict)
++        return;
++    const SaveData data = SaveFile::parse(cloud_).value_or(SaveData{});
++    base_ = revision_;
++    pending_ = replace_ = false;
++    local_ = synced_ = cloud_;
++    try {
++        SaveFile{cachePath(), storage_}.save(data);
++    } catch (const std::exception& e) {
++        std::fprintf(stderr, "Could not cache the save: %s\n", e.what());
++    }
++    milestones_ = milestonesOf(data.progress);
++    data_ = data;
++    loading_ = false;
++    phase_ = Phase::Ready;
++    writeState();
++}
++
++void CloudSync::keepDevice() {
++    if (phase_ != Phase::Conflict)
++        return;
++    base_ = revision_;
++    pending_ = replace_ = urgent_ = true; // replace: the server keeps a copy of what it had
++    if (loading_) {
++        if (std::optional<SaveData> data = SaveFile::parse(local_)) {
++            milestones_ = milestonesOf(data->progress);
++            data_ = std::move(data);
++        }
++    }
++    loading_ = false;
++    phase_ = Phase::Ready;
++    writeState();
++}
++
++void CloudSync::changed(const SaveData& data) {
++    if (folder_.empty() || loading_)
++        return;
++    local_ = SaveFile::serialize(data);
++    const std::string milestones = milestonesOf(data.progress);
++    if (milestones != milestones_)
++        urgent_ = true;
++    milestones_ = milestones;
++    pending_ = local_ != synced_ || sent_.has_value();
++    writeState();
++}
++
++void CloudSync::newGame() {
++    replace_ = urgent_ = true;
++}
++
++bool CloudSync::progressIn(const std::string& text) const {
++    const std::optional<SaveData> data = SaveFile::parse(text);
++    return data && hasProgress_(data->progress);
++}
++
++void CloudSync::readState() {
++    std::ifstream in(folder_ / "sync.json", std::ios::binary);
++    if (!in)
++        return;
++    try {
++        const json state = json::parse(in);
++        base_ = state.value("baseRevision", 0LL);
++        pending_ = state.value("pending", false);
++        replace_ = state.value("replace", false);
++        if (state.contains("sent")) {
++            const json& sent = state["sent"];
++            sent_ = Sent{sent.at("mutationId"), sent.at("data"), sent.value("replace", false)};
++        }
++    } catch (const std::exception&) {
++        // Unreadable: the cloud copy is used.
++        base_ = 0;
++        pending_ = replace_ = false;
++        sent_.reset();
++    }
++}
++
++void CloudSync::writeState() const {
++    json state{{"baseRevision", base_}, {"pending", pending_}, {"replace", replace_}};
++    if (sent_)
++        state["sent"] = {{"mutationId", sent_->mutationId}, {"data", sent_->data}, {"replace", sent_->replace}};
++    std::error_code ec;
++    std::filesystem::create_directories(folder_, ec);
++    const std::filesystem::path file = folder_ / "sync.json", temp = folder_ / "sync.json.tmp";
++    {
++        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
++        out << state.dump();
++        if (!out.flush())
++            return;
++    }
++    std::filesystem::rename(temp, file, ec);
++    if (!ec && storage_ && storage_->readable())
++        storage_->commit();
++}
++
++} // namespace pp::account
+diff --git a/src/account/CloudSync.hpp b/src/account/CloudSync.hpp
+new file mode 100644
+index 0000000..50a73dc
+--- /dev/null
++++ b/src/account/CloudSync.hpp
+@@ -0,0 +1,111 @@
++#pragma once
++#include "account/AccountService.hpp"
++#include "save/SaveFile.hpp"
++
++#include <filesystem>
++#include <functional>
++#include <optional>
++#include <string>
++
++// Keeps one account's save in step with the server. The game plays from a local copy, so it never
++// waits for the network after loading; this decides what to send, when, and what to do when the
++// server has something else. Rules: docs/accounts/ARCHITECTURE.md §8.
++namespace pp::account {
++
++class CloudSync {
++  public:
++    enum class Phase {
++        Idle,
++        Loading,
++        LoadFailed, // retryLoad()
++        Conflict,   // keepCloud() or keepDevice()
++        Ready,
++        SignedOut // begin() again once the player has logged in
++    };
++    static constexpr float kInterval = 15.f; // seconds between routine uploads
++    static constexpr float kFirstRetry = 2.f, kLastRetry = 60.f;
++
++    // `root` holds one folder per account. `hasProgress` says whether a save is more than a new game.
++    CloudSync(AccountService& service, std::filesystem::path root, SaveStorage* storage,
++              std::function<bool(const ProgressState&)> hasProgress);
++
++    // False if `accountId` is not a UUID, which must not become part of a path.
++    bool begin(const std::string& accountId);
++    void retryLoad();
++    void update(float dt);
++    Phase phase() const {
++        return phase_;
++    }
++    // A save the game must now show: once after loading, and after a conflict goes the cloud's way.
++    std::optional<SaveData> takeData();
++    // Where the game writes this account's save.
++    std::filesystem::path cachePath() const {
++        return folder_ / "save.json";
++    }
++    // The server has no save for this account yet.
++    bool cloudEmpty() const {
++        return revision_ == 0;
++    }
++
++    void changed(const SaveData& data); // after the game has written it to cachePath()
++    void newGame();                     // the next upload deliberately replaces progress
++    void hidden();                      // the page may not come back: send now
++    void keepCloud();
++    void keepDevice();
++
++    bool offline() const {
++        return offline_;
++    }
++    bool takeRejected(); // true once after the server refuses a save
++    bool allSent() const {
++        return !pending_;
++    }
++
++  private:
++    struct Sent {
++        std::string mutationId;
++        std::string data;
++        bool replace = false;
++    };
++    enum class Waiting { Nothing, Fetch, Put };
++
++    void fetch();
++    void put(bool keepalive);
++    void receive(const CloudResult& result);
++    void reconcile(const CloudResult& result);
++    void backOff();
++    void readState();
++    void writeState() const;
++    bool progressIn(const std::string& text) const;
++
++    AccountService& service_;
++    std::filesystem::path root_, folder_;
++    SaveStorage* storage_;
++    std::function<bool(const ProgressState&)> hasProgress_;
++
++    Phase phase_ = Phase::Idle;
++    Waiting waiting_ = Waiting::Nothing;
++    int request_ = 0; // never reset, so a late answer to an earlier login is ignored
++    bool loading_ = false;
++    bool stale_ = false; // refused as out of date: fetch before sending again
++
++    // Kept in sync.json
++    long long base_ = 0; // the cloud revision the local save grew from
++    bool pending_ = false;
++    bool replace_ = false;
++    std::optional<Sent> sent_; // sent and not yet answered for
++
++    std::string local_, synced_; // the save as last written, and as the server last had it
++    std::string cloud_;          // during a conflict
++    long long revision_ = 0;
++    bool cloudProgress_ = false;
++    std::string milestones_;
++    bool urgent_ = false;
++    bool offline_ = false;
++    bool rejected_ = false;
++    float sinceSend_ = kInterval;
++    float wait_ = 0.f, delay_ = 0.f;
++    std::optional<SaveData> data_;
++};
++
++} // namespace pp::account
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index 996ca8d..9fe24d4 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -132,6 +132,10 @@ Game::Game(std::filesystem::path savePath, platform::Rules rules, SaveStorage* s
+     registerPage_ = renderer_->loadImage(kRegisterPagePath);
+     account_ = std::make_unique<screens::AccountScreen>(accounts_);
+     state_ = State::SessionCheck;
++    anonymousSave_ = save_.path();
++    sync_ = std::make_unique<account::CloudSync>(
++        accounts_, anonymousSave_.parent_path() / "accounts", &storage_,
++        [this](const ProgressState& p) { return hasProgress(p); });
+   } else {
+     startPlaying();
+   }
+@@ -142,15 +146,137 @@ void Game::startPlaying() {
+   // Storage that can't be read matters more than anything the files said.
+   const std::string notice =
+       storage_.readable() ? loaded.message : "Can't reach your saves - progress won't be kept";
++  enterGame(loaded.data, notice);  // the defaults if there was nothing to load
++}
++
++void Game::enterGame(const SaveData& data, const std::string& notice) {
+   if (!notice.empty()) {  // e.g. a recovered save: say so where the game starts
+     menuMessage_ = toastMessage_ = notice;
+     messageTime_ = toastTime_ = 8.f;
+   }
+-  applySave(loaded.data);  // the defaults if there was nothing to load
++  session_.reset();  // this may replace a game in progress
++  backdrop_.reset();
++  applySave(data);
+   playing_ = true;
++  worldIndex_ = 0;
++  levelNumber_ = 1;
++  hub_ = std::make_unique<hub::HubSession>(*renderer_, kHubMapPath);
+   enterHub();
+ }
+ 
++bool Game::hasProgress(const ProgressState& progress) const {
++  ProgressState copy = progress;
++  copy.grantMapPieces(worlds_);  // the pieces everyone starts with don't count
++  return copy.hasProgress();
++}
++
++void Game::showCloudPage(State state) {
++  screens::CloudPage page;
++  if (state == State::SaveConflict) {
++    page = {"Two different saves",
++            "This device and your account have both changed since they last matched. "
++            "Which should be kept?",
++            {"Use cloud save", "Keep this device's"}};
++  } else if (state == State::ImportSave) {
++    page = {"Bring your progress?",
++            "This browser has a game saved from before you had an account. Add it to this account?",
++            {"Import it", "Start fresh"}};
++  } else if (sync_->phase() == account::CloudSync::Phase::LoadFailed) {
++    page = {"Can't load your save", "Check your connection or reload the page, then try again.", {"Try again"}};
++  } else {
++    page = {"One moment", "Loading your save...", {}};
++  }
++  if (state_ == state && page.message == cloudPage_.message) return;  // keeps the selection
++  state_ = state;
++  cloudPage_ = std::move(page);
++  capturing_ = false;
++  std::vector<MenuItem> items;
++  for (const std::string& label : cloudPage_.buttons) items.push_back({label, "", true});
++  menu_.setItems(std::move(items));
++  nav_.reset();
++}
++
++void Game::updateSync(float dt) {
++  using Phase = account::CloudSync::Phase;
++  sync_->update(dt);
++  switch (sync_->phase()) {
++    case Phase::Idle: return;
++    case Phase::Loading:
++    case Phase::LoadFailed: showCloudPage(State::CloudLoad); return;
++    case Phase::Conflict:
++      if (state_ != State::SaveConflict) {
++        if (playing_ && saveDirty_) saveGame();
++        showCloudPage(State::SaveConflict);
++      }
++      return;
++    case Phase::SignedOut: leaveSession("Your login ended. Please log in again"); return;
++    case Phase::Ready: break;
++  }
++
++  if (const std::optional<SaveData> data = sync_->takeData()) {
++    const bool offer = justRegistered_ && sync_->cloudEmpty();
++    justRegistered_ = false;
++    if (offer) {
++      const SaveFile::LoadResult old = SaveFile{anonymousSave_, &storage_}.load();
++      if (hasProgress(old.data.progress)) {
++        fresh_ = *data;
++        showCloudPage(State::ImportSave);
++        return;
++      }
++    }
++    enterGame(*data, storage_.readable() ? "" : "Can't keep a copy here - stay online");
++  } else if (state_ == State::SaveConflict || (state_ == State::CloudLoad && playing_)) {
++    // Nothing new to show: back to the game that was interrupted.
++    if (session_) enterMenu(State::Paused);
++    else enterHub();
++  }
++
++  if (sync_->takeRejected()) {
++    menuMessage_ = toastMessage_ = "Couldn't save to your account";
++    messageTime_ = toastTime_ = 4.f;
++  }
++  if (sync_->offline() && !offlineTold_) {
++    menuMessage_ = toastMessage_ = "Offline - saved on this device";
++    messageTime_ = toastTime_ = 4.f;
++  }
++  offlineTold_ = sync_->offline();
++}
++
++void Game::updateCloudPage() {
++  if (cloudPage_.buttons.empty()) return;
++  const NavResult nav = nav_.updateSpatial(menu_, screens::cloudButtonRects(cloudPage_.buttons.size()),
++                                           navKeys(true), input_.pointer());
++  if (nav.moved) audio_.play(Sfx::MenuMove);
++  if (!nav.activated) return;
++  audio_.play(Sfx::MenuSelect);
++  const bool first = menu_.selected() == 0;
++  if (state_ == State::CloudLoad) {
++    sync_->retryLoad();
++  } else if (state_ == State::SaveConflict) {
++    if (first) sync_->keepCloud();
++    else sync_->keepDevice();
++  } else {
++    const SaveData data = first ? SaveFile{anonymousSave_, &storage_}.load().data : *fresh_;
++    fresh_.reset();
++    enterGame(data, "");
++    if (first) saveGame();  // into the account's own file, and from there to the server
++  }
++}
++
++void Game::leaveSession(const std::string& notice) {
++  if (playing_ && saveDirty_) saveGame();  // kept for when this account is back
++  playing_ = saveDirty_ = false;
++  session_.reset();
++  backdrop_.reset();
++  progress_ = ProgressState{};
++  mapPiecesSeen_.clear();
++  fresh_.reset();
++  capturing_ = justRegistered_ = offlineTold_ = false;
++  toastTime_ = messageTime_ = 0.f;
++  account_ = std::make_unique<screens::AccountScreen>(accounts_, notice);
++  state_ = State::SessionCheck;
++}
++
+ void Game::applySave(const SaveData& data) {
+   progress_ = data.progress;
+   settings_ = data.settings;
+@@ -267,6 +393,7 @@ bool Game::saveGame() {
+   try {
+     save_.save(data);
+     saveDirty_ = false;
++    if (sync_) sync_->changed(data);
+     return true;
+   } catch (const std::exception& e) {
+     std::fprintf(stderr, "Could not save: %s\n", e.what());
+@@ -301,6 +428,7 @@ void Game::updateSaving(float dt) {
+ 
+ void Game::flush() {
+   if (saveDirty_) saveGame();
++  if (sync_ && playing_) sync_->hidden();
+ }
+ 
+ void Game::openPause(screens::PauseAction focus) {
+@@ -347,6 +475,7 @@ void Game::startNewGame() {
+     if (saveDirty_) saveGame();
+     save_.archive("before-new-game");
+   }
++  if (sync_) sync_->newGame();  // the server keeps a copy of what this replaces
+   progress_ = ProgressState{};  // settings and key bindings live outside it
+   progress_.grantMapPieces(worlds_);
+   applyCosmetic();
+@@ -751,7 +880,7 @@ void Game::updateMenu() {
+ // Navigation shared by menus and overlays
+ // ---------------------------------------------------------------------------
+ 
+-NavResult Game::navigate(bool jumpConfirms) {
++NavKeys Game::navKeys(bool jumpConfirms) const {
+   const auto edge = [&](Action a, SDL_Scancode alt) { return input_.pressed(a) || input_.keyPressed(alt); };
+   NavKeys keys;
+   keys.up = edge(Action::MoveUp, SDL_SCANCODE_UP);
+@@ -760,7 +889,11 @@ NavResult Game::navigate(bool jumpConfirms) {
+   keys.right = edge(Action::MoveRight, SDL_SCANCODE_RIGHT);
+   keys.confirm = input_.pressed(Action::Interact) || (jumpConfirms && input_.pressed(Action::Jump)) ||
+                  input_.keyPressed(SDL_SCANCODE_RETURN) || input_.keyPressed(SDL_SCANCODE_KP_ENTER);
++  return keys;
++}
+ 
++NavResult Game::navigate(bool jumpConfirms) {
++  NavKeys keys = navKeys(jumpConfirms);
+   NavResult result;
+   if (state_ == State::Inventory || state_ == State::Shop) {
+       const bool shop = state_ == State::Shop;
+@@ -1070,12 +1203,22 @@ void Game::update(float dt) {
+   fade_.update(dt);
+   uiTime_ += dt;
+   if (isAccount(state_)) {  // before the timers: a notice about the save waits for the HUB
+-    updateAccount(dt);
++    if (isCloud(state_)) {
++      updateAudio();
++      updateSync(dt);
++      if (isCloud(state_)) updateCloudPage();
++    } else {
++      updateAccount(dt);
++    }
+     return;
+   }
+   toastTime_ = std::max(0.f, toastTime_ - dt);
+   messageTime_ = std::max(0.f, messageTime_ - dt);
+   updateSaving(dt);
++  if (sync_) {
++    updateSync(dt);
++    if (isAccount(state_)) return;
++  }
+   updateAudio();
+   if (state_ != State::Playing) clearHitStop();
+ 
+@@ -1597,8 +1740,15 @@ void Game::updateAccount(float dt) {
+     return;
+   }
+   const std::string name = account_->username();
++  const std::string accountId = account_->accountId();
++  justRegistered_ = account_->created();
++  if (!sync_->begin(accountId)) {
++    leaveSession("Something went wrong. Please try again");
++    return;
++  }
+   account_.reset();
+-  startPlaying();
++  save_ = SaveFile{sync_->cachePath(), &storage_};
++  showCloudPage(State::CloudLoad);
+   if (toastTime_ <= 0.f) {
+     toastMessage_ = "Welcome, " + name + "!";
+     toastTime_ = 4.f;
+@@ -1606,6 +1756,11 @@ void Game::updateAccount(float dt) {
+ }
+ 
+ void Game::renderAccount(Renderer& r) {
++  if (isCloud(state_)) {
++    screens::renderCloudPage(r, registerPage_, cloudPage_, menu_.selected());
++    r.endFrame();
++    return;
++  }
+   // The pages without fields use the single blank card of the create-account art.
+   account_->render(r, account_->form() == account::Form::Login ? loginPage_ : registerPage_);
+   r.endFrame();  // no coin counters: nobody is playing yet
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index eef691e..7cc8bf9 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -1,4 +1,6 @@
+ #pragma once
++#include "account/CloudSync.hpp"
++#include "ui/screens/CloudPage.hpp"
+ #include "account/AccountService.hpp"
+ #include "audio/AudioManager.hpp"
+ #include "core/Camera.hpp"
+@@ -96,10 +98,17 @@ class Game {
+         // Before the game: no save is applied and no world is shown or running
+         SessionCheck, // also while the server can't be reached, or another tab has the game
+         Login,
+-        Register
++        Register,
++        // Signed in, but the save is in question. No world runs.
++        CloudLoad,    // fetching it, or unable to
++        SaveConflict, // this device and the account have both moved on; also during play
++        ImportSave    // a new account, and this browser holds an anonymous save
+     };
++    static bool isCloud(State s) {
++        return s == State::CloudLoad || s == State::SaveConflict || s == State::ImportSave;
++    }
+     static bool isAccount(State s) {
+-        return s == State::SessionCheck || s == State::Login || s == State::Register;
++        return s == State::SessionCheck || s == State::Login || s == State::Register || isCloud(s);
+     }
+     // Level screens that show buttons over the game.
+     static bool isOverlay(State s) {
+@@ -135,6 +144,7 @@ class Game {
+     void drawOverlay(Renderer& r, float alpha);
+ 
+     // Navigation shared by menus and overlays.
++    NavKeys navKeys(bool jumpConfirms) const;
+     NavResult navigate(bool jumpConfirms);
+     MenuFrame menuFrame() const;
+     ThemeId themeId() const; // the look of the menu on screen
+@@ -147,6 +157,12 @@ class Game {
+     // Loads the save, applies it and enters the HUB: at once without accounts, and only after
+     // signing in with them.
+     void startPlaying();
++    void enterGame(const SaveData& data, const std::string& notice);
++    void updateSync(float dt);
++    void showCloudPage(State state);
++    void updateCloudPage();
++    void leaveSession(const std::string& notice);
++    bool hasProgress(const ProgressState& progress) const;
+     void applySave(const SaveData& data);
+     void enterHub();
+ 
+@@ -222,6 +238,12 @@ class Game {
+     std::unique_ptr<screens::AccountScreen> account_; // null once signed in, or without accounts
+     Texture loginPage_, registerPage_;                // after the renderer, like all textures
+     SaveFile save_;
++    std::unique_ptr<account::CloudSync> sync_; // only with accounts
++    screens::CloudPage cloudPage_;
++    std::optional<SaveData> fresh_; // the new account's empty save, while importing is offered
++    bool justRegistered_ = false;
++    bool offlineTold_ = false;
++    std::filesystem::path anonymousSave_;
+     bool playing_ = false; // the save has been loaded; until then nothing may be written
+     Settings settings_;
+     bool saveDirty_ = false; // something changed since the last write
+diff --git a/src/platform/PlatformWeb.cpp b/src/platform/PlatformWeb.cpp
+index 8a1b90d..0abd4c6 100644
+--- a/src/platform/PlatformWeb.cpp
++++ b/src/platform/PlatformWeb.cpp
+@@ -62,6 +62,11 @@ EM_JS(void, accountCheckSession, (), { Module['ppAccounts'].checkSession(); });
+ EM_JS(void, accountSubmit, (int form), { Module['ppAccounts'].submit(form); });
+ EM_JS(char*, accountTakeAction, (), { return stringToNewUTF8(Module['ppAccounts'].takeAction()); });
+ EM_JS(char*, accountTakeResult, (), { return stringToNewUTF8(Module['ppAccounts'].takeResult()); });
++EM_JS(void, accountFetchSave, (int request), { Module['ppAccounts'].fetchSave(request); });
++EM_JS(void, accountPutSave, (int request, double base, const char* id, int replace, const char* data, int keepalive), {
++    Module['ppAccounts'].putSave(request, base, UTF8ToString(id), !!replace, UTF8ToString(data), !!keepalive);
++});
++EM_JS(char*, accountTakeCloudResult, (), { return stringToNewUTF8(Module['ppAccounts'].takeCloudResult()); });
+ EM_JS_DEPS(accounts, "$stringToNewUTF8");
+ 
+ // Null for "nothing". The string was allocated by the call that returned it.
+@@ -104,7 +109,25 @@ class BrowserAccounts : public account::AccountService {
+                                 : name == "otherTab"        ? Outcome::OtherTab
+                                 : name == "unreachable"     ? Outcome::Unreachable
+                                                             : Outcome::Failed;
+-        return account::Result{outcome, data->at("retryAfter"), data->at("username")};
++        return account::Result{outcome, data->at("retryAfter"), data->at("username"), data->at("accountId")};
++    }
++    void fetchSave(int request) override { accountFetchSave(request); }
++    void putSave(const account::Upload& u) override {
++        accountPutSave(u.request, static_cast<double>(u.baseRevision), u.mutationId.c_str(), u.replace ? 1 : 0,
++                       u.data.c_str(), u.keepalive ? 1 : 0);
++    }
++    std::optional<account::CloudResult> takeCloudResult() override {
++        const auto data = takeJson(accountTakeCloudResult());
++        if (!data) return std::nullopt;
++        using Outcome = account::CloudOutcome;
++        const std::string name = data->at("outcome");
++        const Outcome outcome = name == "ok"            ? Outcome::Ok
++                                : name == "conflict"    ? Outcome::Conflict
++                                : name == "signedOut"   ? Outcome::SignedOut
++                                : name == "rejected"    ? Outcome::Rejected
++                                : name == "unreachable" ? Outcome::Unreachable
++                                                        : Outcome::Failed;
++        return account::CloudResult{data->at("request"), outcome, data->at("revision"), data->at("data")};
+     }
+ };
+ #endif
+diff --git a/src/save/SaveFile.cpp b/src/save/SaveFile.cpp
+index 6a19fdf..9bb9856 100644
+--- a/src/save/SaveFile.cpp
++++ b/src/save/SaveFile.cpp
+@@ -200,6 +200,16 @@ SaveData readFile(const fs::path& file) {
+ 
+ }  // namespace
+ 
++std::string SaveFile::serialize(const SaveData& data) { return toJson(data).dump(); }
++
++std::optional<SaveData> SaveFile::parse(const std::string& text) {
++  try {
++    return fromJson(json::parse(text));
++  } catch (const std::exception&) {
++    return std::nullopt;
++  }
++}
++
+ fs::path SaveFile::defaultPath() {
+   if (char* dir = SDL_GetPrefPath("PaperPanda", "PaperPanda")) {
+     // SDL returns UTF-8; construct from char8_t so non-ASCII user names work on Windows.
+diff --git a/src/save/SaveFile.hpp b/src/save/SaveFile.hpp
+index 4bb2f22..db7961d 100644
+--- a/src/save/SaveFile.hpp
++++ b/src/save/SaveFile.hpp
+@@ -5,6 +5,7 @@
+ #include "settings/Settings.hpp"
+ #include <array>
+ #include <filesystem>
++#include <optional>
+ #include <string>
+ #include <vector>
+ 
+@@ -34,6 +35,10 @@ public:
+ 
+   // Per-user data folder (survives reinstalling); falls back to the working directory.
+   static std::filesystem::path defaultPath();
++  // The same document as the file holds, on one line, for sending elsewhere.
++  static std::string serialize(const SaveData& data);
++  // nullopt if it is not a save this game can read.
++  static std::optional<SaveData> parse(const std::string& text);
+   const std::filesystem::path& path() const { return path_; }
+ 
+   // Never throws. Damaged files are moved aside, never deleted.
+diff --git a/src/ui/screens/AccountScreen.cpp b/src/ui/screens/AccountScreen.cpp
+index 2a98c1a..f58fb59 100644
+--- a/src/ui/screens/AccountScreen.cpp
++++ b/src/ui/screens/AccountScreen.cpp
+@@ -1,4 +1,5 @@
+ #include "ui/screens/AccountScreen.hpp"
++#include "ui/screens/WrappedText.hpp"
+ 
+ #include <algorithm>
+ #include <cctype>
+@@ -18,25 +19,6 @@ std::string waitText(int seconds) {
+     return std::to_string((seconds + 59) / 60) + " minutes";
+ }
+ 
+-// Centred lines of the 8x8 font, broken at spaces to fit `columns` characters.
+-void drawWrapped(Renderer& r, float centreX, float y, std::string text, std::size_t columns,
+-                 SDL_Color color) {
+-    while (!text.empty()) {
+-        std::size_t cut = text.size();
+-        if (cut > columns) {
+-            cut = text.rfind(' ', columns);
+-            if (cut == std::string::npos || cut == 0)
+-                cut = columns;
+-        }
+-        const std::string line = text.substr(0, cut);
+-        r.drawDebugText(centreX - static_cast<float>(line.size()) * 4.f, y, line, color);
+-        text.erase(0, cut);
+-        if (!text.empty() && text.front() == ' ')
+-            text.erase(0, 1);
+-        y += 11.f;
+-    }
+-}
+-
+ } // namespace
+ 
+ std::string registrationProblem(const account::Action& a) {
+@@ -55,7 +37,8 @@ std::string registrationProblem(const account::Action& a) {
+     return "";
+ }
+ 
+-AccountScreen::AccountScreen(account::AccountService& service) : service_(service) {
++AccountScreen::AccountScreen(account::AccountService& service, std::string notice)
++    : service_(service), notice_(std::move(notice)) {
+     check();
+ }
+ 
+@@ -122,6 +105,7 @@ void AccountScreen::finish(const account::Result& result) {
+     busy_ = false;
+     if (result.outcome == Outcome::SignedIn) {
+         signedIn_ = true;
++        accountId_ = result.accountId;
+         error_.clear();
+         if (!result.username.empty())
+             username_ = result.username;
+@@ -161,6 +145,7 @@ void AccountScreen::finishCheck(const account::Result& result) {
+     using Outcome = account::Outcome;
+     if (result.outcome == Outcome::NoSession) {
+         form_ = account::Form::Login;
++        error_ = notice_;
+     } else if (result.outcome == Outcome::OtherTab) {
+         form_ = account::Form::OtherTab;
+     } else {
+diff --git a/src/ui/screens/AccountScreen.hpp b/src/ui/screens/AccountScreen.hpp
+index 7311210..dba30df 100644
+--- a/src/ui/screens/AccountScreen.hpp
++++ b/src/ui/screens/AccountScreen.hpp
+@@ -11,7 +11,8 @@ namespace pp::screens {
+ class AccountScreen {
+   public:
+     // Starts the session check.
+-    explicit AccountScreen(account::AccountService& service);
++    // `notice` is shown if the check finds nobody logged in.
++    explicit AccountScreen(account::AccountService& service, std::string notice = "");
+ 
+     // One fixed step. True once the player is signed in; the form is then gone.
+     bool update(float dt, const SDL_FRect& area);
+@@ -22,6 +23,13 @@ class AccountScreen {
+     bool busy() const {
+         return busy_;
+     }
++    const std::string& accountId() const {
++        return accountId_;
++    }
++    // The sign-in was by creating the account.
++    bool created() const {
++        return signedIn_ && form_ == account::Form::Register;
++    }
+     const std::string& username() const {
+         return username_;
+     }
+@@ -38,6 +46,8 @@ class AccountScreen {
+     void check();
+ 
+     account::AccountService& service_;
++    std::string accountId_;
++    std::string notice_;
+     account::Form form_ = account::Form::Checking;
+     bool busy_ = false;
+     bool signedIn_ = false;
+diff --git a/src/ui/screens/CloudPage.cpp b/src/ui/screens/CloudPage.cpp
+new file mode 100644
+index 0000000..a85ddb8
+--- /dev/null
++++ b/src/ui/screens/CloudPage.cpp
+@@ -0,0 +1,28 @@
++#include "ui/screens/CloudPage.hpp"
++#include "ui/screens/WrappedText.hpp"
++
++namespace pp::screens {
++
++std::vector<SDL_FRect> cloudButtonRects(std::size_t count) {
++    std::vector<SDL_FRect> out;
++    for (std::size_t i = 0; i < count; ++i)
++        out.push_back({200.f, 250.f + 36.f * static_cast<float>(i), 240.f, 26.f});
++    return out;
++}
++
++void renderCloudPage(Renderer& r, const Texture& background, const CloudPage& page, int selected) {
++    constexpr SDL_Color ink{44, 36, 32, 255}, paper{245, 234, 210, 255}, green{62, 104, 62, 255};
++    r.drawImage(background, {0.f, 0.f, 640.f, 360.f});
++    drawWrapped(r, 320.f, 100.f, page.title, 30, ink);
++    drawWrapped(r, 320.f, 132.f, page.message, 30, ink);
++    const auto rects = cloudButtonRects(page.buttons.size());
++    for (std::size_t i = 0; i < rects.size(); ++i) {
++        const bool here = static_cast<int>(i) == selected;
++        const SDL_Color fill = here ? green : ink;
++        r.fillGradient(rects[i], fill, fill, false);
++        drawWrapped(r, 320.f, rects[i].y + 9.f, (here ? "> " : "") + page.buttons[i] + (here ? " <" : ""), 28,
++                    paper);
++    }
++}
++
++} // namespace pp::screens
+diff --git a/src/ui/screens/CloudPage.hpp b/src/ui/screens/CloudPage.hpp
+new file mode 100644
+index 0000000..f8146d1
+--- /dev/null
++++ b/src/ui/screens/CloudPage.hpp
+@@ -0,0 +1,23 @@
++#pragma once
++#include <SDL3/SDL_rect.h>
++#include <string>
++#include <vector>
++
++namespace pp {
++class Renderer;
++class Texture;
++} // namespace pp
++
++// The pages between logging in and playing that are about the save: one card, a message and up
++// to two buttons, stacked.
++namespace pp::screens {
++
++struct CloudPage {
++    std::string title, message;
++    std::vector<std::string> buttons;
++};
++
++std::vector<SDL_FRect> cloudButtonRects(std::size_t count);
++void renderCloudPage(Renderer& r, const Texture& background, const CloudPage& page, int selected);
++
++} // namespace pp::screens
+diff --git a/src/ui/screens/WrappedText.hpp b/src/ui/screens/WrappedText.hpp
+new file mode 100644
+index 0000000..781aa5a
+--- /dev/null
++++ b/src/ui/screens/WrappedText.hpp
+@@ -0,0 +1,27 @@
++#pragma once
++#include "render/Renderer.hpp"
++
++#include <string>
++
++namespace pp::screens {
++
++// Centred lines of the 8x8 font, broken at spaces to fit `columns` characters.
++inline void drawWrapped(Renderer& r, float centreX, float y, std::string text, std::size_t columns,
++                 SDL_Color color) {
++    while (!text.empty()) {
++        std::size_t cut = text.size();
++        if (cut > columns) {
++            cut = text.rfind(' ', columns);
++            if (cut == std::string::npos || cut == 0)
++                cut = columns;
++        }
++        const std::string line = text.substr(0, cut);
++        r.drawDebugText(centreX - static_cast<float>(line.size()) * 4.f, y, line, color);
++        text.erase(0, cut);
++        if (!text.empty() && text.front() == ' ')
++            text.erase(0, 1);
++        y += 11.f;
++    }
++}
++
++} // namespace pp::screens
+diff --git a/tests/helpers/FakeAccountService.hpp b/tests/helpers/FakeAccountService.hpp
+index 4abe1df..c274af4 100644
+--- a/tests/helpers/FakeAccountService.hpp
++++ b/tests/helpers/FakeAccountService.hpp
+@@ -2,6 +2,7 @@
+ #include "account/AccountService.hpp"
+ 
+ #include <deque>
++#include <map>
+ #include <string>
+ #include <utility>
+ #include <vector>
+@@ -19,6 +20,77 @@ class FakeAccountService final : public account::AccountService {
+     int checks = 0; // session checks asked for
+     bool visible = false;
+ 
++    // The server's saves, with the real one's rules for revisions and repeated writes.
++    struct Save {
++        long long revision = 0;
++        std::string data, lastMutation, preserved;
++    };
++    static constexpr const char* kAccount = "11111111-1111-4111-8111-111111111111";
++    static constexpr const char* kOtherAccount = "22222222-2222-4222-8222-222222222222";
++    std::map<std::string, Save> saves;
++    std::string account = kAccount;
++    std::vector<account::Upload> puts;
++    std::deque<account::CloudResult> cloudResults, held;
++    int fetches = 0;
++    bool down = false;       // nothing gets through
++    bool loseAnswer = false; // the next write is applied but the answer is lost
++    bool signedOut = false;
++    bool hold = false; // answers wait for release()
++
++    Save& save() {
++        return saves[account];
++    }
++    // Another device writes.
++    void elsewhere(std::string data) {
++        save().data = std::move(data);
++        ++save().revision;
++        save().lastMutation = "elsewhere";
++    }
++    void release() {
++        hold = false;
++        for (auto& r : held)
++            cloudResults.push_back(r);
++        held.clear();
++    }
++    void fetchSave(int request) override {
++        ++fetches;
++        using Outcome = account::CloudOutcome;
++        if (down)
++            reply({request, Outcome::Unreachable});
++        else if (signedOut)
++            reply({request, Outcome::SignedOut});
++        else
++            reply({request, Outcome::Ok, save().revision, save().data});
++    }
++    void putSave(const account::Upload& u) override {
++        puts.push_back(u);
++        using Outcome = account::CloudOutcome;
++        if (down)
++            return reply({u.request, Outcome::Unreachable});
++        if (signedOut)
++            return reply({u.request, Outcome::SignedOut});
++        Save& s = save();
++        if (u.mutationId != s.lastMutation) {
++            if (u.baseRevision != s.revision)
++                return reply({u.request, Outcome::Conflict});
++            if (u.replace)
++                s.preserved = s.data;
++            s.data = u.data;
++            s.lastMutation = u.mutationId;
++            ++s.revision;
++        }
++        if (std::exchange(loseAnswer, false))
++            return reply({u.request, Outcome::Unreachable});
++        reply({u.request, Outcome::Ok, s.revision});
++    }
++    std::optional<account::CloudResult> takeCloudResult() override {
++        if (cloudResults.empty())
++            return std::nullopt;
++        account::CloudResult next = cloudResults.front();
++        cloudResults.pop_front();
++        return next;
++    }
++
+     bool available() const override {
+         return true;
+     }
+@@ -52,7 +124,12 @@ class FakeAccountService final : public account::AccountService {
+         actions.push_back({type, "", 0, false});
+     }
+     void answer(account::Outcome outcome, int retryAfter = 0, std::string username = "") {
+-        result = account::Result{outcome, retryAfter, std::move(username)};
++        result = account::Result{outcome, retryAfter, std::move(username), account};
++    }
++
++  private:
++    void reply(account::CloudResult r) {
++        (hold ? held : cloudResults).push_back(std::move(r));
+     }
+ };
+ 
+diff --git a/tests/system/AccountFlowTest.cpp b/tests/system/AccountFlowTest.cpp
+index 0ef9bfe..bbb3be7 100644
+--- a/tests/system/AccountFlowTest.cpp
++++ b/tests/system/AccountFlowTest.cpp
+@@ -21,6 +21,12 @@ class AccountFlow : public ::testing::Test {
+     }
+ };
+ 
++std::string cloudSave(int coins) {
++    SaveData data;
++    data.progress.restoreCoins(coins);
++    return SaveFile::serialize(data);
++}
++
+ // A save with something in it, written as an earlier visit would have.
+ void writeSave(const std::filesystem::path& path) {
+     SaveData data;
+@@ -66,7 +72,7 @@ TEST_F(AccountFlow, EntersTheHubOnlyOnSuccess) {
+     g.tick(60);
+     EXPECT_EQ(g.state(), State::Login);
+     service.answer(account::Outcome::SignedIn);
+-    g.tick();
++    g.tick(2); // one for the login, one for the save
+     EXPECT_EQ(g.state(), State::Hub);
+     EXPECT_FALSE(service.visible);
+     g.tick(60);
+@@ -107,9 +113,12 @@ TEST_F(StartupFlow, NothingIsReadOrWrittenBeforeSigningIn) {
+     }
+     service.press();
+     g->tick();
++    service.save() = {1, cloudSave(7)};
+     answer(account::Outcome::SignedIn);
++    g->tick(2);
+     EXPECT_EQ(g->state(), State::Hub);
+-    EXPECT_EQ(g->progress().coins(), 42);
++    EXPECT_EQ(g->progress().coins(), 7);
++    EXPECT_EQ(contents(save), before); // the anonymous save is left alone
+ }
+ 
+ TEST_F(StartupFlow, ADamagedSaveIsLeftAloneUntilSigningIn) {
+@@ -120,10 +129,11 @@ TEST_F(StartupFlow, ADamagedSaveIsLeftAloneUntilSigningIn) {
+ }
+ 
+ TEST_F(StartupFlow, AKeptSessionGoesStraightToTheHubWithTheSave) {
+-    writeSave(save);
++    service.save() = {1, cloudSave(42)};
+     start();
+     EXPECT_EQ(g->state(), State::SessionCheck);
+     answer(account::Outcome::SignedIn, "Panda_1");
++    g->tick(2);
+     EXPECT_EQ(g->state(), State::Hub);
+     EXPECT_EQ(g->progress().coins(), 42);
+     EXPECT_FALSE(service.visible);
+@@ -140,6 +150,7 @@ TEST_F(StartupFlow, AnOfflineStartCanBeRetried) {
+     g->tick();
+     EXPECT_EQ(service.checks, 2);
+     answer(account::Outcome::SignedIn);
++    g->tick(2);
+     EXPECT_EQ(g->state(), State::Hub);
+ }
+ 
+@@ -152,3 +163,169 @@ TEST_F(StartupFlow, AnotherTabKeepsTheGameShut) {
+     EXPECT_EQ(g->state(), State::SessionCheck);
+     EXPECT_EQ(g->progress().coins(), 0);
+ }
++
++class CloudFlow : public StartupFlow {
++  protected:
++    using Fake = test::FakeAccountService;
++    void signIn() {
++        if (!g)
++            start();
++        answer(account::Outcome::SignedIn, "Panda_1");
++        g->tick(2);
++    }
++    void choose(int button) { // on a cloud page
++        if (button == 1)
++            g->key(SDL_SCANCODE_DOWN);
++        g->key(SDL_SCANCODE_RETURN);
++        g->tick(2);
++    }
++    void earn(int coins) {
++        g->progress().restoreCoins(coins);
++        g->markUnsaved();
++        g->flush();
++    }
++    int cloudCoins() {
++        return SaveFile::parse(service.save().data).value().progress.coins();
++    }
++};
++
++TEST_F(CloudFlow, ProgressIsUploadedAndComesBack) {
++    signIn();
++    EXPECT_EQ(g->state(), State::Hub);
++    EXPECT_TRUE(service.puts.empty()); // nothing has changed
++    earn(5);
++    g->tick(2);
++    EXPECT_EQ(cloudCoins(), 5);
++    EXPECT_TRUE(service.puts.back().keepalive);
++    g.reset();
++    signIn();
++    EXPECT_EQ(g->progress().coins(), 5);
++}
++
++TEST_F(CloudFlow, AFailedLoadWaitsForTryAgain) {
++    service.save() = {1, cloudSave(9)};
++    service.down = true;
++    signIn();
++    g->tick(600);
++    EXPECT_EQ(g->state(), State::CloudLoad);
++    EXPECT_TRUE(service.puts.empty());
++    service.down = false;
++    choose(0);
++    EXPECT_EQ(g->state(), State::Hub);
++    EXPECT_EQ(g->progress().coins(), 9);
++}
++
++TEST_F(CloudFlow, ASaveThatCannotBeReadIsNeverOverwritten) {
++    service.save() = {4, R"({"version":99,"progress":{}})"};
++    signIn();
++    g->flush();
++    g->tick(600);
++    EXPECT_EQ(g->state(), State::CloudLoad);
++    EXPECT_TRUE(service.puts.empty());
++}
++
++TEST_F(CloudFlow, ChangesMadeOfflineSurviveARestart) {
++    signIn();
++    service.down = true;
++    earn(11);
++    g.reset();
++    service.down = false;
++    signIn();
++    EXPECT_EQ(g->progress().coins(), 11);
++    g->tick(2);
++    EXPECT_EQ(cloudCoins(), 11);
++}
++
++TEST_F(CloudFlow, AConflictAsksAndCanTakeTheCloudSave) {
++    signIn();
++    service.down = true;
++    earn(11);
++    g.reset();
++    service.down = false;
++    service.elsewhere(cloudSave(20));
++    signIn();
++    EXPECT_EQ(g->state(), State::SaveConflict);
++    g->key(SDL_SCANCODE_ESCAPE);
++    g->tick(60);
++    EXPECT_EQ(g->state(), State::SaveConflict);
++    choose(0);
++    EXPECT_EQ(g->state(), State::Hub);
++    EXPECT_EQ(g->progress().coins(), 20);
++    EXPECT_EQ(cloudCoins(), 20);
++}
++
++TEST_F(CloudFlow, AConflictDuringPlayCanKeepThisDevices) {
++    signIn();
++    service.elsewhere(cloudSave(20));
++    earn(11);
++    g->tick(3);
++    EXPECT_EQ(g->state(), State::SaveConflict);
++    choose(1);
++    EXPECT_EQ(g->state(), State::Hub);
++    EXPECT_EQ(g->progress().coins(), 11);
++    EXPECT_EQ(cloudCoins(), 11);
++    EXPECT_EQ(SaveFile::parse(service.save().preserved).value().progress.coins(), 20);
++}
++
++TEST_F(CloudFlow, AnEndedLoginAsksAgainAndUploadsOnlyForTheSameAccount) {
++    signIn();
++    service.signedOut = true;
++    earn(11);
++    g->tick(3);
++    EXPECT_EQ(g->state(), State::SessionCheck);
++    EXPECT_EQ(g->progress().coins(), 0);
++    answer(account::Outcome::NoSession);
++    EXPECT_EQ(g->state(), State::Login);
++
++    service.signedOut = false;
++    service.account = Fake::kOtherAccount; // somebody else logs in first
++    service.press();
++    g->tick();
++    signIn();
++    EXPECT_EQ(g->progress().coins(), 0);
++    g->tick(2000);
++    EXPECT_EQ(service.save().revision, 0);
++
++    service.signedOut = true;
++    earn(1);
++    g->tick(3);
++    service.signedOut = false;
++    service.account = Fake::kAccount;
++    signIn();
++    EXPECT_EQ(g->progress().coins(), 11);
++    g->tick(2);
++    EXPECT_EQ(cloudCoins(), 11);
++}
++
++TEST_F(CloudFlow, ANewAccountIsOfferedTheAnonymousSaveOnce) {
++    for (const int button : {0, 1}) {
++        service.saves.clear();
++        std::filesystem::remove_all(dir / "accounts");
++        writeSave(save);
++        const std::string before = contents(save);
++        start();
++        answer(account::Outcome::NoSession);
++        service.choose(account::Action::Type::ShowRegister);
++        g->tick();
++        service.press();
++        g->tick();
++        signIn();
++        EXPECT_EQ(g->state(), State::ImportSave);
++        EXPECT_TRUE(service.puts.empty());
++        choose(button);
++        EXPECT_EQ(g->state(), State::Hub);
++        EXPECT_EQ(g->progress().coins(), button == 0 ? 42 : 0);
++        g->tick(3);
++        EXPECT_EQ(service.save().revision, button == 0 ? 1 : 0);
++        EXPECT_EQ(contents(save), before);
++        g.reset();
++        service.puts.clear();
++    }
++}
++
++TEST_F(CloudFlow, LoggingInNeverOffersTheAnonymousSave) {
++    writeSave(save);
++    signIn();
++    EXPECT_EQ(g->state(), State::Hub);
++    EXPECT_EQ(g->progress().coins(), 0);
++}
+diff --git a/tests/unit/account/CloudSyncTest.cpp b/tests/unit/account/CloudSyncTest.cpp
+new file mode 100644
+index 0000000..030de13
+--- /dev/null
++++ b/tests/unit/account/CloudSyncTest.cpp
+@@ -0,0 +1,161 @@
++#include "account/CloudSync.hpp"
++#include "FakeAccountService.hpp"
++#include "TestSupport.hpp"
++
++#include <gtest/gtest.h>
++
++namespace pp {
++namespace {
++
++using account::CloudSync;
++using Phase = CloudSync::Phase;
++
++SaveData withCoins(int coins) {
++    SaveData data;
++    data.progress.restoreCoins(coins);
++    return data;
++}
++
++int coinsIn(const std::string& text) {
++    return SaveFile::parse(text).value().progress.coins();
++}
++
++class CloudSyncTest : public ::testing::Test {
++  protected:
++    test::TempDir dir;
++    test::FakeAccountService server;
++    std::unique_ptr<CloudSync> sync;
++
++    void SetUp() override {
++        restart();
++    }
++    void restart() {
++        sync = std::make_unique<CloudSync>(server, dir / "accounts", nullptr,
++                                           [](const ProgressState& p) { return p.hasProgress(); });
++        ASSERT_TRUE(sync->begin(server.account));
++        sync->update(0.f);
++    }
++    void change(int coins) { // as the game does: write the file, then say so
++        const SaveData data = withCoins(coins);
++        SaveFile{sync->cachePath()}.save(data);
++        sync->changed(data);
++    }
++    void run(float seconds) {
++        for (float t = 0.f; t < seconds; t += 0.25f)
++            sync->update(0.25f);
++    }
++};
++
++TEST_F(CloudSyncTest, RefusesAnAccountIdThatIsNotAUuid) {
++    for (const char* id : {"", "..", "../../etc", "11111111-1111-4111-8111-11111111111/"})
++        EXPECT_FALSE(sync->begin(id)) << id;
++}
++
++TEST_F(CloudSyncTest, SendsAtOnceThenGathersChangesForFifteenSeconds) {
++    EXPECT_EQ(sync->phase(), Phase::Ready);
++    change(1);
++    run(0.25f);
++    ASSERT_EQ(server.puts.size(), 1u);
++    for (int i = 2; i <= 20; ++i)
++        change(i);
++    run(14.f);
++    EXPECT_EQ(server.puts.size(), 1u);
++    run(2.f);
++    ASSERT_EQ(server.puts.size(), 2u);
++    EXPECT_EQ(coinsIn(server.save().data), 20);
++    run(60.f);
++    EXPECT_EQ(server.puts.size(), 2u); // nothing new
++}
++
++TEST_F(CloudSyncTest, AMilestoneDoesNotWait) {
++    change(1);
++    run(1.f);
++    SaveData data = withCoins(2);
++    data.progress.addMapPiece("piece");
++    SaveFile{sync->cachePath()}.save(data);
++    sync->changed(data);
++    run(0.25f);
++    EXPECT_EQ(server.puts.size(), 2u);
++}
++
++TEST_F(CloudSyncTest, HasOneRequestAtATimeAndIgnoresNoAnswer) {
++    server.hold = true;
++    change(1);
++    run(1.f);
++    change(2);
++    sync->hidden();
++    run(60.f);
++    EXPECT_EQ(server.puts.size(), 1u);
++    server.release();
++    run(1.f);
++    EXPECT_EQ(server.puts.size(), 2u);
++    EXPECT_EQ(coinsIn(server.save().data), 2);
++}
++
++TEST_F(CloudSyncTest, RetriesTheSameWriteWithGrowingGaps) {
++    server.down = true;
++    change(1);
++    run(1.f);
++    EXPECT_TRUE(sync->offline());
++    change(2);
++    run(2.f);
++    ASSERT_EQ(server.puts.size(), 2u);
++    EXPECT_EQ(server.puts[1].mutationId, server.puts[0].mutationId);
++    EXPECT_EQ(server.puts[1].data, server.puts[0].data);
++    run(600.f);
++    EXPECT_LT(server.puts.size(), 20u); // no more than about one a minute
++    server.down = false;
++    run(90.f);
++    EXPECT_FALSE(sync->offline());
++    EXPECT_EQ(coinsIn(server.save().data), 2);
++    EXPECT_TRUE(sync->allSent());
++}
++
++TEST_F(CloudSyncTest, ALostAnswerIsNotAConflict) {
++    server.loseAnswer = true;
++    change(1);
++    run(5.f);
++    EXPECT_EQ(sync->phase(), Phase::Ready);
++    EXPECT_EQ(server.save().revision, 1);
++}
++
++TEST_F(CloudSyncTest, ALostAnswerThenARestartIsNotAConflict) {
++    server.loseAnswer = true;
++    change(1);
++    run(0.25f);
++    change(2); // never sent
++    restart();
++    EXPECT_EQ(sync->phase(), Phase::Ready);
++    EXPECT_EQ(sync->takeData().value().progress.coins(), 2);
++    run(1.f);
++    EXPECT_EQ(coinsIn(server.save().data), 2);
++}
++
++TEST_F(CloudSyncTest, AnEmptyGameNeverReplacesProgressUnlessStartedOnPurpose) {
++    change(5);
++    run(1.f);
++    change(0);
++    run(60.f);
++    EXPECT_EQ(coinsIn(server.save().data), 5);
++
++    sync->newGame();
++    change(0);
++    run(1.f);
++    EXPECT_EQ(coinsIn(server.save().data), 0);
++    EXPECT_TRUE(server.puts.back().replace);
++    EXPECT_EQ(coinsIn(server.save().preserved), 5);
++}
++
++TEST_F(CloudSyncTest, ALostLocalCopyTakesTheCloudSave) {
++    server.down = true;
++    change(5);
++    server.down = false;
++    server.elsewhere(SaveFile::serialize(withCoins(8)));
++    std::filesystem::remove(sync->cachePath());
++    restart();
++    EXPECT_EQ(sync->phase(), Phase::Ready);
++    EXPECT_EQ(sync->takeData().value().progress.coins(), 8);
++}
++
++} // namespace
++} // namespace pp
+diff --git a/tests/web/api.js b/tests/web/api.js
+index 4dee809..bf52439 100644
+--- a/tests/web/api.js
++++ b/tests/web/api.js
+@@ -1,29 +1,53 @@
+ // Stands in for the account API, so the browser tests need no backend. A login is a cookie in
+ // the test's browser context, which lasts across reloads as the real one does.
+ 
+-const ACCOUNT = { accountId: 'id', username: 'Panda_1' };
++const ACCOUNT = { accountId: '11111111-1111-4111-8111-111111111111', username: 'Panda_1', sessionTag: 'tag' };
+ const COOKIE = 'pp_test';
+ 
++// The server's copy of the save, with its revision rule.
++function answerSave(route, cloud) {
++  const request = route.request();
++  if (request.method() === 'GET') {
++    return route.fulfill({ status: 200, json: { revision: cloud.revision, data: cloud.data } });
++  }
++  const body = request.postDataJSON();
++  if (body.baseRevision !== cloud.revision) {
++    return route.fulfill({ status: 409, json: { error: { code: 'revision_conflict' } } });
++  }
++  cloud.data = body.data;
++  cloud.revision += 1;
++  return route.fulfill({ status: 200, json: { revision: cloud.revision } });
++}
++
++const newCloud = () => ({ revision: 0, data: null, down: false });
++
+ // Everyone is logged in already: for the tests of the game itself.
+ async function signedIn(page) {
++  const cloud = newCloud();
+   await page.route('**/api/session', (route) => route.fulfill({ status: 200, json: ACCOUNT }));
++  await page.route('**/api/save', (route) => answerSave(route, cloud));
++  return cloud;
+ }
+ 
+-// Logged in only after logging in. `down` makes every call fail, as with no network.
+-async function accounts(context) {
+-  const server = { down: false };
++// Logged in only after logging in. `down` makes every call fail, as with no network. Pass the
++// same `server` to a second context to stand for the same server.
++async function accounts(context, server = newCloud()) {
+   await context.route('**/api/**', async (route) => {
+     if (server.down) return route.abort();
+     const request = route.request();
++    const path = new URL(request.url()).pathname;
++    const loggedIn = (await context.cookies()).some((cookie) => cookie.name === COOKIE);
++    if (path === '/api/save') {
++      return loggedIn ? answerSave(route, server) : route.fulfill({ status: 401, json: {} });
++    }
+     if (request.method() === 'POST') {
+       await context.addCookies([{ name: COOKIE, value: '1', url: request.url(),
+         expires: Math.floor(Date.now() / 1000) + 3600 }]);
+       return route.fulfill({ status: 200, json: ACCOUNT });
+     }
+-    const loggedIn = (await context.cookies()).some((cookie) => cookie.name === COOKIE);
+     return route.fulfill({ status: loggedIn ? 200 : 401, json: loggedIn ? ACCOUNT : {} });
+   });
+   return server;
+ }
+ 
+-module.exports = { signedIn, accounts };
++module.exports = { ACCOUNT, signedIn, accounts };
+diff --git a/tests/web/game.js b/tests/web/game.js
+index 6fd8e9e..8f7bd2a 100644
+--- a/tests/web/game.js
++++ b/tests/web/game.js
+@@ -51,15 +51,17 @@ async function startFirstLevel(page) {
+   await page.waitForTimeout(1000);
+ }
+ 
+-// The save file as stored in IndexedDB, parsed, or null if there is none yet.
++// The save file as stored in IndexedDB, parsed, or null if there is none yet. A build with
++// accounts keeps one per account.
+ function readSave(page) {
+-  return page.evaluate(() => new Promise((resolve, reject) => {
++  const account = process.env.PP_ACCOUNTS === '0' ? '' : `accounts/${require('./api').ACCOUNT.accountId}/`;
++  return page.evaluate((folder) => new Promise((resolve, reject) => {
+     const opening = indexedDB.open('/libsdl');
+     opening.onerror = () => reject(opening.error);
+     opening.onsuccess = () => {
+       const database = opening.result;
+       const files = database.transaction('FILE_DATA').objectStore('FILE_DATA');
+-      const reading = files.get('/libsdl/PaperPanda/PaperPanda/save.json');
++      const reading = files.get(`/libsdl/PaperPanda/PaperPanda/${folder}save.json`);
+       reading.onerror = () => reject(reading.error);
+       reading.onsuccess = () => {
+         database.close();
+@@ -67,7 +69,7 @@ function readSave(page) {
+         resolve(file ? JSON.parse(new TextDecoder().decode(file.contents)) : null);
+       };
+     };
+-  }));
++  }), account);
+ }
+ 
+ module.exports = { ENTRY, open, play, press, hold, openSettings, startFirstLevel, readSave };
+diff --git a/tests/web/login.spec.js b/tests/web/login.spec.js
+index 1366b22..3f4b38f 100644
+--- a/tests/web/login.spec.js
++++ b/tests/web/login.spec.js
+@@ -12,6 +12,9 @@ const PASSWORD = 'correct horse battery';
+ async function api(page, ...replies) {
+   const requests = [];
+   await page.route('**/api/**', async (route) => {
++    if (new URL(route.request().url()).pathname === '/api/save') {
++      return route.fulfill({ status: 200, json: { revision: 0, data: null } });
++    }
+     if (route.request().method() === 'GET') return route.fulfill({ status: 401, json: {} });
+     requests.push(route.request());
+     const reply = replies[Math.min(requests.length, replies.length) - 1];
+@@ -36,7 +39,7 @@ async function fill(page, confirm) {
+ 
+ const button = (page, name) => page.getByRole('button', { name, exact: true });
+ const message = (page) => page.locator('#account [role=status]');
+-const signedIn = { status: 200, body: { accountId: 'id', username: 'Panda_1' } };
++const signedIn = { status: 200, body: { accountId: '11111111-1111-4111-8111-111111111111', username: 'Panda_1' } };
+ 
+ test('logs in from the keyboard, sending one request however often Enter is pressed', async ({ page }) => {
+   const requests = await api(page, { ...signedIn, delay: 1500 });
+diff --git a/tests/web/startup.spec.js b/tests/web/startup.spec.js
+index 86e6f47..b8f7be8 100644
+--- a/tests/web/startup.spec.js
++++ b/tests/web/startup.spec.js
+@@ -32,10 +32,11 @@ async function lowerVolume(page) {
+ const volume = async (page) => (await game.readSave(page))?.settings.masterVolume;
+ 
+ test('stays logged in across a reload and in a new browser context', async ({ page, context, browser }) => {
+-  await api.accounts(context);
++  const server = await api.accounts(context);
+   await logIn(page);
+   await lowerVolume(page);
+   await expect.poll(() => volume(page)).toBeCloseTo(0.7);
++  await expect.poll(() => server.data?.settings.masterVolume, { timeout: 30_000 }).toBeCloseTo(0.7);
+ 
+   await page.reload();
+   await start(page);
+@@ -45,7 +46,7 @@ test('stays logged in across a reload and in a new browser context', async ({ pa
+ 
+   // As after a browser restart: only what the browser stores comes back.
+   const later = await browser.newContext({ storageState: await context.storageState() });
+-  await api.accounts(later);
++  await api.accounts(later, server);
+   const next = await later.newPage();
+   await start(next);
+   await expect(form(next)).toHaveCount(0);
+@@ -96,3 +97,26 @@ test('keeps a second tab waiting until the first is closed', async ({ page, cont
+   await game.play(second);
+   await expect(form(second)).toHaveCount(0);
+ });
++
++test('brings the save to a browser that has never had it, and asks when two differ', async ({ page, context, browser }) => {
++  const server = await api.accounts(context);
++  await logIn(page);
++  await lowerVolume(page);
++  await expect.poll(() => server.data?.settings.masterVolume, { timeout: 30_000 }).toBeCloseTo(0.7);
++
++  const other = await browser.newContext();
++  await api.accounts(other, server);
++  const second = await other.newPage();
++  await logIn(second);
++  await expect.poll(async () => (await game.readSave(second))?.settings.masterVolume).toBeCloseTo(0.7);
++  await other.close();
++
++  // Another device writes, then this one changes something: the cloud save is chosen.
++  server.data = { ...server.data, settings: { ...server.data.settings, masterVolume: 0.2 } };
++  server.revision += 1;
++  await game.press(page, 'ArrowLeft');
++  await page.waitForTimeout(18_000); // past the gap between uploads
++  await game.press(page, 'Enter'); // "Use cloud save" is selected
++  await expect.poll(() => volume(page)).toBeCloseTo(0.2);
++  expect(server.data.settings.masterVolume).toBeCloseTo(0.2);
++});
+diff --git a/web/accounts.js b/web/accounts.js
+index 0d20ad4..3ef03f3 100644
+--- a/web/accounts.js
++++ b/web/accounts.js
+@@ -16,6 +16,8 @@
+   var actions = [];
+   var result = '';
+   var ownsTab = false;
++  var sessionTag = ''; // names this login in writes; useless for logging in
++  var cloudResults = [];
+ 
+   var LOADING_HINT = 'Keyboard and mouse or trackpad. Log in or create an account to play. ' +
+     'Progress is still saved in this browser only.';
+@@ -129,8 +131,10 @@
+     return 'failed';
+   }
+ 
+-  function done(name, retryAfter, username) {
+-    result = JSON.stringify({ outcome: name, retryAfter: retryAfter || 0, username: username || '' });
++  function done(name, retryAfter, account) {
++    result = JSON.stringify({ outcome: name, retryAfter: retryAfter || 0,
++      username: (account && account.username) || '', accountId: (account && account.accountId) || '' });
++    if (account) sessionTag = account.sessionTag || '';
+     // After a refusal the password is typed again.
+     if (name === 'badCredentials' && form && form.elements['password']) {
+       var password = form.elements['password'];
+@@ -176,7 +180,7 @@
+       }
+       // A host with no API can answer 200 with a web page.
+       return response.json().then(function (body) {
+-        if (body && body.accountId) done('signedIn', 0, body.username);
++        if (body && body.accountId) done('signedIn', 0, body);
+         else done('failed');
+       }, function () { done('failed'); });
+     }, function () {
+@@ -184,6 +188,41 @@
+     }).finally(function () { clearTimeout(timer); });
+   }
+ 
++  function cloudDone(request, outcome, revision, data) {
++    cloudResults.push(JSON.stringify({ request: request, outcome: outcome, revision: revision || 0,
++      data: data || '' }));
++  }
++
++  function cloudOutcome(status, body) {
++    var code = body && body.error && body.error.code;
++    if (status === 401 || code === 'session_changed') return 'signedOut';
++    if (code === 'revision_conflict') return 'conflict';
++    if (status === 400 || status === 413) return 'rejected';
++    return status === 429 || status >= 502 ? 'unreachable' : 'failed';
++  }
++
++  // One call about the save. keepalive lets it outlive the page, so it has no time limit then.
++  function cloud(request, options) {
++    var controller = new AbortController();
++    var timer = options.keepalive ? 0 : setTimeout(function () { controller.abort(); }, TIMEOUT_MS);
++    options.credentials = 'same-origin';
++    options.cache = 'no-store';
++    options.signal = controller.signal;
++    fetch('/api/save', options).then(function (response) {
++      return response.json().then(function (body) {
++        if (response.status !== 200) {
++          cloudDone(request, cloudOutcome(response.status, body));
++        } else if (body && typeof body.revision === 'number') {
++          cloudDone(request, 'ok', body.revision, body.data ? JSON.stringify(body.data) : '');
++        } else {
++          cloudDone(request, 'failed');
++        }
++      }, function () { cloudDone(request, cloudOutcome(response.status)); });
++    }, function () {
++      cloudDone(request, 'unreachable');
++    }).finally(function () { clearTimeout(timer); });
++  }
++
+   Module['ppAccounts'] = {
+     show: function (wanted, isBusy, message, x, y, width) {
+       if (!layer || !form || wanted !== kind) build(wanted);
+@@ -222,6 +261,25 @@
+       }, [200, 201]);
+     },
+ 
++    fetchSave: function (request) {
++      cloud(request, {});
++    },
++
++    // `data` is already JSON, so it goes into the body as it is.
++    putSave: function (request, baseRevision, mutationId, replace, data, keepalive) {
++      cloud(request, {
++        method: 'PUT',
++        keepalive: keepalive,
++        headers: { 'Content-Type': 'application/json', 'X-PP-Request': '1', 'X-PP-Session-Tag': sessionTag },
++        body: '{"baseRevision":' + baseRevision + ',"mutationId":' + JSON.stringify(mutationId) +
++          ',"replace":' + replace + ',"data":' + data + '}'
++      });
++    },
++
++    takeCloudResult: function () {
++      return cloudResults.length ? cloudResults.shift() : '';
++    },
++
+     takeResult: function () {
+       var taken = result;
+       result = '';
+       
