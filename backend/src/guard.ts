@@ -27,10 +27,6 @@ export class AuthGuard extends DurableObject<Env> {
   // object, and so the count, alive.
   private writes: number[] = [];
 
-  constructor(ctx: DurableObjectState, env: Env) {
-    super(ctx, env);
-    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS hits (key TEXT NOT NULL, at INTEGER NOT NULL, expires INTEGER NOT NULL)');
-  }
 
   async login(usernameKey: string, password: string, credential: Credential | null, now: number): Promise<LoginResult> {
     this.forget(now);
@@ -92,7 +88,10 @@ export class AuthGuard extends DurableObject<Env> {
     this.ctx.storage.sql.exec('INSERT INTO hits VALUES (?, ?, ?)', key, now, now + window);
   }
 
+  // Every path that uses the table comes through here first. It is made here and not in the
+  // constructor because alarm() drops it while the object may stay in memory.
   private forget(now: number): void {
+    this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS hits (key TEXT NOT NULL, at INTEGER NOT NULL, expires INTEGER NOT NULL)');
     this.ctx.storage.sql.exec('DELETE FROM hits WHERE expires <= ?', now);
   }
 

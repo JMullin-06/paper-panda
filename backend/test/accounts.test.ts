@@ -7,7 +7,8 @@ import { ABSOLUTE_SECONDS, COOKIE, IDLE_SECONDS } from '../src/session';
 
 const ORIGIN = 'https://localhost:8788';
 const PASSWORD = 'correct horse battery';
-const START = Date.UTC(2027, 0, 1);
+// Far ahead of the real clock: a Durable Object alarm set for a past time fires on its own.
+const START = Date.UTC(2100, 0, 1);
 const DAY = 86_400;
 
 let address = 0;
@@ -136,6 +137,15 @@ describe('register', () => {
   it('refuses extra fields, such as a chosen account ID', async () => {
     const body = { username: 'Panda', password: PASSWORD, accountId: 'mine' };
     await expectError(await send('POST', '/api/register', { body }), 400, 'invalid_request');
+  });
+
+  it('still works on a guard that has just cleared its storage', async () => {
+    expect((await register('Panda_1')).status).toBe(201);
+    wait(3600);
+    const guard = env.GUARD.get(env.GUARD.idFromName(addressKey(ip)));
+    await runDurableObjectAlarm(guard); // nothing left to keep, so everything is deleted
+    expect((await login('Panda_1')).status).toBe(200);
+    expect((await register('Panda_2')).status).toBe(201);
   });
 
   it('allows five attempts an hour from one address', async () => {
