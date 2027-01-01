@@ -255,6 +255,18 @@ void Game::updateCloudPage() {
   } else if (state_ == State::SaveConflict) {
     if (first) sync_->keepCloud();
     else sync_->keepDevice();
+  } else if (state_ == State::LogOut) {
+    if (logOutStep_ == LogOutStep::NotSaved) {
+      if (first) {
+        stayLoggedIn();
+      } else {
+        showLogOutStep(LogOutStep::Asking);
+      }
+    } else if (first) {
+      showLogOutStep(LogOutStep::Asking);
+    } else {
+      stayLoggedIn();
+    }
   } else {
     const SaveData data = first ? SaveFile{anonymousSave_, &storage_}.load().data : *fresh_;
     fresh_.reset();
@@ -263,13 +275,97 @@ void Game::updateCloudPage() {
   }
 }
 
+void Game::startLogOut() {
+  if (saveDirty_) saveGame();
+  sync_->flush();
+  showLogOutStep(LogOutStep::Saving);
+}
+
+void Game::showLogOutStep(LogOutStep step) {
+  logOutStep_ = step;
+  state_ = State::LogOut;
+  switch (step) {
+    case LogOutStep::Saving: cloudPage_ = {"Logging out", "Saving your progress...", {}}; break;
+    case LogOutStep::NotSaved:
+      cloudPage_ = {"Not saved yet",
+                    "Your latest progress can't reach your account. It will stay in this browser.",
+                    {"Stay logged in", "Log out anyway"}};
+      break;
+    case LogOutStep::Asking:
+      cloudPage_ = {"Logging out", "One moment...", {}};
+      accounts_.takeResult();  // nothing old may answer for this
+      accounts_.logOut();
+      break;
+    case LogOutStep::Failed:
+      cloudPage_ = {"Still logged in", "The server can't be reached, so you have not been logged out.",
+                    {"Try again", "Stay logged in"}};
+      break;
+  }
+  std::vector<MenuItem> items;
+  for (const std::string& label : cloudPage_.buttons) items.push_back({label, "", true});
+  menu_.setItems(std::move(items));
+  nav_.reset();
+}
+
+void Game::updateLogOut(float dt) {
+  if (logOutStep_ == LogOutStep::Saving || logOutStep_ == LogOutStep::NotSaved) {
+    sync_->update(dt);
+    if (sync_->phase() == account::CloudSync::Phase::SignedOut) {
+      leaveSession("");  // the login had already ended; the local copy is kept
+      return;
+    }
+    if (sync_->allSent()) {
+      showLogOutStep(LogOutStep::Asking);
+    } else if (logOutStep_ == LogOutStep::Saving && sync_->stuck()) {
+      showLogOutStep(LogOutStep::NotSaved);
+    }
+  } else if (logOutStep_ == LogOutStep::Asking) {
+    if (const std::optional<account::Result> result = accounts_.takeResult()) {
+      if (result->outcome != account::Outcome::LoggedOut) {
+        showLogOutStep(LogOutStep::Failed);
+        return;
+      }
+      if (sync_->allSent()) sync_->forget();  // otherwise kept, for this account only
+      leaveSession("");
+      return;
+    }
+  }
+  updateCloudPage();
+}
+
+void Game::stayLoggedIn() {
+  if (session_) {
+    openPause(screens::PauseAction::LogOut);
+  } else {
+    enterHub();
+  }
+}
+
 void Game::leaveSession(const std::string& notice) {
   if (playing_ && saveDirty_) saveGame();  // kept for when this account is back
   playing_ = saveDirty_ = false;
   session_.reset();
   backdrop_.reset();
+  // Nothing of this player may show in the next one's game.
   progress_ = ProgressState{};
+  settings_ = Settings{};
+  input_.resetToDefaults();
+  applyCosmetic();
+  applySettings();
+  clock_ = hub::TimeOfDay{};
+  hub_ = std::make_unique<hub::HubSession>(*renderer_, kHubMapPath);
+  worldIndex_ = 0;
+  levelNumber_ = 1;
+  invTab_ = screens::InvTab::Melee;
+  shopSection_ = screens::ShopSection::Skins;
+  mapFromInventory_ = false;
+  mapReveal_ = screens::MapReveal{};
   mapPiecesSeen_.clear();
+  hubPress_.reset();
+  menuMessage_.clear();
+  toastMessage_.clear();
+  cloudPage_ = {};
+  menu_.setItems({});
   fresh_.reset();
   capturing_ = justRegistered_ = offlineTold_ = false;
   toastTime_ = messageTime_ = 0.f;
@@ -432,7 +528,10 @@ void Game::flush() {
 }
 
 void Game::openPause(screens::PauseAction focus) {
-  enterMenu(State::Paused, screens::pauseRow(session_ != nullptr, focus));
+  // Log out is the last row, which pauseRow() does not know about.
+  const bool logOut = focus == screens::PauseAction::LogOut;
+  const int last = static_cast<int>(screens::pauseEntriesFor(session_ != nullptr, sync_ != nullptr).size()) - 1;
+  enterMenu(State::Paused, logOut ? last : screens::pauseRow(session_ != nullptr, focus));
 }
 
 void Game::resume() {
@@ -450,6 +549,7 @@ void Game::activatePause(screens::PauseAction action) {
     case PauseAction::Inventory: openInventoryTab(screens::InvTab::Melee); break;
     case PauseAction::Settings: enterMenu(State::Settings); break;
     case PauseAction::ReturnToHub: enterHub(); break;
+    case PauseAction::LogOut: enterMenu(State::ConfirmLogOut, screens::kLogOutCancel); break;
     case PauseAction::Quit: running_ = false; break;  // shutdown() saves on the way out
   }
 }
@@ -679,7 +779,7 @@ void Game::enterMenu(State menuState, int selected) {
   std::vector<MenuItem> items;
   switch (menuState) {
     case State::Paused:
-      items = screens::pauseItems(session_ != nullptr);
+      items = screens::pauseItems(session_ != nullptr, sync_ != nullptr);
       break;
     case State::Inventory:
       items = screens::inventoryMenu(invTab_, inventoryData());
@@ -696,6 +796,9 @@ void Game::enterMenu(State menuState, int selected) {
       break;
     case State::ConfirmNew:
       items = screens::newGameItems();
+      break;
+    case State::ConfirmLogOut:
+      items = screens::logOutItems();
       break;
     case State::Colosseum:
     case State::Ancient:
@@ -757,6 +860,14 @@ void Game::updateMenu() {
   const bool confirm = nav.activated;
 
   switch (state_) {
+    case State::ConfirmLogOut:
+      if (back || (confirm && menu_.selected() == screens::kLogOutCancel)) {
+        openPause(screens::PauseAction::LogOut);
+      } else if (confirm) {
+        startLogOut();
+      }
+      break;
+
     case State::ConfirmNew:
       if (back || (confirm && menu_.selected() == screens::kNewGameCancel)) {
         openPause(screens::PauseAction::NewGame);
@@ -791,7 +902,7 @@ void Game::updateMenu() {
       if (back) {
         resume();
       } else if (confirm) {
-        const auto entries = screens::pauseEntries(session_ != nullptr);
+        const auto entries = screens::pauseEntriesFor(session_ != nullptr, sync_ != nullptr);
         activatePause(entries[static_cast<std::size_t>(menu_.selected())].action);
       }
       break;
@@ -936,6 +1047,7 @@ MenuFrame Game::menuFrame() const {
   frame.height = kLogicalH;
   if (isPanel(state_)) frame.style = MenuStyle::Panel;
   if (state_ == State::ConfirmNew) frame.header = screens::newGameWarning();
+  if (state_ == State::ConfirmLogOut) frame.header = screens::logOutWarning();
   if (state_ == State::Colosseum) {
     frame.header = screens::colosseumLines(screens::colosseumOpen(progress_, worlds_));
   }
@@ -958,6 +1070,7 @@ ThemeId Game::themeId() const {
     case State::Dead:
     case State::Paused:
     case State::ConfirmNew:
+    case State::ConfirmLogOut:
     case State::Settings:
     case State::Controls: return ThemeId::Hub;
     case State::Map: return mapFromInventory_ ? ThemeId::Hub : ThemeId::Boat;
@@ -1205,8 +1318,12 @@ void Game::update(float dt) {
   if (isAccount(state_)) {  // before the timers: a notice about the save waits for the HUB
     if (isCloud(state_)) {
       updateAudio();
-      updateSync(dt);
-      if (isCloud(state_)) updateCloudPage();
+      if (state_ == State::LogOut) {
+        updateLogOut(dt);
+      } else {
+        updateSync(dt);
+        if (isCloud(state_)) updateCloudPage();
+      }
     } else {
       updateAccount(dt);
     }
@@ -1632,6 +1749,9 @@ void Game::renderPanel(Renderer& r) {
   std::string footer = backKey() + (session_ ? ": resume" : ": continue");
   if (state_ == State::ConfirmNew) {
     title = "NEW GAME?";
+    footer = backKey() + ": cancel";
+  } else if (state_ == State::ConfirmLogOut) {
+    title = "LOG OUT?";
     footer = backKey() + ": cancel";
   } else if (state_ == State::Colosseum || state_ == State::Ancient) {
     title = state_ == State::Colosseum ? screens::kColosseumTitle : screens::kAncientShrineTitle;

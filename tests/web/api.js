@@ -40,6 +40,10 @@ async function accounts(context, server = newCloud()) {
     if (path === '/api/save') {
       return loggedIn ? answerSave(route, server) : route.fulfill({ status: 401, json: {} });
     }
+    if (path === '/api/logout') {
+      await context.clearCookies();
+      return route.fulfill({ status: 204 });
+    }
     if (request.method() === 'POST') {
       await context.addCookies([{ name: COOKIE, value: '1', url: request.url(),
         expires: Math.floor(Date.now() / 1000) + 3600 }]);

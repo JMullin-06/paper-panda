@@ -43,6 +43,9 @@ phase keeps native and web builds working, adds tests, updates these documents a
   conflict question, one-time import of the anonymous save after creating an account. Register,
   upload, browser restart, second browser and stale write were run against the real local backend.
 
+- Phase 8: done. Log out from either pause menu, with confirmation, flush, server logout, a warning
+  when progress can't be sent, and a full reset between players.
+
 ## Needed from the repository owner
 
 | Before | What |

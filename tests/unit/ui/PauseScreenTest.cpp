@@ -47,3 +47,11 @@ TEST(PauseScreen, NewGameOffersCancelFirst) {
     EXPECT_EQ(labels(screens::newGameItems()), (std::vector<std::string>{"Cancel", "Confirm"}));
     EXPECT_FALSE(screens::newGameWarning().empty());
 }
+
+TEST(PauseScreen, WithAccountsLogOutIsLastOnBothMenus) {
+    for (const bool inLevel : {false, true}) {
+        EXPECT_EQ(screens::pauseEntries(inLevel, false, true).back().action, screens::PauseAction::LogOut);
+        for (const auto& e : screens::pauseEntries(inLevel))
+            EXPECT_NE(e.action, screens::PauseAction::LogOut);
+    }
+}

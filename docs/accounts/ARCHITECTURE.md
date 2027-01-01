@@ -219,6 +219,7 @@ Rules that stop an empty save winning:
 
 Confirm, stop gameplay and new saves, flush, `POST /api/logout`, clear memory, show login.
 
+- The entry is the last row of both pause menus, only with accounts.
 - Cannot flush: warn. If confirmed, the pending cache stays on this device under that account only.
 - Cannot reach logout: say so and allow retry. The cookie is still valid, so the game must not
   pretend the player is logged out.

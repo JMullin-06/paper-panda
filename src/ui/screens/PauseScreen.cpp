@@ -4,19 +4,22 @@
 
 namespace pp::screens {
 
-std::vector<PauseEntry> pauseEntries(bool inLevel, bool canQuit) {
+std::vector<PauseEntry> pauseEntries(bool inLevel, bool canQuit, bool canLogOut) {
+    std::vector<PauseEntry> entries;
     if (inLevel) {
-        return {{PauseAction::Resume, "Resume"},
-                {PauseAction::Restart, "Restart from checkpoint"},
-                {PauseAction::Inventory, "Inventory"},
-                {PauseAction::Settings, "Settings"},
-                {PauseAction::ReturnToHub, "Return to HUB"}};
+        entries = {{PauseAction::Resume, "Resume"},
+                   {PauseAction::Restart, "Restart from checkpoint"},
+                   {PauseAction::Inventory, "Inventory"},
+                   {PauseAction::Settings, "Settings"},
+                   {PauseAction::ReturnToHub, "Return to HUB"}};
+    } else {
+        entries = {{PauseAction::Resume, "Continue"},
+                   {PauseAction::NewGame, "New Game"},
+                   {PauseAction::Inventory, "Inventory"},
+                   {PauseAction::Settings, "Settings"}};
+        if (canQuit) entries.push_back({PauseAction::Quit, "Quit"});
     }
-    std::vector<PauseEntry> entries = {{PauseAction::Resume, "Continue"},
-                                       {PauseAction::NewGame, "New Game"},
-                                       {PauseAction::Inventory, "Inventory"},
-                                       {PauseAction::Settings, "Settings"}};
-    if (canQuit) entries.push_back({PauseAction::Quit, "Quit"});
+    if (canLogOut) entries.push_back({PauseAction::LogOut, "Log out"});
     return entries;
 }
 
@@ -24,9 +27,13 @@ std::vector<PauseEntry> pauseEntries(bool inLevel) {
     return pauseEntries(inLevel, platform::canQuit());
 }
 
-std::vector<MenuItem> pauseItems(bool inLevel) {
+std::vector<PauseEntry> pauseEntriesFor(bool inLevel, bool canLogOut) {
+    return pauseEntries(inLevel, platform::canQuit(), canLogOut);
+}
+
+std::vector<MenuItem> pauseItems(bool inLevel, bool canLogOut) {
     std::vector<MenuItem> rows;
-    for (const PauseEntry& e : pauseEntries(inLevel))
+    for (const PauseEntry& e : pauseEntriesFor(inLevel, canLogOut))
         rows.push_back({e.label, "", true});
     return rows;
 }
@@ -38,6 +45,14 @@ int pauseRow(bool inLevel, PauseAction action) {
             return static_cast<int>(i);
     }
     return 0;
+}
+
+std::vector<MenuItem> logOutItems() {
+    return {{"Cancel", "", true}, {"Log out", "", true}};
+}
+
+std::vector<std::string> logOutWarning() {
+    return {"Log out of this account?", "Your progress is saved first."};
 }
 
 std::vector<MenuItem> newGameItems() {

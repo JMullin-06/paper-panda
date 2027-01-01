@@ -280,6 +280,24 @@
       return cloudResults.length ? cloudResults.shift() : '';
     },
 
+    // Answered "loggedOut" only when this browser's session is certainly not ours any more.
+    logOut: function () {
+      var controller = new AbortController();
+      var timer = setTimeout(function () { controller.abort(); }, TIMEOUT_MS);
+      fetch('/api/logout', {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
+        headers: { 'Content-Type': 'application/json', 'X-PP-Request': '1', 'X-PP-Session-Tag': sessionTag },
+        body: '{}'
+      }).then(function (response) {
+        // 401: already over. 409: the cookie now belongs to a later login.
+        var over = response.status === 204 || response.status === 401 || response.status === 409;
+        if (over) sessionTag = '';
+        done(over ? 'loggedOut' : outcome(response.status));
+      }, function () {
+        done('unreachable');
+      }).finally(function () { clearTimeout(timer); });
+    },
+
     takeResult: function () {
       var taken = result;
       result = '';

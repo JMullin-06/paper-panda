@@ -23,7 +23,7 @@ class FakeAccountService final : public account::AccountService {
     // The server's saves, with the real one's rules for revisions and repeated writes.
     struct Save {
         long long revision = 0;
-        std::string data, lastMutation, preserved;
+        std::string data{}, lastMutation{}, preserved{};
     };
     static constexpr const char* kAccount = "11111111-1111-4111-8111-111111111111";
     static constexpr const char* kOtherAccount = "22222222-2222-4222-8222-222222222222";
@@ -51,6 +51,10 @@ class FakeAccountService final : public account::AccountService {
         for (auto& r : held)
             cloudResults.push_back(r);
         held.clear();
+    }
+    int logOuts = 0; // answered with answer(), like a sign-in
+    void logOut() override {
+        ++logOuts;
     }
     void fetchSave(int request) override {
         ++fetches;

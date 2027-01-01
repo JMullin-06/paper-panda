@@ -62,6 +62,7 @@ EM_JS(void, accountCheckSession, (), { Module['ppAccounts'].checkSession(); });
 EM_JS(void, accountSubmit, (int form), { Module['ppAccounts'].submit(form); });
 EM_JS(char*, accountTakeAction, (), { return stringToNewUTF8(Module['ppAccounts'].takeAction()); });
 EM_JS(char*, accountTakeResult, (), { return stringToNewUTF8(Module['ppAccounts'].takeResult()); });
+EM_JS(void, accountLogOut, (), { Module['ppAccounts'].logOut(); });
 EM_JS(void, accountFetchSave, (int request), { Module['ppAccounts'].fetchSave(request); });
 EM_JS(void, accountPutSave, (int request, double base, const char* id, int replace, const char* data, int keepalive), {
     Module['ppAccounts'].putSave(request, base, UTF8ToString(id), !!replace, UTF8ToString(data), !!keepalive);
@@ -108,9 +109,11 @@ class BrowserAccounts : public account::AccountService {
                                 : name == "noSession"       ? Outcome::NoSession
                                 : name == "otherTab"        ? Outcome::OtherTab
                                 : name == "unreachable"     ? Outcome::Unreachable
+                                : name == "loggedOut"       ? Outcome::LoggedOut
                                                             : Outcome::Failed;
         return account::Result{outcome, data->at("retryAfter"), data->at("username"), data->at("accountId")};
     }
+    void logOut() override { accountLogOut(); }
     void fetchSave(int request) override { accountFetchSave(request); }
     void putSave(const account::Upload& u) override {
         accountPutSave(u.request, static_cast<double>(u.baseRevision), u.mutationId.c_str(), u.replace ? 1 : 0,

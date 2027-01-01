@@ -63,6 +63,7 @@ bool CloudSync::begin(const std::string& accountId) {
     if (!isUuid(accountId))
         return false;
     folder_ = root_ / accountId;
+    flushing_ = false;
     base_ = revision_ = 0;
     pending_ = replace_ = stale_ = urgent_ = offline_ = rejected_ = cloudProgress_ = false;
     sent_.reset();
@@ -132,8 +133,26 @@ void CloudSync::update(float dt) {
         return;
     if (stale_)
         fetch();
-    else if (pending_ && (sent_ || urgent_ || sinceSend_ >= kInterval))
+    else if (pending_ && (sent_ || urgent_ || flushing_ || sinceSend_ >= kInterval))
         put(false);
+}
+
+void CloudSync::flush() {
+    flushing_ = true;
+    offline_ = rejected_ = false; // so that a new failure can be seen
+    wait_ = delay_ = 0.f;
+}
+
+void CloudSync::forget() {
+    if (folder_.empty())
+        return;
+    std::error_code ec;
+    std::filesystem::remove_all(folder_, ec);
+    if (storage_ && storage_->readable())
+        storage_->commit();
+    folder_.clear();
+    waiting_ = Waiting::Nothing;
+    phase_ = Phase::Idle;
 }
 
 void CloudSync::hidden() {

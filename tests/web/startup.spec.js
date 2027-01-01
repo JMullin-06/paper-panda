@@ -120,3 +120,20 @@ test('brings the save to a browser that has never had it, and asks when two diff
   await expect.poll(() => volume(page)).toBeCloseTo(0.2);
   expect(server.data.settings.masterVolume).toBeCloseTo(0.2);
 });
+
+test('logs out from the pause menu and leaves nothing behind for the next player', async ({ page, context }) => {
+  const server = await api.accounts(context);
+  await logIn(page);
+  await lowerVolume(page);
+  await game.press(page, 'Escape', 'Escape'); // out of Settings and the pause menu
+  // Pause, up to the last row, then confirm.
+  await game.press(page, 'p', 'ArrowUp', 'Enter', 'ArrowDown', 'Enter');
+  await expect(field(page)).toBeFocused({ timeout: 30_000 });
+  await expect(field(page)).toHaveValue('');
+  expect(server.data.settings.masterVolume).toBeCloseTo(0.7);
+  await expect.poll(() => game.readSave(page)).toBeNull();
+
+  await page.reload();
+  await start(page);
+  await expect(field(page)).toBeFocused();
+});

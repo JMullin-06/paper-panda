@@ -30,7 +30,8 @@ enum class Outcome {
     NoSession, // nobody is logged in here, or the login has run out
     OtherTab,
     Unreachable,
-    Failed
+    Failed,
+    LoggedOut // answering logOut()
 };
 
 struct Result {
@@ -85,6 +86,7 @@ class AccountService {
     virtual void checkSession() = 0;    // is this browser still logged in?
     virtual void submit(Form form) = 0; // send what is typed
     virtual std::optional<Result> takeResult() = 0;
+    virtual void logOut() = 0; // answered through takeResult()
     virtual void fetchSave(int request) = 0;
     virtual void putSave(const Upload& upload) = 0;
     virtual std::optional<CloudResult> takeCloudResult() = 0;
@@ -105,6 +107,7 @@ class UnavailableAccountService final : public AccountService {
     std::optional<Result> takeResult() override {
         return std::nullopt;
     }
+    void logOut() override {}
     void fetchSave(int) override {}
     void putSave(const Upload&) override {}
     std::optional<CloudResult> takeCloudResult() override {

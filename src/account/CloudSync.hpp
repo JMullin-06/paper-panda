@@ -53,6 +53,11 @@ class CloudSync {
     void keepCloud();
     void keepDevice();
 
+    void flush();  // send what is left now, ignoring the gap between uploads
+    bool stuck() const { // flush() can't finish without the player or the network
+        return offline_ || rejected_ || phase_ != Phase::Ready;
+    }
+    void forget(); // delete this account's copy from the browser
     bool offline() const {
         return offline_;
     }
@@ -101,6 +106,7 @@ class CloudSync {
     bool cloudProgress_ = false;
     std::string milestones_;
     bool urgent_ = false;
+    bool flushing_ = false;
     bool offline_ = false;
     bool rejected_ = false;
     float sinceSend_ = kInterval;

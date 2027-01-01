@@ -329,3 +329,128 @@ TEST_F(CloudFlow, LoggingInNeverOffersTheAnonymousSave) {
     EXPECT_EQ(g->state(), State::Hub);
     EXPECT_EQ(g->progress().coins(), 0);
 }
+
+class LogOutFlow : public CloudFlow {
+  protected:
+    // From the HUB or a level: pause, the last row, then the confirmation.
+    void askToLogOut() {
+        g->key(SDL_SCANCODE_ESCAPE);
+        g->key(SDL_SCANCODE_UP); // wraps to the last row
+        g->key(SDL_SCANCODE_RETURN);
+        ASSERT_EQ(g->state(), State::ConfirmLogOut);
+    }
+    void confirmLogOut() {
+        askToLogOut();
+        g->key(SDL_SCANCODE_DOWN);
+        g->key(SDL_SCANCODE_RETURN);
+        g->tick(3);
+    }
+    void finishLogOut() {
+        answer(account::Outcome::LoggedOut);
+        g->tick();
+        answer(account::Outcome::NoSession);
+        ASSERT_EQ(g->state(), State::Login);
+    }
+    void logInAs(const char* account) {
+        service.account = account;
+        service.press();
+        g->tick();
+        signIn();
+    }
+    std::filesystem::path cache(const char* account) {
+        return dir / "accounts" / account;
+    }
+};
+
+TEST_F(LogOutFlow, CancellingChangesNothing) {
+    signIn();
+    askToLogOut();
+    g->key(SDL_SCANCODE_RETURN); // Cancel is selected
+    EXPECT_EQ(g->state(), State::Paused);
+    g->key(SDL_SCANCODE_ESCAPE); // resume
+    askToLogOut();
+    g->key(SDL_SCANCODE_ESCAPE);
+    EXPECT_EQ(g->state(), State::Paused);
+    EXPECT_EQ(service.logOuts, 0);
+}
+
+TEST_F(LogOutFlow, SendsProgressThenLogsOutAndForgetsTheAccount) {
+    signIn();
+    g->progress().restoreCoins(12);
+    g->markUnsaved();
+    confirmLogOut();
+    EXPECT_EQ(cloudCoins(), 12);
+    EXPECT_EQ(service.logOuts, 1);
+    finishLogOut();
+    EXPECT_EQ(g->progress().coins(), 0);
+    EXPECT_FALSE(std::filesystem::exists(cache(Fake::kAccount)));
+}
+
+TEST_F(LogOutFlow, IsNotPretendedWhenTheServerCannotBeReached) {
+    signIn();
+    confirmLogOut();
+    answer(account::Outcome::Unreachable);
+    g->tick(600);
+    EXPECT_EQ(g->state(), State::LogOut);
+    choose(0); // try again
+    EXPECT_EQ(service.logOuts, 2);
+    answer(account::Outcome::Unreachable);
+    choose(1); // stay
+    EXPECT_EQ(g->state(), State::Hub);
+}
+
+TEST_F(LogOutFlow, WarnsWhenProgressCannotBeSentAndKeepsItForThatAccount) {
+    signIn();
+    service.down = true;
+    g->progress().restoreCoins(12);
+    g->markUnsaved();
+    confirmLogOut();
+    EXPECT_EQ(g->state(), State::LogOut);
+    choose(0); // stay logged in
+    EXPECT_EQ(g->state(), State::Hub);
+    EXPECT_EQ(service.logOuts, 0);
+    confirmLogOut();
+    choose(1); // log out anyway
+    EXPECT_EQ(service.logOuts, 1);
+    service.down = false;
+    finishLogOut();
+    EXPECT_TRUE(std::filesystem::exists(cache(Fake::kAccount)));
+
+    logInAs(Fake::kOtherAccount);
+    EXPECT_EQ(g->progress().coins(), 0);
+    g->tick(2000);
+    EXPECT_EQ(service.save().revision, 0);
+    confirmLogOut();
+    finishLogOut();
+
+    logInAs(Fake::kAccount);
+    EXPECT_EQ(g->progress().coins(), 12);
+    g->tick(2);
+    EXPECT_EQ(cloudCoins(), 12);
+}
+
+TEST_F(LogOutFlow, NothingOfOnePlayerReachesTheNext) {
+    signIn();
+    const float volume = g->settings().masterVolume;
+    const std::vector<Binding> jump = g->input().bindings(Action::Jump);
+    for (int round = 0; round < 3; ++round) {
+        g->progress().restoreCoins(50);
+        g->progress().addMapPiece("only_mine");
+        g->settings().masterVolume = 0.1f;
+        g->input().rebind(Action::Jump, Binding::key(SDL_SCANCODE_J));
+        g->markUnsaved();
+        confirmLogOut();
+        finishLogOut();
+        EXPECT_EQ(g->settings().masterVolume, volume);
+        logInAs(Fake::kOtherAccount);
+        EXPECT_EQ(g->progress().coins(), 0);
+        EXPECT_FALSE(g->progress().ownsMapPiece("only_mine"));
+        EXPECT_EQ(g->settings().masterVolume, volume);
+        EXPECT_EQ(g->input().bindings(Action::Jump), jump);
+        EXPECT_EQ(service.save().revision, 0);
+        confirmLogOut();
+        finishLogOut();
+        logInAs(Fake::kAccount);
+        EXPECT_EQ(g->progress().coins(), 50); // and it comes back to its owner
+    }
+}

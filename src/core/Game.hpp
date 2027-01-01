@@ -102,10 +102,13 @@ class Game {
         // Signed in, but the save is in question. No world runs.
         CloudLoad,    // fetching it, or unable to
         SaveConflict, // this device and the account have both moved on; also during play
-        ImportSave    // a new account, and this browser holds an anonymous save
+        ImportSave,   // a new account, and this browser holds an anonymous save
+        LogOut,       // sending the last changes, then ending the session
+        ConfirmLogOut // a small menu like ConfirmNew
     };
     static bool isCloud(State s) {
-        return s == State::CloudLoad || s == State::SaveConflict || s == State::ImportSave;
+        return s == State::CloudLoad || s == State::SaveConflict || s == State::ImportSave ||
+               s == State::LogOut;
     }
     static bool isAccount(State s) {
         return s == State::SessionCheck || s == State::Login || s == State::Register || isCloud(s);
@@ -117,7 +120,7 @@ class Game {
     }
     // Small menus drawn over the world.
     static bool isPanel(State s) {
-        return s == State::Paused || s == State::ConfirmNew || s == State::Colosseum || s == State::Ancient;
+        return s == State::Paused || s == State::ConfirmNew || s == State::ConfirmLogOut || s == State::Colosseum || s == State::Ancient;
     }
     static bool isMenu(State s) {
         return static_cast<int>(s) <= static_cast<int>(State::Shop);
@@ -162,6 +165,13 @@ class Game {
     void showCloudPage(State state);
     void updateCloudPage();
     void leaveSession(const std::string& notice);
+    // Logging out: flush, then ask the server, then forget everything.
+    enum class LogOutStep { Saving, NotSaved, Asking, Failed };
+    void startLogOut();
+    void showLogOutStep(LogOutStep step);
+    void updateLogOut(float dt);
+    void stayLoggedIn();
+    LogOutStep logOutStep_ = LogOutStep::Saving;
     bool hasProgress(const ProgressState& progress) const;
     void applySave(const SaveData& data);
     void enterHub();

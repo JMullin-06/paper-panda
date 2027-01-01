@@ -133,6 +133,7 @@ void AccountScreen::finish(const account::Result& result) {
     case Outcome::Unreachable:
         error_ = "Can't reach the server. Try again";
         break;
+    case Outcome::LoggedOut:
     case Outcome::NoSession: // only a session check gets these two
     case Outcome::OtherTab:
     case Outcome::Failed:
