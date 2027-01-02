@@ -94,9 +94,10 @@ test('keyboard input changes a setting that survives a reload', async ({ page })
 });
 
 test('walks to the boat and starts level 1', async ({ page }) => {
+  await page.clock.install(); // the walk is timed on it
   await game.open(page);
   await game.play(page);
-  await game.startFirstLevel(page);
+  await game.startFirstLevel(page, { onPageClock: true });
   // Starting a level records it as the last one played.
   await expect.poll(async () => (await game.readSave(page))?.progress.lastPlayed || '')
     .not.toBe('');

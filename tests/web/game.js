@@ -41,12 +41,28 @@ async function openSettings(page) {
   await press(page, 'p', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter');
 }
 
+// hold(), but timed on the page's clock, drawing a frame every 100 ms of it.
+async function holdOnPageClock(page, key, milliseconds) {
+  const advance = async (time) => {
+    for (let left = time; left > 0; left -= 100) await page.clock.fastForward(Math.min(left, 100));
+  };
+  await page.keyboard.down(key);
+  await advance(milliseconds);
+  await page.keyboard.up(key);
+  await advance(150);
+}
+
 // From the HUB's starting spot to the boat, then map -> level select -> level 1. The walk is
 // timed: the panda moves at a fixed speed, and the boat can be used from a little way off.
-async function startFirstLevel(page) {
-  await hold(page, 'a', 770);
-  await hold(page, 'w', 690);
-  await hold(page, 'a', 2980);
+// By the wall clock a slow browser falls short, as the game drops time from frames over 250 ms.
+// `onPageClock` avoids that; the test must call page.clock.install() before open().
+async function startFirstLevel(page, { onPageClock = false } = {}) {
+  const walk = onPageClock ? holdOnPageClock : hold;
+  if (onPageClock) await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000);
+  await walk(page, 'a', 770);
+  await walk(page, 'w', 690);
+  await walk(page, 'a', 2980);
+  if (onPageClock) await page.clock.resume();
   await press(page, 'e', 'Enter', 'Enter');
   await page.waitForTimeout(1000);
 }
