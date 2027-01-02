@@ -35,3 +35,7 @@ CMakeUserPresets.json
 
 # Cloudflare Wrangler
 .wrangler/
+
+# Account API: local secrets and the generated deploy configuration
+.dev.vars
+backend/wrangler.deploy.json

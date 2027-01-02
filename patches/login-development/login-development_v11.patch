@@ -1,0 +1,43 @@
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index c1d3db0..1f1ed1f 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -376,6 +376,9 @@ void Game::leaveSession(const std::string& notice) {
+   fresh_.reset();
+   capturing_ = offlineTold_ = false;
+   toastTime_ = messageTime_ = 0.f;
++  // The form is about to take the keyboard. A key still down, such as the Enter that confirmed
++  // logout, would be released on the form, and its next press here taken for a repeat.
++  SDL_ResetKeyboard();
+   account_ = std::make_unique<screens::AccountScreen>(accounts_, notice);
+   state_ = State::SessionCheck;
+ }
+diff --git a/tests/web/startup.spec.js b/tests/web/startup.spec.js
+index f987c25..7e4ba6b 100644
+--- a/tests/web/startup.spec.js
++++ b/tests/web/startup.spec.js
+@@ -137,3 +137,24 @@ test('logs out from the pause menu and leaves nothing behind for the next player
+   await start(page);
+   await expect(field(page)).toBeFocused();
+ });
++
++// The login form takes the keyboard while Enter is still down, so the game never sees the key
++// come back up. It must not go on thinking Enter is held.
++test('hears Enter again after it was still down at logout', async ({ page, context }) => {
++  await api.accounts(context);
++  await logIn(page);
++  await page.waitForTimeout(1500);
++  await game.press(page, 'p', 'ArrowUp', 'Enter', 'ArrowDown');
++  await page.keyboard.down('Enter');
++  await expect(field(page)).toBeFocused({ timeout: 30_000 });
++  await page.keyboard.up('Enter');
++
++  await field(page).fill('Panda_1');
++  await page.locator('#account-password').fill('correct horse battery');
++  await page.getByRole('button', { name: 'Login', exact: true }).click();
++  await expect(form(page)).toHaveCount(0);
++  await page.waitForTimeout(1500);
++
++  await game.press(page, 'p', 'ArrowUp', 'Enter', 'ArrowDown', 'Enter');
++  await expect(field(page)).toBeFocused({ timeout: 30_000 });
++});

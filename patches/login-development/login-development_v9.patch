@@ -1,0 +1,802 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 9ed75fb..c688666 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -291,6 +291,16 @@ jobs:
+         env:
+           PP_WEB_DIR: ${{ github.workspace }}/dist
+ 
++      # The same build against the real account API, run locally.
++      - name: End-to-end test
++        run: |
++          (cd ../../backend && npm ci)
++          if [ "${{ matrix.browser }}" = chromium ]; then
++            npx playwright test -c playwright.e2e.config.js --project=chromium
++          else
++            xvfb-run -a npx playwright test -c playwright.e2e.config.js --project=${{ matrix.browser }} --headed
++          fi
++
+       - uses: actions/upload-artifact@v4
+         if: failure()
+         with:
+diff --git a/backend/package-lock.json b/backend/package-lock.json
+index 8ac6ad6..fc80c53 100644
+--- a/backend/package-lock.json
++++ b/backend/package-lock.json
+@@ -758,9 +758,6 @@
+         "arm"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "LGPL-3.0-or-later",
+       "optional": true,
+       "os": [
+@@ -778,9 +775,6 @@
+         "arm64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "LGPL-3.0-or-later",
+       "optional": true,
+       "os": [
+@@ -798,9 +792,6 @@
+         "ppc64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "LGPL-3.0-or-later",
+       "optional": true,
+       "os": [
+@@ -818,9 +809,6 @@
+         "riscv64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "LGPL-3.0-or-later",
+       "optional": true,
+       "os": [
+@@ -838,9 +826,6 @@
+         "s390x"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "LGPL-3.0-or-later",
+       "optional": true,
+       "os": [
+@@ -858,9 +843,6 @@
+         "x64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "LGPL-3.0-or-later",
+       "optional": true,
+       "os": [
+@@ -878,9 +860,6 @@
+         "arm64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "LGPL-3.0-or-later",
+       "optional": true,
+       "os": [
+@@ -898,9 +877,6 @@
+         "x64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "LGPL-3.0-or-later",
+       "optional": true,
+       "os": [
+@@ -918,9 +894,6 @@
+         "arm"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "Apache-2.0",
+       "optional": true,
+       "os": [
+@@ -944,9 +917,6 @@
+         "arm64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "Apache-2.0",
+       "optional": true,
+       "os": [
+@@ -970,9 +940,6 @@
+         "ppc64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "Apache-2.0",
+       "optional": true,
+       "os": [
+@@ -996,9 +963,6 @@
+         "riscv64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "Apache-2.0",
+       "optional": true,
+       "os": [
+@@ -1022,9 +986,6 @@
+         "s390x"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "Apache-2.0",
+       "optional": true,
+       "os": [
+@@ -1048,9 +1009,6 @@
+         "x64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "Apache-2.0",
+       "optional": true,
+       "os": [
+@@ -1074,9 +1032,6 @@
+         "arm64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "Apache-2.0",
+       "optional": true,
+       "os": [
+@@ -1100,9 +1055,6 @@
+         "x64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "Apache-2.0",
+       "optional": true,
+       "os": [
+@@ -1392,9 +1344,6 @@
+         "arm64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -1412,9 +1361,6 @@
+         "arm64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -1432,9 +1378,6 @@
+         "ppc64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -1452,9 +1395,6 @@
+         "s390x"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -1472,9 +1412,6 @@
+         "x64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -1492,9 +1429,6 @@
+         "x64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "MIT",
+       "optional": true,
+       "os": [
+@@ -2137,9 +2071,6 @@
+         "arm64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MPL-2.0",
+       "optional": true,
+       "os": [
+@@ -2161,9 +2092,6 @@
+         "arm64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "MPL-2.0",
+       "optional": true,
+       "os": [
+@@ -2185,9 +2113,6 @@
+         "x64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "glibc"
+-      ],
+       "license": "MPL-2.0",
+       "optional": true,
+       "os": [
+@@ -2209,9 +2134,6 @@
+         "x64"
+       ],
+       "dev": true,
+-      "libc": [
+-        "musl"
+-      ],
+       "license": "MPL-2.0",
+       "optional": true,
+       "os": [
+@@ -2910,9 +2832,9 @@
+       "license": "MIT OR Apache-2.0"
+     },
+     "node_modules/ws": {
+-      "version": "8.23.1",
+-      "resolved": "https://registry.npmjs.org/ws/-/ws-8.23.1.tgz",
+-      "integrity": "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==",
++      "version": "8.23.4",
++      "resolved": "https://registry.npmjs.org/ws/-/ws-8.23.4.tgz",
++      "integrity": "sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==",
+       "dev": true,
+       "license": "MIT",
+       "engines": {
+diff --git a/backend/package.json b/backend/package.json
+index 4e6a78d..b1aca77 100644
+--- a/backend/package.json
++++ b/backend/package.json
+@@ -13,6 +13,9 @@
+     "migrate:local": "wrangler d1 migrations apply DB --local",
+     "config": "node scripts/deploy-config.mjs"
+   },
++  "overrides": {
++    "ws": "8.23.4"
++  },
+   "devDependencies": {
+     "@cloudflare/vitest-plugin": "1.13.2",
+     "@cloudflare/workers-types": "5.20261225.1",
+diff --git a/backend/src/guard.ts b/backend/src/guard.ts
+index 24a3471..f2667ac 100644
+--- a/backend/src/guard.ts
++++ b/backend/src/guard.ts
+@@ -15,10 +15,18 @@ export const ADDRESS_LIMIT = 30;
+ /** Attempts to create an account from one address, per SIGNUP_WINDOW. */
+ export const SIGNUP_LIMIT = 5;
+ 
++/** Save writes by one account per WRITE_WINDOW. The game sends about four a minute. */
++export const WRITE_LIMIT = 30;
++export const WRITE_WINDOW = 60;
++
+ export type LoginResult = { retryAfter: number } | { ok: boolean };
+ export type RegisterResult = { retryAfter: number } | { credential: Credential };
+ 
+ export class AuthGuard extends DurableObject<Env> {
++  // In memory only: storing each write would cost as much as it protects. A flood keeps the
++  // object, and so the count, alive.
++  private writes: number[] = [];
++
+   constructor(ctx: DurableObjectState, env: Env) {
+     super(ctx, env);
+   }
+@@ -56,6 +64,14 @@ export class AuthGuard extends DurableObject<Env> {
+     return { credential };
+   }
+ 
++  /** For the guard named for an account. 0 if the write may go ahead, else seconds to wait. */
++  saveWrite(now: number): number {
++    this.writes = this.writes.filter((at) => at > now - WRITE_WINDOW);
++    if (this.writes.length >= WRITE_LIMIT) return this.writes[0] + WRITE_WINDOW - now;
++    this.writes.push(now);
++    return 0;
++  }
++
+   // Addresses are kept no longer than the counters that need them.
+   async alarm(): Promise<void> {
+     const now = Math.floor(Date.now() / 1000);
+diff --git a/backend/src/saves.ts b/backend/src/saves.ts
+index d283acd..9434af7 100644
+--- a/backend/src/saves.ts
++++ b/backend/src/saves.ts
+@@ -38,6 +38,10 @@ export const putSave: Handler = async (context) => {
+   // The cookie may now belong to someone who logged in from another tab.
+   if (request.headers.get('X-PP-Session-Tag') !== session.sessionTag) throw new ApiError('session_changed');
+ 
++  const wait = await env.GUARD.get(env.GUARD.idFromName('save:' + session.accountId))
++    .saveWrite(Math.floor(Date.now() / 1000));
++  if (wait > 0) throw new ApiError('rate_limited', { 'Retry-After': String(wait) });
++
+   onlyFields(body, ['baseRevision', 'mutationId', 'replace', 'data']);
+   const { baseRevision, mutationId, replace = false, data } = body;
+   if (
+diff --git a/backend/test/saves.test.ts b/backend/test/saves.test.ts
+index 17de058..662951c 100644
+--- a/backend/test/saves.test.ts
++++ b/backend/test/saves.test.ts
+@@ -1,5 +1,6 @@
+ import { env, exports } from 'cloudflare:workers';
+ import { beforeEach, describe, expect, it } from 'vitest';
++import { WRITE_LIMIT } from '../src/guard';
+ import { isSaveData } from '../src/savedata';
+ import { MAX_BODY_BYTES } from '../src/validate';
+ import fullSave from './fixtures/full-save.json';
+@@ -188,3 +189,15 @@ describe('validation', () => {
+     expect(response.status).toBe(413);
+   });
+ });
++
++describe('rate limit', () => {
++  it('stops one account writing without end, and no other', async () => {
++    for (let i = 0; i < WRITE_LIMIT; i++) expect((await put(panda, write(i))).status).toBe(200);
++    const refused = await put(panda, write(WRITE_LIMIT));
++    expect(refused.status).toBe(429);
++    expect(Number(refused.headers.get('Retry-After'))).toBeGreaterThan(0);
++    expect(await row(panda)).toMatchObject({ revision: WRITE_LIMIT });
++    const other = await signIn('register', 'Panda_2');
++    expect((await put(other, write(0))).status).toBe(200);
++  });
++});
+diff --git a/docs/accounts/API.md b/docs/accounts/API.md
+index 976f6ec..85a7c8b 100644
+--- a/docs/accounts/API.md
++++ b/docs/accounts/API.md
+@@ -107,6 +107,7 @@ account can have it.
+   (`backend/src/savedata.ts`): strings and keys 64, entries per list or object 512, depth 6. Unknown
+   fields are kept if within those bounds. A new save version must be accepted here before the game
+   that writes it is released.
+-- Errors: 400, 401, 409 `revision_conflict` or `session_changed`, 413.
++- At most 30 writes a minute per account, then 429 with `Retry-After`.
++- Errors: 400, 401, 409 `revision_conflict` or `session_changed`, 413, 429.
+ 
+ Errors: 400, 401, 403, 409, 413, 415.
+diff --git a/docs/accounts/ARCHITECTURE.md b/docs/accounts/ARCHITECTURE.md
+index caac483..c62d2d2 100644
+--- a/docs/accounts/ARCHITECTURE.md
++++ b/docs/accounts/ARCHITECTURE.md
+@@ -237,6 +237,8 @@ can use that browser profile.
+ - **SQL:** bound parameters only.
+ - **CSRF and origin:** `SameSite=Strict`, exact `Origin` match, `Content-Type: application/json` and
+   an `X-PP-Request: 1` header on writes. CORS is not enabled and is not treated as authentication.
++- **Save writes:** 30 a minute per account, counted in memory in the Durable Object named for the
++  account, so an eviction resets the count.
+ - **Rate limits:** in the Durable Object named for the client IP (IPv6 by /64). Login: 5 failures per
+   IP and username per 15 minutes with growing delay, 30 per IP. Signup: 5 per IP per hour. No account
+   is ever locked for everyone.
+diff --git a/docs/accounts/ROADMAP.md b/docs/accounts/ROADMAP.md
+index f37fb72..13383d6 100644
+--- a/docs/accounts/ROADMAP.md
++++ b/docs/accounts/ROADMAP.md
+@@ -46,6 +46,11 @@ phase keeps native and web builds working, adds tests, updates these documents a
+ - Phase 8: done. Log out from either pause menu, with confirmation, flush, server logout, a warning
+   when progress can't be sent, and a full reset between players.
+ 
++- Phase 9: done except Firefox and WebKit, which are left to CI. Security review: added the page's
++  security headers (`web/host/_headers`), a save write limit, a patched `ws` in local tooling;
++  removed an inline handler; the import question is asked again if the page closed on it.
++  End-to-end test against the real local backend added (`tests/web/e2e/`).
++
+ ## Needed from the repository owner
+ 
+ | Before | What |
+diff --git a/docs/accounts/SETUP.md b/docs/accounts/SETUP.md
+index b321e8e..88b9a52 100644
+--- a/docs/accounts/SETUP.md
++++ b/docs/accounts/SETUP.md
+@@ -71,7 +71,15 @@ cd tests/web
+ npx playwright test login.spec.js startup.spec.js
+ ```
+ 
+-For a build without the screens, set `PP_ACCOUNTS=0` when testing. The Cloudflare workflow turns it on for the
++For a build without the screens, set `PP_ACCOUNTS=0` when testing.
++
++### End to end, against the real API
++
++With `npm ci` done in `backend/` and `dist/` built, from `tests/web/`:
++
++```bash
++npx playwright test -c playwright.e2e.config.js --project=chromium
++``` The Cloudflare workflow turns it on for the
+ `login-development` preview only.
+ 
+ ## Set up Cloudflare (once)
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index b386c02..c1d3db0 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -10,6 +10,7 @@
+ #include "ui/screens/SettingsScreens.hpp"
+ #include "ui/screens/ShopScreen.hpp"
+ 
++#include <fstream>
+ #include <algorithm>
+ #include <array>
+ #include <climits>
+@@ -214,8 +215,7 @@ void Game::updateSync(float dt) {
+   }
+ 
+   if (const std::optional<SaveData> data = sync_->takeData()) {
+-    const bool offer = justRegistered_ && sync_->cloudEmpty();
+-    justRegistered_ = false;
++    const bool offer = std::filesystem::exists(importMarker()) && sync_->cloudEmpty();
+     if (offer) {
+       const SaveFile::LoadResult old = SaveFile{anonymousSave_, &storage_}.load();
+       if (hasProgress(old.data.progress)) {
+@@ -224,6 +224,7 @@ void Game::updateSync(float dt) {
+         return;
+       }
+     }
++    clearImportMarker();
+     enterGame(*data, storage_.readable() ? "" : "Can't keep a copy here - stay online");
+   } else if (state_ == State::SaveConflict || (state_ == State::CloudLoad && playing_)) {
+     // Nothing new to show: back to the game that was interrupted.
+@@ -270,11 +271,17 @@ void Game::updateCloudPage() {
+   } else {
+     const SaveData data = first ? SaveFile{anonymousSave_, &storage_}.load().data : *fresh_;
+     fresh_.reset();
++    clearImportMarker();
+     enterGame(data, "");
+     if (first) saveGame();  // into the account's own file, and from there to the server
+   }
+ }
+ 
++void Game::clearImportMarker() {
++  std::error_code ignored;
++  if (std::filesystem::remove(importMarker(), ignored)) storage_.commit();
++}
++
+ void Game::startLogOut() {
+   if (saveDirty_) saveGame();
+   sync_->flush();
+@@ -367,7 +374,7 @@ void Game::leaveSession(const std::string& notice) {
+   cloudPage_ = {};
+   menu_.setItems({});
+   fresh_.reset();
+-  capturing_ = justRegistered_ = offlineTold_ = false;
++  capturing_ = offlineTold_ = false;
+   toastTime_ = messageTime_ = 0.f;
+   account_ = std::make_unique<screens::AccountScreen>(accounts_, notice);
+   state_ = State::SessionCheck;
+@@ -1861,13 +1868,19 @@ void Game::updateAccount(float dt) {
+   }
+   const std::string name = account_->username();
+   const std::string accountId = account_->accountId();
+-  justRegistered_ = account_->created();
++  const bool created = account_->created();
+   if (!sync_->begin(accountId)) {
+     leaveSession("Something went wrong. Please try again");
+     return;
+   }
+   account_.reset();
+   save_ = SaveFile{sync_->cachePath(), &storage_};
++  if (created) {
++    std::error_code ignored;
++    std::filesystem::create_directories(importMarker().parent_path(), ignored);
++    std::ofstream{importMarker()} << "1";
++    storage_.commit();
++  }
+   showCloudPage(State::CloudLoad);
+   if (toastTime_ <= 0.f) {
+     toastMessage_ = "Welcome, " + name + "!";
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index 196db46..fb1ff94 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -251,7 +251,11 @@ class Game {
+     std::unique_ptr<account::CloudSync> sync_; // only with accounts
+     screens::CloudPage cloudPage_;
+     std::optional<SaveData> fresh_; // the new account's empty save, while importing is offered
+-    bool justRegistered_ = false;
++    // Left in a new account's folder until the import question is answered.
++    std::filesystem::path importMarker() const {
++        return sync_->cachePath().parent_path() / "import-pending";
++    }
++    void clearImportMarker();
+     bool offlineTold_ = false;
+     std::filesystem::path anonymousSave_;
+     bool playing_ = false; // the save has been loaded; until then nothing may be written
+diff --git a/tests/system/AccountFlowTest.cpp b/tests/system/AccountFlowTest.cpp
+index abc3845..396716b 100644
+--- a/tests/system/AccountFlowTest.cpp
++++ b/tests/system/AccountFlowTest.cpp
+@@ -454,3 +454,22 @@ TEST_F(LogOutFlow, NothingOfOnePlayerReachesTheNext) {
+         EXPECT_EQ(g->progress().coins(), 50); // and it comes back to its owner
+     }
+ }
++
++TEST_F(CloudFlow, TheImportQuestionIsAskedAgainIfThePageClosedOnIt) {
++    writeSave(save);
++    start();
++    answer(account::Outcome::NoSession);
++    service.choose(account::Action::Type::ShowRegister);
++    g->tick();
++    service.press();
++    g->tick();
++    signIn();
++    EXPECT_EQ(g->state(), State::ImportSave);
++    g.reset();
++    signIn(); // the kept session, on the next visit
++    EXPECT_EQ(g->state(), State::ImportSave);
++    choose(1);
++    g.reset();
++    signIn();
++    EXPECT_EQ(g->state(), State::Hub);
++}
+diff --git a/tests/web/e2e/accounts.spec.js b/tests/web/e2e/accounts.spec.js
+new file mode 100644
+index 0000000..eb64a69
+--- /dev/null
++++ b/tests/web/e2e/accounts.spec.js
+@@ -0,0 +1,109 @@
++// One whole life of two accounts, with nothing faked.
++const { test, expect } = require('@playwright/test');
++const game = require('../game');
++
++const PASSWORD = 'correct horse battery';
++const form = (page) => page.locator('#account');
++const field = (page, name) => page.locator(`#account-${name}`);
++const button = (page, name) => page.getByRole('button', { name, exact: true });
++
++// The page's own requests, with its cookie.
++const api = (page, path) => page.evaluate(async (url) => {
++  const response = await fetch(url, { cache: 'no-store' });
++  return { status: response.status, body: await response.json() };
++}, path);
++const cloudVolume = async (page) => (await api(page, '/api/save')).body.data?.settings.masterVolume;
++
++async function start(page) {
++  await game.open(page);
++  await game.play(page);
++}
++
++async function signedIn(page) {
++  await expect(form(page)).toHaveCount(0, { timeout: 30_000 });
++  await page.waitForTimeout(1500); // the save loads and the HUB appears
++}
++
++async function register(page, name) {
++  await button(page, 'Create Account').click();
++  await expect(field(page, 'confirm')).toBeVisible();
++  await field(page, 'username').fill(name);
++  await field(page, 'password').fill(PASSWORD);
++  await field(page, 'confirm').fill(PASSWORD);
++  await button(page, 'Create Account').click();
++  await signedIn(page);
++}
++
++async function logIn(page, name, password = PASSWORD) {
++  await field(page, 'username').fill(name);
++  await field(page, 'password').fill(password);
++  await button(page, 'Login').click();
++}
++
++// Settings' first row, which writes the save; then back to the HUB.
++async function lowerVolume(page) {
++  await game.openSettings(page);
++  await game.press(page, 'ArrowLeft', 'Escape', 'Escape');
++}
++
++async function logOut(page) {
++  await game.press(page, 'p', 'ArrowUp', 'Enter', 'ArrowDown', 'Enter');
++  await expect(field(page, 'username')).toBeVisible({ timeout: 30_000 });
++}
++
++test('register, play, return, move to another browser, log out and switch', async ({ page, context, browser }) => {
++  const problems = [];
++  await context.addInitScript(() => {
++    document.addEventListener('securitypolicyviolation', (event) =>
++      console.error(`CSP blocked ${event.violatedDirective} ${event.blockedURI}`));
++  });
++  page.on('pageerror', (error) => problems.push(error.message));
++  page.on('console', (message) => {
++    if (message.text().startsWith('CSP blocked')) problems.push(message.text());
++  });
++  const first = `A_${Date.now() % 1e8}`;
++  const second = `B_${Date.now() % 1e8}`;
++
++  const response = await page.goto('./');
++  expect(response.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
++  expect(response.headers()['x-content-type-options']).toBe('nosniff');
++  expect(response.headers()['strict-transport-security']).toContain('max-age=');
++  await start(page);
++  await register(page, first);
++
++  const cookie = (await context.cookies()).find((c) => c.name === '__Host-pp_session');
++  expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Strict', path: '/' });
++  expect(await page.evaluate(() => document.cookie)).not.toContain('pp_session');
++
++  await lowerVolume(page);
++  await expect.poll(() => cloudVolume(page), { timeout: 30_000 }).toBeCloseTo(0.7);
++
++  await page.reload();
++  await start(page);
++  await signedIn(page);
++
++  // A browser that has never seen this account gets the save from the server.
++  const other = await browser.newContext({ ignoreHTTPSErrors: true, baseURL: page.url() });
++  const elsewhere = await other.newPage();
++  await start(elsewhere);
++  await logIn(elsewhere, first, 'not the password');
++  await expect(elsewhere.locator('#account [role=status]')).toContainText('Wrong username or password');
++  await logIn(elsewhere, first);
++  await signedIn(elsewhere);
++  await expect.poll(async () => (await game.readSaveOf(elsewhere, (await api(elsewhere, '/api/session')).body.accountId))
++    ?.settings.masterVolume).toBeCloseTo(0.7);
++  await other.close();
++
++  await logOut(page);
++  expect((await api(page, '/api/save')).status).toBe(401);
++  expect((await context.cookies()).filter((c) => c.name === '__Host-pp_session')).toEqual([]);
++
++  await register(page, second);
++  expect((await api(page, '/api/save')).body.revision).toBe(0);
++  await logOut(page);
++
++  await logIn(page, first);
++  await signedIn(page);
++  expect(await cloudVolume(page)).toBeCloseTo(0.7);
++  expect(problems).toEqual([]);
++});
+diff --git a/tests/web/game.js b/tests/web/game.js
+index 8f7bd2a..34777ad 100644
+--- a/tests/web/game.js
++++ b/tests/web/game.js
+@@ -54,7 +54,12 @@ async function startFirstLevel(page) {
+ // The save file as stored in IndexedDB, parsed, or null if there is none yet. A build with
+ // accounts keeps one per account.
+ function readSave(page) {
+-  const account = process.env.PP_ACCOUNTS === '0' ? '' : `accounts/${require('./api').ACCOUNT.accountId}/`;
++  return readSaveOf(page, process.env.PP_ACCOUNTS === '0' ? '' : require('./api').ACCOUNT.accountId);
++}
++
++// The same for a given account; '' for the save of a build without accounts.
++function readSaveOf(page, accountId) {
++  const account = accountId ? `accounts/${accountId}/` : '';
+   return page.evaluate((folder) => new Promise((resolve, reject) => {
+     const opening = indexedDB.open('/libsdl');
+     opening.onerror = () => reject(opening.error);
+@@ -72,4 +77,4 @@ function readSave(page) {
+   }), account);
+ }
+ 
+-module.exports = { ENTRY, open, play, press, hold, openSettings, startFirstLevel, readSave };
++module.exports = { ENTRY, open, play, press, hold, openSettings, startFirstLevel, readSave, readSaveOf };
+diff --git a/tests/web/playwright.config.js b/tests/web/playwright.config.js
+index 1ce99a3..b5dc623 100644
+--- a/tests/web/playwright.config.js
++++ b/tests/web/playwright.config.js
+@@ -10,6 +10,7 @@ const launchOptions = process.env.PP_CHROMIUM ? { executablePath: process.env.PP
+ 
+ module.exports = defineConfig({
+   testDir: '.',
++  testIgnore: 'e2e/**', // playwright.e2e.config.js
+   timeout: 120_000,
+   expect: { timeout: 15_000 },
+   workers: 1, // the game is timed: two at once slow each other down
+diff --git a/tests/web/playwright.e2e.config.js b/tests/web/playwright.e2e.config.js
+new file mode 100644
+index 0000000..734aeaa
+--- /dev/null
++++ b/tests/web/playwright.e2e.config.js
+@@ -0,0 +1,28 @@
++// The game against the real account API, run locally: the API Worker, and `wrangler pages dev`
++// serving dist/ over HTTPS in front of it. Needs `npm ci` in backend/ and a built dist/.
++const path = require('path');
++const { defineConfig } = require('@playwright/test');
++const base = require('./playwright.config');
++
++const root = path.join(__dirname, '../..');
++const state = path.join(root, 'backend/.wrangler/e2e'); // emptied each run: accounts and limits
++const wrangler = path.join(root, 'backend/node_modules/.bin/wrangler');
++const server = (command, cwd, port) => ({
++  command, cwd, url: `https://localhost:${port}/api/health`,
++  ignoreHTTPSErrors: true, reuseExistingServer: false, timeout: 120_000,
++});
++
++module.exports = defineConfig({
++  ...base,
++  testDir: './e2e',
++  testIgnore: [],
++  timeout: 240_000,
++  use: { ...base.use, baseURL: 'https://localhost:8788/', ignoreHTTPSErrors: true },
++  webServer: [
++    server(`node -e "require('fs').rmSync('${state.replace(/\\/g, '/')}',{recursive:true,force:true})" && ` +
++      `"${wrangler}" d1 migrations apply DB --local --persist-to "${state}" && ` +
++      `"${wrangler}" dev --local-protocol https --persist-to "${state}"`, path.join(root, 'backend'), 8787),
++    server(`"${wrangler}" pages dev dist --service API=paper-panda-api --local-protocol https ` +
++      '--port 8788 --compatibility-date 2026-12-01', root, 8788),
++  ],
++});
+diff --git a/web/host/_headers b/web/host/_headers
+index f8beaa7..0c2ef56 100644
+--- a/web/host/_headers
++++ b/web/host/_headers
+@@ -1,3 +1,10 @@
+-# Netlify and Cloudflare Pages. A build folder's name changes whenever its contents do.
++# Netlify and Cloudflare Pages. (/api/ answers set their own: backend/src/http.ts.)
++/*
++  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
++  Referrer-Policy: no-referrer
++  Strict-Transport-Security: max-age=31536000
++  X-Content-Type-Options: nosniff
++
++# A build folder's name changes whenever its contents do.
+ /build/*
+   Cache-Control: public, max-age=31536000, immutable
+diff --git a/web/shell.html b/web/shell.html
+index d2aa92a..def2ee9 100644
+--- a/web/shell.html
++++ b/web/shell.html
+@@ -15,7 +15,7 @@
+ 
+   <main id="stage-wrap">
+     <div id="stage">
+-      <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
++      <canvas id="canvas" tabindex="-1"></canvas>
+ 
+       <div id="loading" class="panel">
+         <p id="status" role="status">Loading…</p>
+diff --git a/web/shell.js b/web/shell.js
+index 56ed099..b35daf6 100644
+--- a/web/shell.js
++++ b/web/shell.js
+@@ -215,3 +215,6 @@ var Module = (function () {
+     }
+   };
+ })();
++
++// A right click is for the game. (Here, not in the page: its security policy allows no inline script.)
++document.getElementById('canvas').addEventListener('contextmenu', (event) => event.preventDefault());

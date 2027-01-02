@@ -1,0 +1,1035 @@
+diff --git a/backend/src/accounts.ts b/backend/src/accounts.ts
+new file mode 100644
+index 0000000..e5f9711
+--- /dev/null
++++ b/backend/src/accounts.ts
+@@ -0,0 +1,100 @@
++// Register, log in, check the session, log out.
++import { readCredentials } from './credentials';
++import { addressKey } from './guard';
++import { ApiError, json, noContent } from './http';
++import { onlyFields } from './validate';
++import type { Handler } from './router';
++import { CLEARED_COOKIE, endSession, findSession, newSession, readToken } from './session';
++
++const seconds = () => Math.floor(Date.now() / 1000);
++
++// CF-Connecting-IP is set by Cloudflare, over anything the client sent.
++function guardFor({ env, request }: Parameters<Handler>[0]) {
++  return env.GUARD.get(env.GUARD.idFromName(addressKey(request.headers.get('CF-Connecting-IP'))));
++}
++
++const rateLimited = (retryAfter: number) => new ApiError('rate_limited', { 'Retry-After': String(retryAfter) });
++
++export const register: Handler = async (context) => {
++  const { env, request, body } = context;
++  const { username, password, valid } = readCredentials(body);
++  if (!valid) throw new ApiError('invalid_request');
++
++  const now = seconds();
++  const result = await guardFor(context).register(password, now);
++  if ('retryAfter' in result) throw rateLimited(result.retryAfter);
++  const { hash, salt, params } = result.credential;
++
++  const accountId = crypto.randomUUID();
++  const session = await newSession(env.DB, accountId, now);
++  try {
++    // One transaction: no account without its session. The unique key settles races.
++    await env.DB.batch([
++      env.DB.prepare('INSERT INTO accounts VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
++        .bind(accountId, username, username.toLowerCase(), hash, salt, params, now),
++      session.insert,
++    ]);
++  } catch (error) {
++    if (error instanceof Error && error.message.includes('accounts.username_key')) {
++      throw new ApiError('username_taken');
++    }
++    throw error;
++  }
++  await endSession(env.DB, request);
++  return json(201, { accountId, username, sessionTag: session.sessionTag }, { 'Set-Cookie': session.cookie });
++};
++
++export const login: Handler = async (context) => {
++  const { env, request, body } = context;
++  const { username, password, valid } = readCredentials(body);
++  // No account can have these, so there is nothing to hash or to guess.
++  if (!valid) throw new ApiError('invalid_credentials');
++
++  const usernameKey = username.toLowerCase();
++  const account = await env.DB
++    .prepare('SELECT id, username, password_hash, password_salt, hash_params FROM accounts WHERE username_key = ?1')
++    .bind(usernameKey)
++    .first<{ id: string; username: string; password_hash: number[]; password_salt: number[]; hash_params: string }>();
++  const credential = account && {
++    hash: new Uint8Array(account.password_hash),
++    salt: new Uint8Array(account.password_salt),
++    params: account.hash_params,
++  };
++
++  const now = seconds();
++  const result = await guardFor(context).login(usernameKey, password, credential, now);
++  if ('retryAfter' in result) throw rateLimited(result.retryAfter);
++  if (!result.ok || !account) throw new ApiError('invalid_credentials');
++
++  const session = await newSession(env.DB, account.id, now);
++  await env.DB.batch([
++    env.DB.prepare('DELETE FROM sessions WHERE account_id = ?1 AND expires_at <= ?2').bind(account.id, now),
++    session.insert,
++  ]);
++  await endSession(env.DB, request); // the one this cookie replaces
++  return json(
++    200,
++    { accountId: account.id, username: account.username, sessionTag: session.sessionTag },
++    { 'Set-Cookie': session.cookie },
++  );
++};
++
++export const currentSession: Handler = async ({ env, request }) => {
++  const session = await findSession(env.DB, request, seconds());
++  if (!session) {
++    throw new ApiError('unauthenticated', readToken(request) ? { 'Set-Cookie': CLEARED_COOKIE } : {});
++  }
++  const { accountId, username, sessionTag, cookie } = session;
++  return json(200, { accountId, username, sessionTag }, cookie ? { 'Set-Cookie': cookie } : {});
++};
++
++export const logout: Handler = async ({ env, request, body }) => {
++  onlyFields(body, []);
++  const session = await findSession(env.DB, request, seconds());
++  // The cookie may now belong to someone who logged in from another tab.
++  if (session && request.headers.get('X-PP-Session-Tag') !== session.sessionTag) {
++    throw new ApiError('session_changed');
++  }
++  await endSession(env.DB, request);
++  return noContent({ 'Set-Cookie': CLEARED_COOKIE });
++};
+diff --git a/backend/src/credentials.ts b/backend/src/credentials.ts
+new file mode 100644
+index 0000000..295d0ec
+--- /dev/null
++++ b/backend/src/credentials.ts
+@@ -0,0 +1,25 @@
++// The rules for usernames and passwords (docs/accounts/ARCHITECTURE.md §5.1).
++import { ApiError } from './http';
++import { onlyFields, type JsonObject } from './validate';
++
++const USERNAME = /^[A-Za-z0-9_]{3,16}$/;
++export const PASSWORD_MIN = 10;
++export const PASSWORD_MAX = 128;
++
++export interface Credentials {
++  username: string;
++  password: string; // NFC
++  valid: boolean; // follows the rules
++}
++
++export function readCredentials(body: JsonObject): Credentials {
++  onlyFields(body, ['username', 'password']);
++  const { username, password } = body;
++  if (typeof username !== 'string' || typeof password !== 'string') throw new ApiError('invalid_request');
++  const normal = password.normalize('NFC');
++  const length = [...normal].length; // code points
++  const valid =
++    USERNAME.test(username) && length >= PASSWORD_MIN && length <= PASSWORD_MAX &&
++    !/\p{Surrogate}/u.test(normal); // unpaired halves would all encode alike
++  return { username, password: normal, valid };
++}
+diff --git a/backend/src/env.ts b/backend/src/env.ts
+index 6ca4ace..173d012 100644
+--- a/backend/src/env.ts
++++ b/backend/src/env.ts
+@@ -1,5 +1,8 @@
+ // The Worker's bindings and variables (wrangler.jsonc).
++import type { AuthGuard } from './guard';
++
+ export interface Env {
++  GUARD: DurableObjectNamespace<AuthGuard>;
+   DB: D1Database;
+   ALLOWED_ORIGIN?: string;
+ }
+diff --git a/backend/src/guard.ts b/backend/src/guard.ts
+new file mode 100644
+index 0000000..b6f490c
+--- /dev/null
++++ b/backend/src/guard.ts
+@@ -0,0 +1,103 @@
++// One AuthGuard per client address. It holds that address's rate-limit counters and runs scrypt.
++//
++// Each method checks the limit, does the work and records the result without awaiting anything,
++// so requests sent at the same moment are handled one by one and can't slip past a limit.
++import { DurableObject } from 'cloudflare:workers';
++import type { Env } from './env';
++import { hashPassword, verifyPassword, type Credential } from './password';
++
++export const LOGIN_WINDOW = 15 * 60;
++export const SIGNUP_WINDOW = 60 * 60;
++/** Failures for one username from one address, per LOGIN_WINDOW. */
++export const LOGIN_LIMIT = 5;
++/** Failures for any username from one address, per LOGIN_WINDOW. */
++export const ADDRESS_LIMIT = 30;
++/** Attempts to create an account from one address, per SIGNUP_WINDOW. */
++export const SIGNUP_LIMIT = 5;
++
++export type LoginResult = { retryAfter: number } | { ok: boolean };
++export type RegisterResult = { retryAfter: number } | { credential: Credential };
++
++export class AuthGuard extends DurableObject<Env> {
++  constructor(ctx: DurableObjectState, env: Env) {
++    super(ctx, env);
++    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS hits (key TEXT NOT NULL, at INTEGER NOT NULL, expires INTEGER NOT NULL)');
++  }
++
++  async login(usernameKey: string, password: string, credential: Credential | null, now: number): Promise<LoginResult> {
++    this.forget(now);
++    const key = 'login:' + usernameKey;
++    const own = this.times("key = ?", key);
++    const all = this.times("key LIKE 'login:%'");
++
++    let until = 0;
++    if (all.length >= ADDRESS_LIMIT) until = all[all.length - ADDRESS_LIMIT] + LOGIN_WINDOW;
++    if (own.length >= LOGIN_LIMIT) {
++      until = Math.max(until, own[own.length - LOGIN_LIMIT] + LOGIN_WINDOW);
++    } else if (own.length >= 3) {
++      // A growing pause before the last attempts: 2 s, then 4 s.
++      until = Math.max(until, own[own.length - 1] + 2 ** (own.length - 2));
++    }
++    if (until > now) return { retryAfter: until - now };
++
++    const ok = verifyPassword(password, credential);
++    if (ok) this.ctx.storage.sql.exec('DELETE FROM hits WHERE key = ?', key);
++    else this.record(key, now, LOGIN_WINDOW);
++    await this.scheduleCleanup(now);
++    return { ok };
++  }
++
++  async register(password: string, now: number): Promise<RegisterResult> {
++    this.forget(now);
++    const past = this.times('key = ?', 'signup');
++    if (past.length >= SIGNUP_LIMIT) return { retryAfter: past[past.length - SIGNUP_LIMIT] + SIGNUP_WINDOW - now };
++    this.record('signup', now, SIGNUP_WINDOW);
++    const credential = hashPassword(password);
++    await this.scheduleCleanup(now);
++    return { credential };
++  }
++
++  // Addresses are kept no longer than the counters that need them.
++  async alarm(): Promise<void> {
++    const now = Math.floor(Date.now() / 1000);
++    this.forget(now);
++    if (this.times('1').length === 0) await this.ctx.storage.deleteAll();
++    else await this.ctx.storage.setAlarm((now + SIGNUP_WINDOW) * 1000);
++  }
++
++  private times(where: string, ...values: string[]): number[] {
++    return this.ctx.storage.sql
++      .exec<{ at: number }>(`SELECT at FROM hits WHERE ${where} ORDER BY at`, ...values)
++      .toArray()
++      .map((row) => row.at);
++  }
++
++  private record(key: string, now: number, window: number): void {
++    this.ctx.storage.sql.exec('INSERT INTO hits VALUES (?, ?, ?)', key, now, now + window);
++  }
++
++  private forget(now: number): void {
++    this.ctx.storage.sql.exec('DELETE FROM hits WHERE expires <= ?', now);
++  }
++
++  private async scheduleCleanup(now: number): Promise<void> {
++    if ((await this.ctx.storage.getAlarm()) === null) {
++      await this.ctx.storage.setAlarm((now + SIGNUP_WINDOW) * 1000);
++    }
++  }
++}
++
++/** The name of an address's guard. IPv6 users hold a whole /64, so that is what is counted. */
++export function addressKey(address: string | null): string {
++  if (!address) return 'unknown';
++  if (!address.includes(':')) return address;
++  if (address.includes('.')) return address.slice(address.lastIndexOf(':') + 1); // IPv4-mapped
++  const [head, tail] = address.toLowerCase().split('::');
++  const groups = head ? head.split(':') : [];
++  if (tail !== undefined) {
++    const last = tail ? tail.split(':') : [];
++    while (groups.length + last.length < 8) groups.push('0');
++    groups.push(...last);
++  }
++  return groups.slice(0, 4).map((group) => parseInt(group, 16).toString(16)).join(':') + '::/64';
++}
+diff --git a/backend/src/http.ts b/backend/src/http.ts
+index 879974a..fe78981 100644
+--- a/backend/src/http.ts
++++ b/backend/src/http.ts
+@@ -13,6 +13,11 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
+ export const ERRORS = {
+   invalid_request: [400, 'The request was not valid.'],
+   forbidden: [403, 'The request was refused.'],
++  invalid_credentials: [401, 'Wrong username or password.'],
++  unauthenticated: [401, 'Please log in.'],
++  username_taken: [409, 'That username is taken.'],
++  session_changed: [409, 'You are now logged in differently.'],
++  rate_limited: [429, 'Too many attempts. Try again later.'],
+   not_found: [404, 'Not found.'],
+   method_not_allowed: [405, 'Method not allowed.'],
+   too_large: [413, 'The request is too large.'],
+@@ -31,6 +36,10 @@ export function json(status: number, body: unknown, headers: Record<string, stri
+   });
+ }
+ 
++export function noContent(headers: Record<string, string> = {}): Response {
++  return new Response(null, { status: 204, headers: { ...SECURITY_HEADERS, ...headers } });
++}
++
+ export function errorResponse(code: ErrorCode, headers: Record<string, string> = {}): Response {
+   const [status, message] = ERRORS[code];
+   return json(status, { error: { code, message } }, headers);
+diff --git a/backend/src/index.ts b/backend/src/index.ts
+index 88aeaa1..4fc4c91 100644
+--- a/backend/src/index.ts
++++ b/backend/src/index.ts
+@@ -2,6 +2,8 @@ import type { Env } from './env';
+ import { ApiError, errorResponse } from './http';
+ import { route } from './router';
+ 
++export { AuthGuard } from './guard';
++
+ export default {
+   async fetch(request: Request, env: Env): Promise<Response> {
+     try {
+@@ -10,7 +12,9 @@ export default {
+       if (error instanceof ApiError) return errorResponse(error.code, error.headers);
+       // The name only: a message can quote the request, and requests carry passwords.
+       console.error('unhandled error:', error instanceof Error ? error.name : typeof error);
+-      return errorResponse('internal');
++      // D1 being down or over its daily limit is worth retrying; say so.
++      const database = error instanceof Error && error.message.startsWith('D1_');
++      return errorResponse(database ? 'unavailable' : 'internal');
+     }
+   },
+ } satisfies ExportedHandler<Env>;
+diff --git a/backend/src/password.ts b/backend/src/password.ts
+new file mode 100644
+index 0000000..8e9e5da
+--- /dev/null
++++ b/backend/src/password.ts
+@@ -0,0 +1,40 @@
++// scrypt, from node:crypto. It takes far more CPU than a Worker request is allowed on the Free
++// plan, so only the AuthGuard Durable Object calls this.
++import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
++
++// One of OWASP's listed scrypt settings. Stored with each account so it can be raised later.
++export const HASH_PARAMS = 'scrypt,n=16384,r=8,p=5';
++const KEY_BYTES = 32;
++const SALT_BYTES = 16;
++
++export interface Credential {
++  hash: Uint8Array;
++  salt: Uint8Array;
++  params: string;
++}
++
++function derive(password: string, salt: Uint8Array, params: string): Buffer {
++  const match = /^scrypt,n=(\d+),r=(\d+),p=(\d+)$/.exec(params);
++  if (!match) throw new Error('unknown hash parameters');
++  const [N, r, p] = match.slice(1).map(Number);
++  return scryptSync(password, salt, KEY_BYTES, { N, r, p });
++}
++
++export function hashPassword(password: string): Credential {
++  const salt = new Uint8Array(randomBytes(SALT_BYTES));
++  return { hash: new Uint8Array(derive(password, salt, HASH_PARAMS)), salt, params: HASH_PARAMS };
++}
++
++/**
++ * False for a missing credential (an unknown username), after the same work as a real check, so
++ * that the time taken does not show which usernames exist.
++ */
++export function verifyPassword(password: string, credential: Credential | null): boolean {
++  const target = credential ?? {
++    hash: new Uint8Array(KEY_BYTES),
++    salt: new Uint8Array(SALT_BYTES),
++    params: HASH_PARAMS,
++  };
++  const equal = timingSafeEqual(derive(password, target.salt, target.params), target.hash);
++  return equal && credential !== null;
++}
+diff --git a/backend/src/router.ts b/backend/src/router.ts
+index 2232ff5..12274af 100644
+--- a/backend/src/router.ts
++++ b/backend/src/router.ts
+@@ -1,14 +1,15 @@
++import { currentSession, login, logout, register } from './accounts';
+ import type { Env } from './env';
+ import { ApiError, errorResponse, json } from './http';
+ import { checkWriteRequest, readJsonObject, type JsonObject } from './validate';
+ 
+-interface Context {
++export interface Context {
+   env: Env;
+   request: Request;
+   body: JsonObject; // {} for a GET
+ }
+ 
+-type Handler = (context: Context) => Promise<Response>;
++export type Handler = (context: Context) => Promise<Response>;
+ 
+ const health: Handler = async ({ env }) => {
+   // Reads a real table, so a missing migration shows up here.
+@@ -22,15 +23,15 @@ const health: Handler = async ({ env }) => {
+ };
+ 
+ // The endpoints of docs/accounts/API.md. Those not written yet answer 501, after the same
+-// checks they will have: Phase 3 brings accounts, Phase 6 saves.
++// checks they will have: Phase 6 brings saves.
+ const later: Handler = async () => errorResponse('not_implemented');
+ 
+ export const ROUTES: Readonly<Record<string, Readonly<Record<string, Handler>>>> = {
+   '/api/health': { GET: health },
+-  '/api/register': { POST: later },
+-  '/api/login': { POST: later },
+-  '/api/session': { GET: later },
+-  '/api/logout': { POST: later },
++  '/api/register': { POST: register },
++  '/api/login': { POST: login },
++  '/api/session': { GET: currentSession },
++  '/api/logout': { POST: logout },
+   '/api/save': { GET: later, PUT: later },
+ };
+ 
+diff --git a/backend/src/session.ts b/backend/src/session.ts
+new file mode 100644
+index 0000000..297e04e
+--- /dev/null
++++ b/backend/src/session.ts
+@@ -0,0 +1,83 @@
++// Sessions: a random token in a cookie that scripts can't read. Only its SHA-256 is stored.
++export const COOKIE = '__Host-pp_session';
++const DAY = 24 * 60 * 60;
++export const IDLE_SECONDS = 30 * DAY;
++export const ABSOLUTE_SECONDS = 90 * DAY;
++
++export interface Session {
++  accountId: string;
++  username: string;
++  tokenHash: Uint8Array;
++  /** Echoed by writes, to show which session the game thinks it has. Cannot authenticate. */
++  sessionTag: string;
++  /** Set when the cookie's lifetime was just extended. */
++  cookie?: string;
++}
++
++const base64Url = (bytes: Uint8Array) =>
++  btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
++
++const sha256 = async (text: string) =>
++  new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
++
++const tagFor = async (token: string) => base64Url(await sha256('tag:' + token));
++
++const cookieFor = (token: string, maxAge: number) =>
++  `${COOKIE}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${maxAge}`;
++
++export const CLEARED_COOKIE = cookieFor('', 0);
++
++export function readToken(request: Request): string | null {
++  for (const part of (request.headers.get('Cookie') ?? '').split(';')) {
++    const [name, value] = part.trim().split('=');
++    if (name === COOKIE) return /^[A-Za-z0-9_-]{43}$/.test(value ?? '') ? value : null;
++  }
++  return null;
++}
++
++/** The statement that stores a new session, so it can share a batch with the account. */
++export async function newSession(db: D1Database, accountId: string, now: number) {
++  const token = base64Url(crypto.getRandomValues(new Uint8Array(32)));
++  const insert = db
++    .prepare('INSERT INTO sessions VALUES (?1, ?2, ?3, ?3, ?4)')
++    .bind(await sha256(token), accountId, now, now + IDLE_SECONDS);
++  return { insert, cookie: cookieFor(token, IDLE_SECONDS), sessionTag: await tagFor(token) };
++}
++
++/** Removes the session the request's cookie names, if any. */
++export async function endSession(db: D1Database, request: Request): Promise<void> {
++  const token = readToken(request);
++  if (token) await db.prepare('DELETE FROM sessions WHERE token_hash = ?1').bind(await sha256(token)).run();
++}
++
++export async function findSession(db: D1Database, request: Request, now: number): Promise<Session | null> {
++  const token = readToken(request);
++  if (!token) return null;
++  const tokenHash = await sha256(token);
++  const row = await db
++    .prepare(
++      `SELECT s.account_id, s.created_at, s.last_seen_at, a.username
++         FROM sessions s JOIN accounts a ON a.id = s.account_id
++        WHERE s.token_hash = ?1 AND s.expires_at > ?2 AND s.created_at + ?3 > ?2`,
++    )
++    .bind(tokenHash, now, ABSOLUTE_SECONDS)
++    .first<{ account_id: string; created_at: number; last_seen_at: number; username: string }>();
++  if (!row) return null;
++
++  const session: Session = {
++    accountId: row.account_id,
++    username: row.username,
++    tokenHash,
++    sessionTag: await tagFor(token),
++  };
++  // At most one write a day.
++  if (now - row.last_seen_at >= DAY) {
++    const expires = Math.min(now + IDLE_SECONDS, row.created_at + ABSOLUTE_SECONDS);
++    await db
++      .prepare('UPDATE sessions SET last_seen_at = ?1, expires_at = ?2 WHERE token_hash = ?3')
++      .bind(now, expires, tokenHash)
++      .run();
++    session.cookie = cookieFor(token, expires - now);
++  }
++  return session;
++}
+diff --git a/backend/test/accounts.test.ts b/backend/test/accounts.test.ts
+new file mode 100644
+index 0000000..945905b
+--- /dev/null
++++ b/backend/test/accounts.test.ts
+@@ -0,0 +1,302 @@
++import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
++import { env, exports } from 'cloudflare:workers';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { addressKey } from '../src/guard';
++import { HASH_PARAMS, hashPassword, verifyPassword } from '../src/password';
++import { ABSOLUTE_SECONDS, COOKIE, IDLE_SECONDS } from '../src/session';
++
++const ORIGIN = 'https://localhost:8788';
++const PASSWORD = 'correct horse battery';
++const START = Date.UTC(2027, 0, 1);
++const DAY = 86_400;
++
++let address = 0;
++let ip = '';
++let elapsed = 0;
++const wait = (seconds: number) => vi.setSystemTime(START + (elapsed += seconds) * 1000);
++
++interface Options {
++  body?: unknown;
++  cookie?: string;
++  headers?: Record<string, string>;
++  from?: string;
++}
++
++function send(method: string, path: string, { body, cookie, headers, from }: Options = {}) {
++  return exports.default.fetch(ORIGIN + path, {
++    method,
++    headers: {
++      'CF-Connecting-IP': from ?? ip,
++      ...(method === 'GET' ? {} : { Origin: ORIGIN, 'X-PP-Request': '1', 'Content-Type': 'application/json' }),
++      ...(cookie ? { Cookie: cookie } : {}),
++      ...headers,
++    },
++    body: method === 'GET' ? undefined : JSON.stringify(body ?? {}),
++  });
++}
++
++const register = (username = 'Panda_1', password = PASSWORD, options: Options = {}) =>
++  send('POST', '/api/register', { ...options, body: { username, password } });
++const login = (username = 'Panda_1', password = PASSWORD, options: Options = {}) =>
++  send('POST', '/api/login', { ...options, body: { username, password } });
++const cookieOf = (response: Response) => response.headers.get('Set-Cookie')!.split(';')[0];
++const check = (cookie: string) => send('GET', '/api/session', { cookie });
++const logout = (cookie: string, sessionTag: string) =>
++  send('POST', '/api/logout', { cookie, headers: { 'X-PP-Session-Tag': sessionTag } });
++const count = async (table: string) =>
++  (await env.DB.prepare(`SELECT count(*) AS n FROM ${table}`).first<{ n: number }>())!.n;
++
++async function signUp(username = 'Panda_1') {
++  const response = await register(username);
++  expect(response.status).toBe(201);
++  const body = await response.json<{ accountId: string; username: string; sessionTag: string }>();
++  return { ...body, cookie: cookieOf(response) };
++}
++
++async function expectError(response: Response, status: number, code: string) {
++  expect(response.status).toBe(status);
++  expect(await response.json()).toMatchObject({ error: { code } });
++}
++
++beforeEach(async () => {
++  vi.useFakeTimers({ toFake: ['Date'] });
++  elapsed = 0;
++  wait(0);
++  ip = `203.0.113.${++address}`; // a fresh guard for every test
++  await env.DB.prepare('DELETE FROM accounts').run();
++});
++afterEach(() => vi.useRealTimers());
++
++describe('passwords', () => {
++  it('are salted, and verify only when right', () => {
++    const first = hashPassword(PASSWORD);
++    const second = hashPassword(PASSWORD);
++    expect(first.params).toBe(HASH_PARAMS);
++    expect(first.hash).not.toEqual(second.hash);
++    expect(verifyPassword(PASSWORD, first)).toBe(true);
++    expect(verifyPassword(PASSWORD + '!', first)).toBe(false);
++    expect(verifyPassword(PASSWORD, null)).toBe(false);
++  });
++});
++
++describe('register', () => {
++  it('creates the account and a locked-down cookie, storing no secrets', async () => {
++    const response = await register();
++    expect(response.status).toBe(201);
++    const cookie = response.headers.get('Set-Cookie')!;
++    for (const part of [`${COOKIE}=`, 'HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/', `Max-Age=${IDLE_SECONDS}`]) {
++      expect(cookie).toContain(part);
++    }
++    expect(cookie).not.toContain('Domain');
++    const body = await response.json<Record<string, string>>();
++    expect(Object.keys(body).sort()).toEqual(['accountId', 'sessionTag', 'username']);
++    const token = cookieOf(response).split('=')[1];
++    expect(body.sessionTag).not.toBe(token);
++    const stored = JSON.stringify((await env.DB.prepare('SELECT * FROM accounts, sessions').all()).results);
++    expect(stored).not.toContain(PASSWORD);
++    expect(stored).not.toContain(token);
++  });
++
++  it('refuses a username taken in any case', async () => {
++    await signUp('Panda_1');
++    await expectError(await register('pANDA_1'), 409, 'username_taken');
++    expect(await count('accounts')).toBe(1);
++    expect(await count('sessions')).toBe(1);
++  });
++
++  it('lets only one of two simultaneous signups win', async () => {
++    const responses = await Promise.all([
++      register('Racer', PASSWORD),
++      register('racer', PASSWORD, { from: '198.51.100.9' }),
++    ]);
++    expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
++    expect(await count('accounts')).toBe(1);
++    expect(await count('sessions')).toBe(1);
++  });
++
++  it.each([
++    ['a short name', 'ab', PASSWORD],
++    ['a long name', 'a'.repeat(17), PASSWORD],
++    ['an injection string', "x' OR '1'='1", PASSWORD],
++    ['a space', ' Panda', PASSWORD],
++    ['a short password', 'Panda', 'a'.repeat(9)],
++    ['a long password', 'Panda', 'a'.repeat(129)],
++    ['half a character', 'Panda', 'abcdefghij\ud800'],
++    ['a number', 'Panda', 1234567890],
++  ])('refuses %s', async (_, username, password) => {
++    await expectError(await register(username, password as string), 400, 'invalid_request');
++    expect(await count('accounts')).toBe(0);
++  });
++
++  it('counts password length in characters, at both limits', async () => {
++    expect((await register('Lowest', '🐼'.repeat(10))).status).toBe(201);
++    expect((await register('Highest', '🐼'.repeat(128))).status).toBe(201);
++  });
++
++  it('refuses extra fields, such as a chosen account ID', async () => {
++    const body = { username: 'Panda', password: PASSWORD, accountId: 'mine' };
++    await expectError(await send('POST', '/api/register', { body }), 400, 'invalid_request');
++  });
++
++  it('allows five attempts an hour from one address', async () => {
++    for (let i = 0; i < 5; i++) expect((await register(`player${i}`)).status).toBe(201);
++    const refused = await register('player5');
++    expect(refused.headers.get('Retry-After')).toBe('3600');
++    await expectError(refused, 429, 'rate_limited');
++    expect((await register('player6', PASSWORD, { from: '198.51.100.1' })).status).toBe(201);
++    wait(3600);
++    expect((await register('player5')).status).toBe(201);
++  });
++});
++
++describe('login', () => {
++  it('accepts any case of the name and issues a new session', async () => {
++    const first = await signUp();
++    const response = await login('PANDA_1');
++    expect(response.status).toBe(200);
++    expect(await response.json()).toMatchObject({ accountId: first.accountId, username: 'Panda_1' });
++    expect(cookieOf(response)).not.toBe(first.cookie);
++    expect((await check(cookieOf(response))).status).toBe(200);
++    expect((await check(first.cookie)).status).toBe(200); // another device stays logged in
++  });
++
++  it('matches passwords typed in either Unicode form', async () => {
++    await register('Panda_1', 'cafe\u0301 au lait');
++    expect((await login('Panda_1', 'caf\u00e9 au lait')).status).toBe(200);
++  });
++
++  it('revokes the session that the new cookie replaces', async () => {
++    const first = await signUp();
++    await login('Panda_1', PASSWORD, { cookie: first.cookie });
++    await expectError(await check(first.cookie), 401, 'unauthenticated');
++  });
++
++  it('answers the same for a wrong password, an unknown name and an impossible one', async () => {
++    await signUp();
++    const answers = [];
++    for (const [username, password] of [['Panda_1', 'wrong password'], ['Nobody', PASSWORD], ["' OR 1=1 --", PASSWORD]]) {
++      const response = await login(username, password);
++      expect(response.status).toBe(401);
++      expect(response.headers.has('Set-Cookie')).toBe(false);
++      answers.push(await response.text());
++    }
++    expect(new Set(answers).size).toBe(1);
++  });
++
++  it('slows, then blocks, guesses at one name from one address', async () => {
++    await signUp();
++    const guess = () => login('Panda_1', 'wrong password');
++    for (let i = 0; i < 3; i++) await expectError(await guess(), 401, 'invalid_credentials');
++    expect((await guess()).headers.get('Retry-After')).toBe('2');
++    wait(2);
++    await expectError(await guess(), 401, 'invalid_credentials');
++    expect((await guess()).headers.get('Retry-After')).toBe('4');
++    wait(4);
++    await expectError(await guess(), 401, 'invalid_credentials');
++    await expectError(await login(), 429, 'rate_limited'); // even the right password
++    // Never a lock on the account: its owner elsewhere is not affected.
++    expect((await login('Panda_1', PASSWORD, { from: '198.51.100.2' })).status).toBe(200);
++    wait(15 * 60);
++    expect((await login()).status).toBe(200);
++  });
++
++  it('counts guesses that arrive together', async () => {
++    const statuses = await Promise.all(
++      Array.from({ length: 8 }, async () => (await login('Nobody', 'wrong password')).status),
++    );
++    expect(statuses.filter((status) => status === 401)).toHaveLength(3);
++    expect(statuses.filter((status) => status === 429)).toHaveLength(5);
++  });
++
++  it('forgets the failures for a name after a success', async () => {
++    await signUp();
++    for (let round = 0; round < 2; round++) {
++      for (let i = 0; i < 3; i++) await login('Panda_1', 'wrong password');
++      wait(2);
++      expect((await login()).status).toBe(200);
++    }
++  });
++
++  it('limits one address across many names', async () => {
++    for (let i = 0; i < 30; i++) await expectError(await login(`name${i}`), 401, 'invalid_credentials');
++    await expectError(await login('name30'), 429, 'rate_limited');
++  }, 30_000); // thirty scrypt runs
++
++  it('deletes its counters when they are no longer needed', async () => {
++    await login('Nobody', 'wrong password');
++    const guard = env.GUARD.get(env.GUARD.idFromName(ip));
++    wait(3600);
++    expect(await runDurableObjectAlarm(guard)).toBe(true);
++    const tables = await runInDurableObject(guard, (_, state) =>
++      state.storage.sql.exec("SELECT name FROM sqlite_master WHERE name = 'hits'").toArray(),
++    );
++    expect(tables).toEqual([]);
++  });
++});
++
++describe('sessions', () => {
++  it('need a cookie that names a live one', async () => {
++    await expectError(await send('GET', '/api/session'), 401, 'unauthenticated');
++    for (const cookie of [`${COOKIE}=junk`, `${COOKIE}=${'A'.repeat(43)}`]) {
++      await expectError(await check(cookie), 401, 'unauthenticated');
++    }
++  });
++
++  it('expire after 30 idle days', async () => {
++    const { cookie } = await signUp();
++    wait(IDLE_SECONDS);
++    const response = await check(cookie);
++    expect(response.headers.get('Set-Cookie')).toContain('Max-Age=0');
++    await expectError(response, 401, 'unauthenticated');
++  });
++
++  it('are extended at most daily, and never past 90 days', async () => {
++    const { cookie } = await signUp();
++    wait(DAY - 1);
++    expect((await check(cookie)).headers.has('Set-Cookie')).toBe(false);
++    wait(1);
++    expect((await check(cookie)).headers.get('Set-Cookie')).toContain(`Max-Age=${IDLE_SECONDS}`);
++    for (let day = 21; day < 90; day += 20) {
++      wait(20 * DAY);
++      expect((await check(cookie)).status).toBe(200);
++    }
++    wait(ABSOLUTE_SECONDS - elapsed);
++    await expectError(await check(cookie), 401, 'unauthenticated');
++  });
++});
++
++describe('logout', () => {
++  it('revokes the token on the server and clears the cookie', async () => {
++    const { cookie, sessionTag } = await signUp();
++    const response = await logout(cookie, sessionTag);
++    expect(response.status).toBe(204);
++    expect(response.headers.get('Set-Cookie')).toContain('Max-Age=0');
++    await expectError(await check(cookie), 401, 'unauthenticated');
++    expect((await logout(cookie, sessionTag)).status).toBe(204);
++    expect(await count('accounts')).toBe(1);
++  });
++
++  it("will not end someone else's session", async () => {
++    const first = await signUp('First');
++    const second = await signUp('Second');
++    await expectError(await logout(second.cookie, first.sessionTag), 409, 'session_changed');
++    await expectError(await send('POST', '/api/logout', { cookie: second.cookie }), 409, 'session_changed');
++    expect((await check(second.cookie)).status).toBe(200);
++  });
++
++  it('refuses another origin', async () => {
++    const { cookie, sessionTag } = await signUp();
++    const headers = { Origin: 'https://evil.example', 'X-PP-Session-Tag': sessionTag };
++    await expectError(await send('POST', '/api/logout', { cookie, headers }), 403, 'forbidden');
++    expect((await check(cookie)).status).toBe(200);
++  });
++});
++
++describe('address keys', () => {
++  it('group IPv6 addresses by /64', () => {
++    expect(addressKey('2001:db8:0:1::5')).toBe(addressKey('2001:0db8:0000:0001:ffff:1:2:3'));
++    expect(addressKey('2001:db8:0:2::5')).not.toBe(addressKey('2001:db8:0:1::5'));
++    expect(addressKey('::ffff:192.0.2.1')).toBe('192.0.2.1');
++    expect(addressKey(null)).toBe('unknown');
++  });
++});
+diff --git a/backend/test/routing.test.ts b/backend/test/routing.test.ts
+index fe54007..718e6af 100644
+--- a/backend/test/routing.test.ts
++++ b/backend/test/routing.test.ts
+@@ -8,8 +8,9 @@ const ORIGIN = 'https://localhost:8788';
+ const WRITE = { Origin: ORIGIN, 'X-PP-Request': '1', 'Content-Type': 'application/json' };
+ 
+ const call = (path: string, init?: RequestInit) => exports.default.fetch(ORIGIN + path, init);
+-const post = (body: BodyInit, headers: Record<string, string> = WRITE) =>
+-  call('/api/login', { method: 'POST', headers, body });
++// Saves are not written yet, so 501 shows that a request passed every check.
++const put = (body: BodyInit, headers: Record<string, string> = WRITE) =>
++  call('/api/save', { method: 'PUT', headers, body });
+ 
+ async function expectError(response: Response, status: number, code: string) {
+   expect(response.status).toBe(status);
+@@ -44,8 +45,8 @@ describe('routing', () => {
+   });
+ 
+   it('answers 501 for endpoints that are not written yet', async () => {
+-    await expectError(await call('/api/session'), 501, 'not_implemented');
+-    await expectError(await post('{}'), 501, 'not_implemented');
++    await expectError(await call('/api/save'), 501, 'not_implemented');
++    await expectError(await put('{}'), 501, 'not_implemented');
+   });
+ });
+ 
+@@ -57,33 +58,33 @@ describe('write requests', () => {
+     ['the null Origin', { ...WRITE, Origin: 'null' }],
+     ['no X-PP-Request', { Origin: ORIGIN, 'Content-Type': 'application/json' }],
+   ])('refuses %s', async (_, headers) => {
+-    await expectError(await post('{}', headers), 403, 'forbidden');
++    await expectError(await put('{}', headers), 403, 'forbidden');
+   });
+ 
+   it('refuses every write when no origin is configured', async () => {
+     const request = new Request(ORIGIN + '/api/login', { method: 'POST', headers: WRITE, body: '{}' });
+-    await expectError(await worker.fetch(request, { DB: env.DB }), 403, 'forbidden');
++    await expectError(await worker.fetch(request, { ...env, ALLOWED_ORIGIN: undefined }), 403, 'forbidden');
+   });
+ 
+   it('accepts only JSON', async () => {
+     for (const type of ['text/plain', 'application/x-www-form-urlencoded', 'application/jsonp']) {
+-      await expectError(await post('{}', { ...WRITE, 'Content-Type': type }), 415, 'unsupported_type');
++      await expectError(await put('{}', { ...WRITE, 'Content-Type': type }), 415, 'unsupported_type');
+     }
+     const withCharset = { ...WRITE, 'Content-Type': 'Application/JSON; charset=utf-8' };
+-    await expectError(await post('{}', withCharset), 501, 'not_implemented');
++    await expectError(await put('{}', withCharset), 501, 'not_implemented');
+   });
+ 
+   it('refuses a body that is not a JSON object', async () => {
+     for (const body of ['', '{', 'null', '[]', '"text"', '7', new Uint8Array([0x7b, 0xff, 0x7d])]) {
+-      await expectError(await post(body), 400, 'invalid_request');
++      await expectError(await put(body), 400, 'invalid_request');
+     }
+   });
+ 
+   it('allows a body of exactly the limit and no more', async () => {
+     const body = (bytes: number) => JSON.stringify({ a: 'x'.repeat(bytes - 8) });
+     expect(body(MAX_BODY_BYTES).length).toBe(MAX_BODY_BYTES);
+-    await expectError(await post(body(MAX_BODY_BYTES)), 501, 'not_implemented');
+-    await expectError(await post(body(MAX_BODY_BYTES + 1)), 413, 'too_large');
++    await expectError(await put(body(MAX_BODY_BYTES)), 501, 'not_implemented');
++    await expectError(await put(body(MAX_BODY_BYTES + 1)), 413, 'too_large');
+   });
+ 
+   it('counts the bytes of a body sent without a length', async () => {
+@@ -117,7 +118,7 @@ describe('failures', () => {
+   it('reports an unreachable database as unavailable', async () => {
+     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+     const DB = { prepare: () => { throw new Error('D1 is down'); } } as unknown as D1Database;
+-    const response = await worker.fetch(new Request(ORIGIN + '/api/health'), { DB });
++    const response = await worker.fetch(new Request(ORIGIN + '/api/health'), { ...env, DB });
+     await expectError(response, 503, 'unavailable');
+     log.mockRestore();
+   });
+diff --git a/backend/wrangler.jsonc b/backend/wrangler.jsonc
+index 54980aa..8ee4d74 100644
+--- a/backend/wrangler.jsonc
++++ b/backend/wrangler.jsonc
+@@ -13,6 +13,10 @@
+   "preview_urls": false,
+   "observability": { "enabled": true },
+ 
++  // AuthGuard runs scrypt and holds the rate limits (src/guard.ts).
++  "durable_objects": { "bindings": [{ "name": "GUARD", "class_name": "AuthGuard" }] },
++  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AuthGuard"] }],
++
+   // Local development. `wrangler pages dev` serves the game at this address.
+   "vars": { "ALLOWED_ORIGIN": "https://localhost:8788" },
+   "d1_databases": [
+@@ -23,6 +27,7 @@
+   "env": {
+     "preview": {
+       "name": "paper-panda-api-preview",
++      "durable_objects": { "bindings": [{ "name": "GUARD", "class_name": "AuthGuard" }] },
+       "vars": { "ALLOWED_ORIGIN": "" },
+       "d1_databases": [
+         { "binding": "DB", "database_name": "paper-panda-preview", "database_id": "", "migrations_dir": "migrations" }
+@@ -30,6 +35,7 @@
+     },
+     "production": {
+       "name": "paper-panda-api",
++      "durable_objects": { "bindings": [{ "name": "GUARD", "class_name": "AuthGuard" }] },
+       "vars": { "ALLOWED_ORIGIN": "" },
+       "d1_databases": [
+         { "binding": "DB", "database_name": "paper-panda", "database_id": "", "migrations_dir": "migrations" }
+diff --git a/docs/accounts/API.md b/docs/accounts/API.md
+index 3ad6b57..fd21e9e 100644
+--- a/docs/accounts/API.md
++++ b/docs/accounts/API.md
+@@ -1,7 +1,7 @@
+ # Account API
+ 
+-Status: routing, request checks and `GET /api/health` exist. The other endpoints run those checks and
+-then answer 501 `not_implemented`, until Phase 3 (accounts) and Phase 6 (saves).
++Status: health, register, login, session and logout work. `/api/save` runs the request checks and
++then answers 501 `not_implemented`, until Phase 6.
+ 
+ Same origin as the game, under `/api`. JSON in and out. Every response has `Cache-Control: no-store`.
+ 
+@@ -69,8 +69,21 @@ Same body. 200, a new session cookie, same response as register. Errors: 400, 40
+ 
+ ### `POST /api/logout`
+ 
+-204 and the cookie cleared. Also 204 if the session had already ended. Errors: 403, 409
+-`session_changed` (someone else's session: nothing is revoked).
++Body `{}`. 204 and the cookie cleared. Also 204 if the session had already ended. Errors: 403, 409
++`session_changed` (the tag is missing or belongs to another session: nothing is revoked).
++
++### Limits
++
++Counted for each client address (IPv6 by /64). A 429 carries `Retry-After`.
++
++| What | Limit |
++|---|---|
++| Failed logins, one username | 5 in 15 minutes; a 2 s pause after the third and 4 s after the fourth |
++| Failed logins, all usernames | 30 in 15 minutes |
++| Attempts to register, with valid fields | 5 in an hour |
++
++A login with a name or password that breaks the rules gets 401 without being counted, since no
++account can have it.
+ 
+ ### `GET /api/save`
+ 
+diff --git a/docs/accounts/ARCHITECTURE.md b/docs/accounts/ARCHITECTURE.md
+index e2a9159..30ad0f7 100644
+--- a/docs/accounts/ARCHITECTURE.md
++++ b/docs/accounts/ARCHITECTURE.md
+@@ -1,6 +1,7 @@
+ # Accounts, login and cloud save: architecture
+ 
+-Status: the backend foundation (Phase 2) exists. Accounts, screens and cloud save are still design.
++Status: the backend foundation and accounts (Phases 2 and 3) exist. Screens and cloud save are still
++design.
+ See [ROADMAP.md](ROADMAP.md), [API.md](API.md), [SCHEMA.md](SCHEMA.md) and [SETUP.md](SETUP.md).
+ 
+ Audited on 29 December 2026 at commit `56e9365` (`login-development`, `main`, `hub-development` and
+@@ -98,8 +99,9 @@ Worker that did not exist yet would break the current deployment. The Worker's o
+ `backend/wrangler.jsonc`.
+ 
+ The hashing choice depends on the Durable Object's longer CPU limit working on the Free plan.
+-Cloudflare documents 30 s per request, but this is **not yet proven here**. Phase 2 measures it in
+-production before anything is built on it.
++Phase 2's production probe confirmed that it does (ROADMAP.md, Progress). One Durable Object hashes
++one password at a time, so ten simultaneous requests took about 1.8 s each as seen by the caller.
++Guards are per client address, so only players sharing an address wait for each other.
+ 
+ ## 5. Accounts
+ 
+@@ -116,7 +118,8 @@ production before anything is built on it.
+   cookie's `Max-Age` are refreshed at most daily.
+ - Every login issues a new token. Logout deletes the row.
+ - Local development uses HTTPS (`wrangler --local-protocol https`), because browsers differ on
+-  `Secure` cookies over `http://localhost`. To be confirmed in Phase 3, WebKit included.
++  `Secure` cookies over `http://localhost`. Checked with curl in Phase 3; browsers, WebKit included,
++  are checked when the screens exist (Phase 4).
+ 
+ ## 6. Screens
+ 
+diff --git a/docs/accounts/ROADMAP.md b/docs/accounts/ROADMAP.md
+index 288ddb0..4b94be8 100644
+--- a/docs/accounts/ROADMAP.md
++++ b/docs/accounts/ROADMAP.md
+@@ -19,8 +19,12 @@ phase keeps native and web builds working, adds tests, updates these documents a
+ ## Progress
+ 
+ - Phase 1: done.
+-- Phase 2: code and local tests done. **Not complete** until the scrypt probe has succeeded on the
+-  Free plan in production and been deleted. Phase 3 must not start before that.
++- Phase 2: done. The scrypt probe succeeded on the Free plan in production and was deleted. Times
++  seen by the caller (not CPU time): without hashing, 10 of 10, median 58 ms, slowest 305 ms; hashing
++  one at a time, 30 of 30, median 236 ms, slowest 513 ms; 10 at once, 10 of 10, median 1813 ms,
++  slowest 1821 ms.
++- Phase 3: done in code and local tests. The cookie has been checked over local HTTPS with curl, not
++  yet in a browser.
+ 
+ ## Needed from the repository owner
+ 
+diff --git a/docs/accounts/SETUP.md b/docs/accounts/SETUP.md
+index 258bf56..552f42c 100644
+--- a/docs/accounts/SETUP.md
++++ b/docs/accounts/SETUP.md
+@@ -1,7 +1,11 @@
+ # Account API: development and setup
+ 
+ The API is a Worker in `backend/`. The game reaches it at `/api/` through the Pages Function in
+-`functions/`. Accounts themselves arrive in Phase 3; for now only `/api/health` does any work.
++`functions/`. Accounts work (API.md); saves arrive in Phase 6, and the game's screens in Phase 4.
++
++The Worker includes a Durable Object, `AuthGuard`, which hashes passwords and counts attempts.
++Deploying the Worker creates it from `wrangler.jsonc`; there is nothing to add in the dashboard.
++An already deployed Worker needs deploying again to get accounts.
+ 
+ You need Node.js 22 or newer.
+ 
+@@ -36,6 +40,20 @@ backend/node_modules/.bin/wrangler pages dev dist --service API=paper-panda-api
+ Open <https://localhost:8788/api/health> and accept the self-signed certificate. It should show
+ `{"ok":true}`. The page's binding should be listed as `connected`.
+ 
++### Try an account
++
++With both servers running:
++
++```bash
++curl -k -c cookies.txt https://localhost:8788/api/register \
++  -H 'Origin: https://localhost:8788' -H 'X-PP-Request: 1' -H 'Content-Type: application/json' \
++  -d '{"username":"Panda_1","password":"correct horse battery"}'
++curl -k -b cookies.txt https://localhost:8788/api/session
++```
++
++The first prints the new account; the second prints it again, from the cookie. `cookies.txt` holds a
++live session, so delete it afterwards.
++
+ ## Set up Cloudflare (once)
+ 
+ Do **preview** first. Run these in `backend/`.
+ 

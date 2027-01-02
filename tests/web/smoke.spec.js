@@ -1,10 +1,12 @@
 const { test, expect } = require('@playwright/test');
 const game = require('./game');
+const api = require('./api');
 
 // Every test fails on a console error, an uncaught exception or a failed download.
 let problems;
 
-test.beforeEach(({ page }) => {
+test.beforeEach(async ({ page }) => {
+  await api.signedIn(page); // these are tests of the game behind the login screen
   problems = [];
 
   // Firefox can report this browser-generated error when an old page
@@ -92,9 +94,10 @@ test('keyboard input changes a setting that survives a reload', async ({ page })
 });
 
 test('walks to the boat and starts level 1', async ({ page }) => {
+  await page.clock.install(); // the walk is timed on it
   await game.open(page);
   await game.play(page);
-  await game.startFirstLevel(page);
+  await game.startFirstLevel(page, { onPageClock: true });
   // Starting a level records it as the last one played.
   await expect.poll(async () => (await game.readSave(page))?.progress.lastPlayed || '')
     .not.toBe('');

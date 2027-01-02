@@ -23,6 +23,11 @@ PageScreen& pageScreen() {
     return none;
 }
 
+account::AccountService& accountService() {
+    static account::UnavailableAccountService service; // the desktop game stays offline
+    return service;
+}
+
 int runGame() {
     try {
         Game game;

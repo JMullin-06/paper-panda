@@ -10,6 +10,7 @@ const launchOptions = process.env.PP_CHROMIUM ? { executablePath: process.env.PP
 
 module.exports = defineConfig({
   testDir: '.',
+  testIgnore: 'e2e/**', // playwright.e2e.config.js
   timeout: 120_000,
   expect: { timeout: 15_000 },
   workers: 1, // the game is timed: two at once slow each other down

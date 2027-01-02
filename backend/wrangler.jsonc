@@ -1,0 +1,88 @@
+
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "paper-panda-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "GUARD",
+        "class_name": "AuthGuard"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "AuthGuard"
+      ]
+    }
+  ],
+  "vars": {
+    "ALLOWED_ORIGIN": "https://localhost:8788"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "paper-panda-dev",
+      "database_id": "local",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "env": {
+    "preview": {
+      "name": "paper-panda-api-preview",
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "GUARD",
+            "class_name": "AuthGuard"
+          }
+        ]
+      },
+      "vars": {
+        "ALLOWED_ORIGIN": ""
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "paper-panda-preview",
+          "database_id": "",
+          "migrations_dir": "migrations"
+        }
+      ]
+    },
+    "production": {
+      "name": "paper-panda-api",
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "GUARD",
+            "class_name": "AuthGuard"
+          }
+        ]
+      },
+      "vars": {
+        "ALLOWED_ORIGIN": ""
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "paper-panda",
+          "database_id": "",
+          "migrations_dir": "migrations"
+        }
+      ]
+    }
+  }
+}

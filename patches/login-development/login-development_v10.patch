@@ -1,0 +1,57 @@
+diff --git a/backend/src/guard.ts b/backend/src/guard.ts
+index 0ee7b21..7ab5f9b 100644
+--- a/backend/src/guard.ts
++++ b/backend/src/guard.ts
+@@ -27,10 +27,6 @@ export class AuthGuard extends DurableObject<Env> {
+   // object, and so the count, alive.
+   private writes: number[] = [];
+ 
+-  constructor(ctx: DurableObjectState, env: Env) {
+-    super(ctx, env);
+-    ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS hits (key TEXT NOT NULL, at INTEGER NOT NULL, expires INTEGER NOT NULL)');
+-  }
+ 
+   async login(usernameKey: string, password: string, credential: Credential | null, now: number): Promise<LoginResult> {
+     this.forget(now);
+@@ -92,7 +88,10 @@ export class AuthGuard extends DurableObject<Env> {
+     this.ctx.storage.sql.exec('INSERT INTO hits VALUES (?, ?, ?)', key, now, now + window);
+   }
+ 
++  // Every path that uses the table comes through here first. It is made here and not in the
++  // constructor because alarm() drops it while the object may stay in memory.
+   private forget(now: number): void {
++    this.ctx.storage.sql.exec('CREATE TABLE IF NOT EXISTS hits (key TEXT NOT NULL, at INTEGER NOT NULL, expires INTEGER NOT NULL)');
+     this.ctx.storage.sql.exec('DELETE FROM hits WHERE expires <= ?', now);
+   }
+ 
+diff --git a/backend/test/accounts.test.ts b/backend/test/accounts.test.ts
+index 945905b..b9ab362 100644
+--- a/backend/test/accounts.test.ts
++++ b/backend/test/accounts.test.ts
+@@ -7,7 +7,8 @@ import { ABSOLUTE_SECONDS, COOKIE, IDLE_SECONDS } from '../src/session';
+ 
+ const ORIGIN = 'https://localhost:8788';
+ const PASSWORD = 'correct horse battery';
+-const START = Date.UTC(2027, 0, 1);
++// Far ahead of the real clock: a Durable Object alarm set for a past time fires on its own.
++const START = Date.UTC(2100, 0, 1);
+ const DAY = 86_400;
+ 
+ let address = 0;
+@@ -138,6 +139,15 @@ describe('register', () => {
+     await expectError(await send('POST', '/api/register', { body }), 400, 'invalid_request');
+   });
+ 
++  it('still works on a guard that has just cleared its storage', async () => {
++    expect((await register('Panda_1')).status).toBe(201);
++    wait(3600);
++    const guard = env.GUARD.get(env.GUARD.idFromName(addressKey(ip)));
++    await runDurableObjectAlarm(guard); // nothing left to keep, so everything is deleted
++    expect((await login('Panda_1')).status).toBe(200);
++    expect((await register('Panda_2')).status).toBe(201);
++  });
++
+   it('allows five attempts an hour from one address', async () => {
+     for (let i = 0; i < 5; i++) expect((await register(`player${i}`)).status).toBe(201);
+     const refused = await register('player5');
+     

@@ -178,6 +178,32 @@ jobs:
       - name: Confirm no test code was built
         run: test ! -e build/tests
 
+  backend:
+    name: account API
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install
+        run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      # Runs in workerd, with a throwaway local database. Needs no Cloudflare account.
+      - name: Test
+        run: npm test
+
+      - name: Check that the Worker builds
+        run: npx wrangler deploy --dry-run --outdir /tmp/api-build
+
   web-build:
     name: web build
     runs-on: ubuntu-24.04
@@ -264,6 +290,16 @@ jobs:
         run: npx playwright test --project=chromium
         env:
           PP_WEB_DIR: ${{ github.workspace }}/dist
+
+      # The same build against the real account API, run locally.
+      - name: End-to-end test
+        run: |
+          (cd ../../backend && npm ci)
+          if [ "${{ matrix.browser }}" = chromium ]; then
+            npx playwright test -c playwright.e2e.config.js --project=chromium
+          else
+            xvfb-run -a npx playwright test -c playwright.e2e.config.js --project=${{ matrix.browser }} --headed
+          fi
 
       - uses: actions/upload-artifact@v4
         if: failure()

@@ -90,3 +90,36 @@ dl div { display: flex; gap: 6px; }
 dt { font-weight: 600; }
 dd { margin: 0; }
 #controls p { margin: 0; }
+
+/* --- the login form (web/accounts.js), laid over the game's 640x360 picture ------------- */
+#account { position: absolute; width: 640px; height: 360px; transform-origin: 0 0; pointer-events: none; }
+#account label, #account input, #account button {
+  position: absolute; box-sizing: border-box; margin: 0; pointer-events: auto;
+  font: 10px/1.2 ui-monospace, Menlo, Consolas, monospace; color: #281e14;
+}
+#account input { height: 22px; padding: 2px 6px; font-size: 11px; background: #fffaf0; border: 1px solid #5a4632; border-radius: 2px; }
+#account input:read-only { background: #e8dfc8; }
+#account button { font-weight: bold; background: #f0d27a; border: 1px solid #5a4632; border-radius: 3px; cursor: pointer; box-shadow: 0 2px 0 #5a4632; }
+#account button:disabled { opacity: 0.6; cursor: default; }
+#account :focus-visible { outline: 2px solid #9a2824; outline-offset: 1px; }
+#account .account-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+
+.account-login label, .account-login input, .account-login .account-submit { left: 110px; width: 220px; }
+.account-login label.account-username { top: 116px; }
+.account-login input.account-username { top: 130px; }
+.account-login label.account-password { top: 170px; }
+.account-login input.account-password { top: 184px; }
+.account-login .account-submit { top: 232px; height: 26px; }
+#account .account-login .account-switch { left: 400px; top: 232px; width: 130px; height: 26px; background: #b8433a; color: #fff6e4; }
+
+.account-status .account-submit { left: 250px; top: 240px; width: 140px; height: 26px; }
+
+.account-register label, .account-register input, .account-register button { left: 200px; width: 240px; }
+.account-register label.account-username { top: 108px; }
+.account-register input.account-username { top: 121px; }
+.account-register label.account-password { top: 151px; }
+.account-register input.account-password { top: 164px; }
+.account-register label.account-confirm { top: 194px; }
+.account-register input.account-confirm { top: 207px; }
+.account-register .account-submit { top: 244px; height: 26px; }
+.account-register .account-switch { top: 280px; height: 22px; }

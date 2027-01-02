@@ -1,0 +1,774 @@
+diff --git a/docs/accounts/ARCHITECTURE.md b/docs/accounts/ARCHITECTURE.md
+index c8056ae..caac483 100644
+--- a/docs/accounts/ARCHITECTURE.md
++++ b/docs/accounts/ARCHITECTURE.md
+@@ -219,6 +219,7 @@ Rules that stop an empty save winning:
+ 
+ Confirm, stop gameplay and new saves, flush, `POST /api/logout`, clear memory, show login.
+ 
++- The entry is the last row of both pause menus, only with accounts.
+ - Cannot flush: warn. If confirmed, the pending cache stays on this device under that account only.
+ - Cannot reach logout: say so and allow retry. The cookie is still valid, so the game must not
+   pretend the player is logged out.
+diff --git a/docs/accounts/ROADMAP.md b/docs/accounts/ROADMAP.md
+index a75487b..f37fb72 100644
+--- a/docs/accounts/ROADMAP.md
++++ b/docs/accounts/ROADMAP.md
+@@ -43,6 +43,9 @@ phase keeps native and web builds working, adds tests, updates these documents a
+   conflict question, one-time import of the anonymous save after creating an account. Register,
+   upload, browser restart, second browser and stale write were run against the real local backend.
+ 
++- Phase 8: done. Log out from either pause menu, with confirmation, flush, server logout, a warning
++  when progress can't be sent, and a full reset between players.
++
+ ## Needed from the repository owner
+ 
+ | Before | What |
+diff --git a/src/account/AccountService.hpp b/src/account/AccountService.hpp
+index b264df9..4bcf563 100644
+--- a/src/account/AccountService.hpp
++++ b/src/account/AccountService.hpp
+@@ -30,7 +30,8 @@ enum class Outcome {
+     NoSession, // nobody is logged in here, or the login has run out
+     OtherTab,
+     Unreachable,
+-    Failed
++    Failed,
++    LoggedOut // answering logOut()
+ };
+ 
+ struct Result {
+@@ -85,6 +86,7 @@ class AccountService {
+     virtual void checkSession() = 0;    // is this browser still logged in?
+     virtual void submit(Form form) = 0; // send what is typed
+     virtual std::optional<Result> takeResult() = 0;
++    virtual void logOut() = 0; // answered through takeResult()
+     virtual void fetchSave(int request) = 0;
+     virtual void putSave(const Upload& upload) = 0;
+     virtual std::optional<CloudResult> takeCloudResult() = 0;
+@@ -105,6 +107,7 @@ class UnavailableAccountService final : public AccountService {
+     std::optional<Result> takeResult() override {
+         return std::nullopt;
+     }
++    void logOut() override {}
+     void fetchSave(int) override {}
+     void putSave(const Upload&) override {}
+     std::optional<CloudResult> takeCloudResult() override {
+diff --git a/src/account/CloudSync.cpp b/src/account/CloudSync.cpp
+index 8152a2e..2c0e974 100644
+--- a/src/account/CloudSync.cpp
++++ b/src/account/CloudSync.cpp
+@@ -63,6 +63,7 @@ bool CloudSync::begin(const std::string& accountId) {
+     if (!isUuid(accountId))
+         return false;
+     folder_ = root_ / accountId;
++    flushing_ = false;
+     base_ = revision_ = 0;
+     pending_ = replace_ = stale_ = urgent_ = offline_ = rejected_ = cloudProgress_ = false;
+     sent_.reset();
+@@ -132,10 +133,28 @@ void CloudSync::update(float dt) {
+         return;
+     if (stale_)
+         fetch();
+-    else if (pending_ && (sent_ || urgent_ || sinceSend_ >= kInterval))
++    else if (pending_ && (sent_ || urgent_ || flushing_ || sinceSend_ >= kInterval))
+         put(false);
+ }
+ 
++void CloudSync::flush() {
++    flushing_ = true;
++    offline_ = rejected_ = false; // so that a new failure can be seen
++    wait_ = delay_ = 0.f;
++}
++
++void CloudSync::forget() {
++    if (folder_.empty())
++        return;
++    std::error_code ec;
++    std::filesystem::remove_all(folder_, ec);
++    if (storage_ && storage_->readable())
++        storage_->commit();
++    folder_.clear();
++    waiting_ = Waiting::Nothing;
++    phase_ = Phase::Idle;
++}
++
+ void CloudSync::hidden() {
+     if (phase_ == Phase::Ready && waiting_ == Waiting::Nothing && !stale_ && pending_)
+         put(true);
+diff --git a/src/account/CloudSync.hpp b/src/account/CloudSync.hpp
+index 50a73dc..783fefb 100644
+--- a/src/account/CloudSync.hpp
++++ b/src/account/CloudSync.hpp
+@@ -53,6 +53,11 @@ class CloudSync {
+     void keepCloud();
+     void keepDevice();
+ 
++    void flush();  // send what is left now, ignoring the gap between uploads
++    bool stuck() const { // flush() can't finish without the player or the network
++        return offline_ || rejected_ || phase_ != Phase::Ready;
++    }
++    void forget(); // delete this account's copy from the browser
+     bool offline() const {
+         return offline_;
+     }
+@@ -101,6 +106,7 @@ class CloudSync {
+     bool cloudProgress_ = false;
+     std::string milestones_;
+     bool urgent_ = false;
++    bool flushing_ = false;
+     bool offline_ = false;
+     bool rejected_ = false;
+     float sinceSend_ = kInterval;
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index 9fe24d4..b386c02 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -255,6 +255,18 @@ void Game::updateCloudPage() {
+   } else if (state_ == State::SaveConflict) {
+     if (first) sync_->keepCloud();
+     else sync_->keepDevice();
++  } else if (state_ == State::LogOut) {
++    if (logOutStep_ == LogOutStep::NotSaved) {
++      if (first) {
++        stayLoggedIn();
++      } else {
++        showLogOutStep(LogOutStep::Asking);
++      }
++    } else if (first) {
++      showLogOutStep(LogOutStep::Asking);
++    } else {
++      stayLoggedIn();
++    }
+   } else {
+     const SaveData data = first ? SaveFile{anonymousSave_, &storage_}.load().data : *fresh_;
+     fresh_.reset();
+@@ -263,13 +275,97 @@ void Game::updateCloudPage() {
+   }
+ }
+ 
++void Game::startLogOut() {
++  if (saveDirty_) saveGame();
++  sync_->flush();
++  showLogOutStep(LogOutStep::Saving);
++}
++
++void Game::showLogOutStep(LogOutStep step) {
++  logOutStep_ = step;
++  state_ = State::LogOut;
++  switch (step) {
++    case LogOutStep::Saving: cloudPage_ = {"Logging out", "Saving your progress...", {}}; break;
++    case LogOutStep::NotSaved:
++      cloudPage_ = {"Not saved yet",
++                    "Your latest progress can't reach your account. It will stay in this browser.",
++                    {"Stay logged in", "Log out anyway"}};
++      break;
++    case LogOutStep::Asking:
++      cloudPage_ = {"Logging out", "One moment...", {}};
++      accounts_.takeResult();  // nothing old may answer for this
++      accounts_.logOut();
++      break;
++    case LogOutStep::Failed:
++      cloudPage_ = {"Still logged in", "The server can't be reached, so you have not been logged out.",
++                    {"Try again", "Stay logged in"}};
++      break;
++  }
++  std::vector<MenuItem> items;
++  for (const std::string& label : cloudPage_.buttons) items.push_back({label, "", true});
++  menu_.setItems(std::move(items));
++  nav_.reset();
++}
++
++void Game::updateLogOut(float dt) {
++  if (logOutStep_ == LogOutStep::Saving || logOutStep_ == LogOutStep::NotSaved) {
++    sync_->update(dt);
++    if (sync_->phase() == account::CloudSync::Phase::SignedOut) {
++      leaveSession("");  // the login had already ended; the local copy is kept
++      return;
++    }
++    if (sync_->allSent()) {
++      showLogOutStep(LogOutStep::Asking);
++    } else if (logOutStep_ == LogOutStep::Saving && sync_->stuck()) {
++      showLogOutStep(LogOutStep::NotSaved);
++    }
++  } else if (logOutStep_ == LogOutStep::Asking) {
++    if (const std::optional<account::Result> result = accounts_.takeResult()) {
++      if (result->outcome != account::Outcome::LoggedOut) {
++        showLogOutStep(LogOutStep::Failed);
++        return;
++      }
++      if (sync_->allSent()) sync_->forget();  // otherwise kept, for this account only
++      leaveSession("");
++      return;
++    }
++  }
++  updateCloudPage();
++}
++
++void Game::stayLoggedIn() {
++  if (session_) {
++    openPause(screens::PauseAction::LogOut);
++  } else {
++    enterHub();
++  }
++}
++
+ void Game::leaveSession(const std::string& notice) {
+   if (playing_ && saveDirty_) saveGame();  // kept for when this account is back
+   playing_ = saveDirty_ = false;
+   session_.reset();
+   backdrop_.reset();
++  // Nothing of this player may show in the next one's game.
+   progress_ = ProgressState{};
++  settings_ = Settings{};
++  input_.resetToDefaults();
++  applyCosmetic();
++  applySettings();
++  clock_ = hub::TimeOfDay{};
++  hub_ = std::make_unique<hub::HubSession>(*renderer_, kHubMapPath);
++  worldIndex_ = 0;
++  levelNumber_ = 1;
++  invTab_ = screens::InvTab::Melee;
++  shopSection_ = screens::ShopSection::Skins;
++  mapFromInventory_ = false;
++  mapReveal_ = screens::MapReveal{};
+   mapPiecesSeen_.clear();
++  hubPress_.reset();
++  menuMessage_.clear();
++  toastMessage_.clear();
++  cloudPage_ = {};
++  menu_.setItems({});
+   fresh_.reset();
+   capturing_ = justRegistered_ = offlineTold_ = false;
+   toastTime_ = messageTime_ = 0.f;
+@@ -432,7 +528,10 @@ void Game::flush() {
+ }
+ 
+ void Game::openPause(screens::PauseAction focus) {
+-  enterMenu(State::Paused, screens::pauseRow(session_ != nullptr, focus));
++  // Log out is the last row, which pauseRow() does not know about.
++  const bool logOut = focus == screens::PauseAction::LogOut;
++  const int last = static_cast<int>(screens::pauseEntriesFor(session_ != nullptr, sync_ != nullptr).size()) - 1;
++  enterMenu(State::Paused, logOut ? last : screens::pauseRow(session_ != nullptr, focus));
+ }
+ 
+ void Game::resume() {
+@@ -450,6 +549,7 @@ void Game::activatePause(screens::PauseAction action) {
+     case PauseAction::Inventory: openInventoryTab(screens::InvTab::Melee); break;
+     case PauseAction::Settings: enterMenu(State::Settings); break;
+     case PauseAction::ReturnToHub: enterHub(); break;
++    case PauseAction::LogOut: enterMenu(State::ConfirmLogOut, screens::kLogOutCancel); break;
+     case PauseAction::Quit: running_ = false; break;  // shutdown() saves on the way out
+   }
+ }
+@@ -679,7 +779,7 @@ void Game::enterMenu(State menuState, int selected) {
+   std::vector<MenuItem> items;
+   switch (menuState) {
+     case State::Paused:
+-      items = screens::pauseItems(session_ != nullptr);
++      items = screens::pauseItems(session_ != nullptr, sync_ != nullptr);
+       break;
+     case State::Inventory:
+       items = screens::inventoryMenu(invTab_, inventoryData());
+@@ -697,6 +797,9 @@ void Game::enterMenu(State menuState, int selected) {
+     case State::ConfirmNew:
+       items = screens::newGameItems();
+       break;
++    case State::ConfirmLogOut:
++      items = screens::logOutItems();
++      break;
+     case State::Colosseum:
+     case State::Ancient:
+       items = {{"Leave", "", true}};
+@@ -757,6 +860,14 @@ void Game::updateMenu() {
+   const bool confirm = nav.activated;
+ 
+   switch (state_) {
++    case State::ConfirmLogOut:
++      if (back || (confirm && menu_.selected() == screens::kLogOutCancel)) {
++        openPause(screens::PauseAction::LogOut);
++      } else if (confirm) {
++        startLogOut();
++      }
++      break;
++
+     case State::ConfirmNew:
+       if (back || (confirm && menu_.selected() == screens::kNewGameCancel)) {
+         openPause(screens::PauseAction::NewGame);
+@@ -791,7 +902,7 @@ void Game::updateMenu() {
+       if (back) {
+         resume();
+       } else if (confirm) {
+-        const auto entries = screens::pauseEntries(session_ != nullptr);
++        const auto entries = screens::pauseEntriesFor(session_ != nullptr, sync_ != nullptr);
+         activatePause(entries[static_cast<std::size_t>(menu_.selected())].action);
+       }
+       break;
+@@ -936,6 +1047,7 @@ MenuFrame Game::menuFrame() const {
+   frame.height = kLogicalH;
+   if (isPanel(state_)) frame.style = MenuStyle::Panel;
+   if (state_ == State::ConfirmNew) frame.header = screens::newGameWarning();
++  if (state_ == State::ConfirmLogOut) frame.header = screens::logOutWarning();
+   if (state_ == State::Colosseum) {
+     frame.header = screens::colosseumLines(screens::colosseumOpen(progress_, worlds_));
+   }
+@@ -958,6 +1070,7 @@ ThemeId Game::themeId() const {
+     case State::Dead:
+     case State::Paused:
+     case State::ConfirmNew:
++    case State::ConfirmLogOut:
+     case State::Settings:
+     case State::Controls: return ThemeId::Hub;
+     case State::Map: return mapFromInventory_ ? ThemeId::Hub : ThemeId::Boat;
+@@ -1205,8 +1318,12 @@ void Game::update(float dt) {
+   if (isAccount(state_)) {  // before the timers: a notice about the save waits for the HUB
+     if (isCloud(state_)) {
+       updateAudio();
+-      updateSync(dt);
+-      if (isCloud(state_)) updateCloudPage();
++      if (state_ == State::LogOut) {
++        updateLogOut(dt);
++      } else {
++        updateSync(dt);
++        if (isCloud(state_)) updateCloudPage();
++      }
+     } else {
+       updateAccount(dt);
+     }
+@@ -1633,6 +1750,9 @@ void Game::renderPanel(Renderer& r) {
+   if (state_ == State::ConfirmNew) {
+     title = "NEW GAME?";
+     footer = backKey() + ": cancel";
++  } else if (state_ == State::ConfirmLogOut) {
++    title = "LOG OUT?";
++    footer = backKey() + ": cancel";
+   } else if (state_ == State::Colosseum || state_ == State::Ancient) {
+     title = state_ == State::Colosseum ? screens::kColosseumTitle : screens::kAncientShrineTitle;
+     footer = "Enter, click or " + backKey() + ": leave";
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index 7cc8bf9..196db46 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -102,10 +102,13 @@ class Game {
+         // Signed in, but the save is in question. No world runs.
+         CloudLoad,    // fetching it, or unable to
+         SaveConflict, // this device and the account have both moved on; also during play
+-        ImportSave    // a new account, and this browser holds an anonymous save
++        ImportSave,   // a new account, and this browser holds an anonymous save
++        LogOut,       // sending the last changes, then ending the session
++        ConfirmLogOut // a small menu like ConfirmNew
+     };
+     static bool isCloud(State s) {
+-        return s == State::CloudLoad || s == State::SaveConflict || s == State::ImportSave;
++        return s == State::CloudLoad || s == State::SaveConflict || s == State::ImportSave ||
++               s == State::LogOut;
+     }
+     static bool isAccount(State s) {
+         return s == State::SessionCheck || s == State::Login || s == State::Register || isCloud(s);
+@@ -117,7 +120,7 @@ class Game {
+     }
+     // Small menus drawn over the world.
+     static bool isPanel(State s) {
+-        return s == State::Paused || s == State::ConfirmNew || s == State::Colosseum || s == State::Ancient;
++        return s == State::Paused || s == State::ConfirmNew || s == State::ConfirmLogOut || s == State::Colosseum || s == State::Ancient;
+     }
+     static bool isMenu(State s) {
+         return static_cast<int>(s) <= static_cast<int>(State::Shop);
+@@ -162,6 +165,13 @@ class Game {
+     void showCloudPage(State state);
+     void updateCloudPage();
+     void leaveSession(const std::string& notice);
++    // Logging out: flush, then ask the server, then forget everything.
++    enum class LogOutStep { Saving, NotSaved, Asking, Failed };
++    void startLogOut();
++    void showLogOutStep(LogOutStep step);
++    void updateLogOut(float dt);
++    void stayLoggedIn();
++    LogOutStep logOutStep_ = LogOutStep::Saving;
+     bool hasProgress(const ProgressState& progress) const;
+     void applySave(const SaveData& data);
+     void enterHub();
+diff --git a/src/platform/PlatformWeb.cpp b/src/platform/PlatformWeb.cpp
+index 0abd4c6..b835cb0 100644
+--- a/src/platform/PlatformWeb.cpp
++++ b/src/platform/PlatformWeb.cpp
+@@ -62,6 +62,7 @@ EM_JS(void, accountCheckSession, (), { Module['ppAccounts'].checkSession(); });
+ EM_JS(void, accountSubmit, (int form), { Module['ppAccounts'].submit(form); });
+ EM_JS(char*, accountTakeAction, (), { return stringToNewUTF8(Module['ppAccounts'].takeAction()); });
+ EM_JS(char*, accountTakeResult, (), { return stringToNewUTF8(Module['ppAccounts'].takeResult()); });
++EM_JS(void, accountLogOut, (), { Module['ppAccounts'].logOut(); });
+ EM_JS(void, accountFetchSave, (int request), { Module['ppAccounts'].fetchSave(request); });
+ EM_JS(void, accountPutSave, (int request, double base, const char* id, int replace, const char* data, int keepalive), {
+     Module['ppAccounts'].putSave(request, base, UTF8ToString(id), !!replace, UTF8ToString(data), !!keepalive);
+@@ -108,9 +109,11 @@ class BrowserAccounts : public account::AccountService {
+                                 : name == "noSession"       ? Outcome::NoSession
+                                 : name == "otherTab"        ? Outcome::OtherTab
+                                 : name == "unreachable"     ? Outcome::Unreachable
++                                : name == "loggedOut"       ? Outcome::LoggedOut
+                                                             : Outcome::Failed;
+         return account::Result{outcome, data->at("retryAfter"), data->at("username"), data->at("accountId")};
+     }
++    void logOut() override { accountLogOut(); }
+     void fetchSave(int request) override { accountFetchSave(request); }
+     void putSave(const account::Upload& u) override {
+         accountPutSave(u.request, static_cast<double>(u.baseRevision), u.mutationId.c_str(), u.replace ? 1 : 0,
+diff --git a/src/ui/screens/AccountScreen.cpp b/src/ui/screens/AccountScreen.cpp
+index f58fb59..b11e4f7 100644
+--- a/src/ui/screens/AccountScreen.cpp
++++ b/src/ui/screens/AccountScreen.cpp
+@@ -133,6 +133,7 @@ void AccountScreen::finish(const account::Result& result) {
+     case Outcome::Unreachable:
+         error_ = "Can't reach the server. Try again";
+         break;
++    case Outcome::LoggedOut:
+     case Outcome::NoSession: // only a session check gets these two
+     case Outcome::OtherTab:
+     case Outcome::Failed:
+diff --git a/src/ui/screens/PauseScreen.cpp b/src/ui/screens/PauseScreen.cpp
+index 7c07d47..3158060 100644
+--- a/src/ui/screens/PauseScreen.cpp
++++ b/src/ui/screens/PauseScreen.cpp
+@@ -4,19 +4,22 @@
+ 
+ namespace pp::screens {
+ 
+-std::vector<PauseEntry> pauseEntries(bool inLevel, bool canQuit) {
++std::vector<PauseEntry> pauseEntries(bool inLevel, bool canQuit, bool canLogOut) {
++    std::vector<PauseEntry> entries;
+     if (inLevel) {
+-        return {{PauseAction::Resume, "Resume"},
+-                {PauseAction::Restart, "Restart from checkpoint"},
+-                {PauseAction::Inventory, "Inventory"},
+-                {PauseAction::Settings, "Settings"},
+-                {PauseAction::ReturnToHub, "Return to HUB"}};
++        entries = {{PauseAction::Resume, "Resume"},
++                   {PauseAction::Restart, "Restart from checkpoint"},
++                   {PauseAction::Inventory, "Inventory"},
++                   {PauseAction::Settings, "Settings"},
++                   {PauseAction::ReturnToHub, "Return to HUB"}};
++    } else {
++        entries = {{PauseAction::Resume, "Continue"},
++                   {PauseAction::NewGame, "New Game"},
++                   {PauseAction::Inventory, "Inventory"},
++                   {PauseAction::Settings, "Settings"}};
++        if (canQuit) entries.push_back({PauseAction::Quit, "Quit"});
+     }
+-    std::vector<PauseEntry> entries = {{PauseAction::Resume, "Continue"},
+-                                       {PauseAction::NewGame, "New Game"},
+-                                       {PauseAction::Inventory, "Inventory"},
+-                                       {PauseAction::Settings, "Settings"}};
+-    if (canQuit) entries.push_back({PauseAction::Quit, "Quit"});
++    if (canLogOut) entries.push_back({PauseAction::LogOut, "Log out"});
+     return entries;
+ }
+ 
+@@ -24,9 +27,13 @@ std::vector<PauseEntry> pauseEntries(bool inLevel) {
+     return pauseEntries(inLevel, platform::canQuit());
+ }
+ 
+-std::vector<MenuItem> pauseItems(bool inLevel) {
++std::vector<PauseEntry> pauseEntriesFor(bool inLevel, bool canLogOut) {
++    return pauseEntries(inLevel, platform::canQuit(), canLogOut);
++}
++
++std::vector<MenuItem> pauseItems(bool inLevel, bool canLogOut) {
+     std::vector<MenuItem> rows;
+-    for (const PauseEntry& e : pauseEntries(inLevel))
++    for (const PauseEntry& e : pauseEntriesFor(inLevel, canLogOut))
+         rows.push_back({e.label, "", true});
+     return rows;
+ }
+@@ -40,6 +47,14 @@ int pauseRow(bool inLevel, PauseAction action) {
+     return 0;
+ }
+ 
++std::vector<MenuItem> logOutItems() {
++    return {{"Cancel", "", true}, {"Log out", "", true}};
++}
++
++std::vector<std::string> logOutWarning() {
++    return {"Log out of this account?", "Your progress is saved first."};
++}
++
+ std::vector<MenuItem> newGameItems() {
+     return {{"Cancel", "", true}, {"Confirm", "", true}};
+ }
+diff --git a/src/ui/screens/PauseScreen.hpp b/src/ui/screens/PauseScreen.hpp
+index 6a7413a..4d23df4 100644
+--- a/src/ui/screens/PauseScreen.hpp
++++ b/src/ui/screens/PauseScreen.hpp
+@@ -14,7 +14,8 @@ enum class PauseAction {
+     Inventory,
+     Settings,
+     ReturnToHub,
+-    Quit
++    Quit,
++    LogOut // only with accounts
+ };
+ 
+ struct PauseEntry {
+@@ -23,9 +24,10 @@ struct PauseEntry {
+ };
+ 
+ // The second form says whether to offer Quit; the first asks the platform.
+-std::vector<PauseEntry> pauseEntries(bool inLevel, bool canQuit);
++std::vector<PauseEntry> pauseEntries(bool inLevel, bool canQuit, bool canLogOut = false);
+ std::vector<PauseEntry> pauseEntries(bool inLevel);
+-std::vector<MenuItem> pauseItems(bool inLevel);
++std::vector<PauseEntry> pauseEntriesFor(bool inLevel, bool canLogOut); // asks the platform about Quit
++std::vector<MenuItem> pauseItems(bool inLevel, bool canLogOut = false);
+ // The row holding `action`, so returning from a sub-screen lands where you left (0 if absent).
+ int pauseRow(bool inLevel, PauseAction action);
+ 
+@@ -33,4 +35,8 @@ enum NewGameRow { kNewGameCancel, kNewGameConfirm };
+ std::vector<MenuItem> newGameItems();
+ std::vector<std::string> newGameWarning();
+ 
++enum LogOutRow { kLogOutCancel, kLogOutConfirm };
++std::vector<MenuItem> logOutItems();
++std::vector<std::string> logOutWarning();
++
+ } // namespace pp::screens
+diff --git a/tests/helpers/FakeAccountService.hpp b/tests/helpers/FakeAccountService.hpp
+index c274af4..bb7747b 100644
+--- a/tests/helpers/FakeAccountService.hpp
++++ b/tests/helpers/FakeAccountService.hpp
+@@ -23,7 +23,7 @@ class FakeAccountService final : public account::AccountService {
+     // The server's saves, with the real one's rules for revisions and repeated writes.
+     struct Save {
+         long long revision = 0;
+-        std::string data, lastMutation, preserved;
++        std::string data{}, lastMutation{}, preserved{};
+     };
+     static constexpr const char* kAccount = "11111111-1111-4111-8111-111111111111";
+     static constexpr const char* kOtherAccount = "22222222-2222-4222-8222-222222222222";
+@@ -52,6 +52,10 @@ class FakeAccountService final : public account::AccountService {
+             cloudResults.push_back(r);
+         held.clear();
+     }
++    int logOuts = 0; // answered with answer(), like a sign-in
++    void logOut() override {
++        ++logOuts;
++    }
+     void fetchSave(int request) override {
+         ++fetches;
+         using Outcome = account::CloudOutcome;
+diff --git a/tests/system/AccountFlowTest.cpp b/tests/system/AccountFlowTest.cpp
+index bbb3be7..abc3845 100644
+--- a/tests/system/AccountFlowTest.cpp
++++ b/tests/system/AccountFlowTest.cpp
+@@ -329,3 +329,128 @@ TEST_F(CloudFlow, LoggingInNeverOffersTheAnonymousSave) {
+     EXPECT_EQ(g->state(), State::Hub);
+     EXPECT_EQ(g->progress().coins(), 0);
+ }
++
++class LogOutFlow : public CloudFlow {
++  protected:
++    // From the HUB or a level: pause, the last row, then the confirmation.
++    void askToLogOut() {
++        g->key(SDL_SCANCODE_ESCAPE);
++        g->key(SDL_SCANCODE_UP); // wraps to the last row
++        g->key(SDL_SCANCODE_RETURN);
++        ASSERT_EQ(g->state(), State::ConfirmLogOut);
++    }
++    void confirmLogOut() {
++        askToLogOut();
++        g->key(SDL_SCANCODE_DOWN);
++        g->key(SDL_SCANCODE_RETURN);
++        g->tick(3);
++    }
++    void finishLogOut() {
++        answer(account::Outcome::LoggedOut);
++        g->tick();
++        answer(account::Outcome::NoSession);
++        ASSERT_EQ(g->state(), State::Login);
++    }
++    void logInAs(const char* account) {
++        service.account = account;
++        service.press();
++        g->tick();
++        signIn();
++    }
++    std::filesystem::path cache(const char* account) {
++        return dir / "accounts" / account;
++    }
++};
++
++TEST_F(LogOutFlow, CancellingChangesNothing) {
++    signIn();
++    askToLogOut();
++    g->key(SDL_SCANCODE_RETURN); // Cancel is selected
++    EXPECT_EQ(g->state(), State::Paused);
++    g->key(SDL_SCANCODE_ESCAPE); // resume
++    askToLogOut();
++    g->key(SDL_SCANCODE_ESCAPE);
++    EXPECT_EQ(g->state(), State::Paused);
++    EXPECT_EQ(service.logOuts, 0);
++}
++
++TEST_F(LogOutFlow, SendsProgressThenLogsOutAndForgetsTheAccount) {
++    signIn();
++    g->progress().restoreCoins(12);
++    g->markUnsaved();
++    confirmLogOut();
++    EXPECT_EQ(cloudCoins(), 12);
++    EXPECT_EQ(service.logOuts, 1);
++    finishLogOut();
++    EXPECT_EQ(g->progress().coins(), 0);
++    EXPECT_FALSE(std::filesystem::exists(cache(Fake::kAccount)));
++}
++
++TEST_F(LogOutFlow, IsNotPretendedWhenTheServerCannotBeReached) {
++    signIn();
++    confirmLogOut();
++    answer(account::Outcome::Unreachable);
++    g->tick(600);
++    EXPECT_EQ(g->state(), State::LogOut);
++    choose(0); // try again
++    EXPECT_EQ(service.logOuts, 2);
++    answer(account::Outcome::Unreachable);
++    choose(1); // stay
++    EXPECT_EQ(g->state(), State::Hub);
++}
++
++TEST_F(LogOutFlow, WarnsWhenProgressCannotBeSentAndKeepsItForThatAccount) {
++    signIn();
++    service.down = true;
++    g->progress().restoreCoins(12);
++    g->markUnsaved();
++    confirmLogOut();
++    EXPECT_EQ(g->state(), State::LogOut);
++    choose(0); // stay logged in
++    EXPECT_EQ(g->state(), State::Hub);
++    EXPECT_EQ(service.logOuts, 0);
++    confirmLogOut();
++    choose(1); // log out anyway
++    EXPECT_EQ(service.logOuts, 1);
++    service.down = false;
++    finishLogOut();
++    EXPECT_TRUE(std::filesystem::exists(cache(Fake::kAccount)));
++
++    logInAs(Fake::kOtherAccount);
++    EXPECT_EQ(g->progress().coins(), 0);
++    g->tick(2000);
++    EXPECT_EQ(service.save().revision, 0);
++    confirmLogOut();
++    finishLogOut();
++
++    logInAs(Fake::kAccount);
++    EXPECT_EQ(g->progress().coins(), 12);
++    g->tick(2);
++    EXPECT_EQ(cloudCoins(), 12);
++}
++
++TEST_F(LogOutFlow, NothingOfOnePlayerReachesTheNext) {
++    signIn();
++    const float volume = g->settings().masterVolume;
++    const std::vector<Binding> jump = g->input().bindings(Action::Jump);
++    for (int round = 0; round < 3; ++round) {
++        g->progress().restoreCoins(50);
++        g->progress().addMapPiece("only_mine");
++        g->settings().masterVolume = 0.1f;
++        g->input().rebind(Action::Jump, Binding::key(SDL_SCANCODE_J));
++        g->markUnsaved();
++        confirmLogOut();
++        finishLogOut();
++        EXPECT_EQ(g->settings().masterVolume, volume);
++        logInAs(Fake::kOtherAccount);
++        EXPECT_EQ(g->progress().coins(), 0);
++        EXPECT_FALSE(g->progress().ownsMapPiece("only_mine"));
++        EXPECT_EQ(g->settings().masterVolume, volume);
++        EXPECT_EQ(g->input().bindings(Action::Jump), jump);
++        EXPECT_EQ(service.save().revision, 0);
++        confirmLogOut();
++        finishLogOut();
++        logInAs(Fake::kAccount);
++        EXPECT_EQ(g->progress().coins(), 50); // and it comes back to its owner
++    }
++}
+diff --git a/tests/unit/ui/PauseScreenTest.cpp b/tests/unit/ui/PauseScreenTest.cpp
+index 16c9ea1..241c6c7 100644
+--- a/tests/unit/ui/PauseScreenTest.cpp
++++ b/tests/unit/ui/PauseScreenTest.cpp
+@@ -47,3 +47,11 @@ TEST(PauseScreen, NewGameOffersCancelFirst) {
+     EXPECT_EQ(labels(screens::newGameItems()), (std::vector<std::string>{"Cancel", "Confirm"}));
+     EXPECT_FALSE(screens::newGameWarning().empty());
+ }
++
++TEST(PauseScreen, WithAccountsLogOutIsLastOnBothMenus) {
++    for (const bool inLevel : {false, true}) {
++        EXPECT_EQ(screens::pauseEntries(inLevel, false, true).back().action, screens::PauseAction::LogOut);
++        for (const auto& e : screens::pauseEntries(inLevel))
++            EXPECT_NE(e.action, screens::PauseAction::LogOut);
++    }
++}
+diff --git a/tests/web/api.js b/tests/web/api.js
+index bf52439..4a38545 100644
+--- a/tests/web/api.js
++++ b/tests/web/api.js
+@@ -40,6 +40,10 @@ async function accounts(context, server = newCloud()) {
+     if (path === '/api/save') {
+       return loggedIn ? answerSave(route, server) : route.fulfill({ status: 401, json: {} });
+     }
++    if (path === '/api/logout') {
++      await context.clearCookies();
++      return route.fulfill({ status: 204 });
++    }
+     if (request.method() === 'POST') {
+       await context.addCookies([{ name: COOKIE, value: '1', url: request.url(),
+         expires: Math.floor(Date.now() / 1000) + 3600 }]);
+diff --git a/tests/web/startup.spec.js b/tests/web/startup.spec.js
+index b8f7be8..f987c25 100644
+--- a/tests/web/startup.spec.js
++++ b/tests/web/startup.spec.js
+@@ -120,3 +120,20 @@ test('brings the save to a browser that has never had it, and asks when two diff
+   await expect.poll(() => volume(page)).toBeCloseTo(0.2);
+   expect(server.data.settings.masterVolume).toBeCloseTo(0.2);
+ });
++
++test('logs out from the pause menu and leaves nothing behind for the next player', async ({ page, context }) => {
++  const server = await api.accounts(context);
++  await logIn(page);
++  await lowerVolume(page);
++  await game.press(page, 'Escape', 'Escape'); // out of Settings and the pause menu
++  // Pause, up to the last row, then confirm.
++  await game.press(page, 'p', 'ArrowUp', 'Enter', 'ArrowDown', 'Enter');
++  await expect(field(page)).toBeFocused({ timeout: 30_000 });
++  await expect(field(page)).toHaveValue('');
++  expect(server.data.settings.masterVolume).toBeCloseTo(0.7);
++  await expect.poll(() => game.readSave(page)).toBeNull();
++
++  await page.reload();
++  await start(page);
++  await expect(field(page)).toBeFocused();
++});
+diff --git a/web/accounts.js b/web/accounts.js
+index 3ef03f3..c542544 100644
+--- a/web/accounts.js
++++ b/web/accounts.js
+@@ -280,6 +280,24 @@
+       return cloudResults.length ? cloudResults.shift() : '';
+     },
+ 
++    // Answered "loggedOut" only when this browser's session is certainly not ours any more.
++    logOut: function () {
++      var controller = new AbortController();
++      var timer = setTimeout(function () { controller.abort(); }, TIMEOUT_MS);
++      fetch('/api/logout', {
++        method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
++        headers: { 'Content-Type': 'application/json', 'X-PP-Request': '1', 'X-PP-Session-Tag': sessionTag },
++        body: '{}'
++      }).then(function (response) {
++        // 401: already over. 409: the cookie now belongs to a later login.
++        var over = response.status === 204 || response.status === 401 || response.status === 409;
++        if (over) sessionTag = '';
++        done(over ? 'loggedOut' : outcome(response.status));
++      }, function () {
++        done('unreachable');
++      }).finally(function () { clearTimeout(timer); });
++    },
++
+     takeResult: function () {
+       var taken = result;
+       result = '';
+       

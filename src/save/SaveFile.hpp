@@ -5,6 +5,7 @@
 #include "settings/Settings.hpp"
 #include <array>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,10 @@ public:
 
   // Per-user data folder (survives reinstalling); falls back to the working directory.
   static std::filesystem::path defaultPath();
+  // The same document as the file holds, on one line, for sending elsewhere.
+  static std::string serialize(const SaveData& data);
+  // nullopt if it is not a save this game can read.
+  static std::optional<SaveData> parse(const std::string& text);
   const std::filesystem::path& path() const { return path_; }
 
   // Never throws. Damaged files are moved aside, never deleted.

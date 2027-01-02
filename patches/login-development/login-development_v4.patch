@@ -1,0 +1,2080 @@
+diff --git a/.github/workflows/deploy-cloudflare.yml b/.github/workflows/deploy-cloudflare.yml
+index 5916201..398ae91 100644
+--- a/.github/workflows/deploy-cloudflare.yml
++++ b/.github/workflows/deploy-cloudflare.yml
+@@ -36,7 +36,8 @@ jobs:
+           sudo apt-get install -y ninja-build
+ 
+       - name: Configure web release
+-        run: emcmake cmake --preset web-release
++        # The login screen needs the account API, so only the login branch's preview has it for now.
++        run: emcmake cmake --preset web-release -DPP_ACCOUNTS=${{ github.ref_name == 'login-development' && 'ON' || 'OFF' }}
+ 
+       - name: Build and package browser game
+         run: cmake --build --preset web-release --target dist --parallel 2
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b69e012..8757568 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -143,6 +143,7 @@ add_library(paperpanda_core STATIC
+   src/ui/SelectMenus.cpp
+   src/ui/screens/InventoryScreen.cpp
+   src/ui/screens/ShopScreen.cpp
++  src/ui/screens/AccountScreen.cpp
+   src/ui/screens/TabbedList.cpp
+   src/ui/screens/PandaPreview.cpp
+   src/ui/screens/ScreenText.cpp
+@@ -173,6 +174,10 @@ add_library(paperpanda_core STATIC
+ # Exactly one platform layer (main loop, what the player may do).
+ if(EMSCRIPTEN)
+   target_sources(paperpanda_core PRIVATE src/platform/PlatformWeb.cpp)
++  if(PP_ACCOUNTS)
++    # Only this file differs between the two builds.
++    set_source_files_properties(src/platform/PlatformWeb.cpp PROPERTIES COMPILE_DEFINITIONS PP_ACCOUNTS)
++  endif()
+ else()
+   target_sources(paperpanda_core PRIVATE src/platform/PlatformNative.cpp)
+ endif()
+diff --git a/assets/ui/login_page.png b/assets/ui/login_page.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..47e52c6622df801ac08a3e9c956b8b32456e628e
+GIT binary patch
+literal 15765
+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
+Q1J6SSIwsl$XC3bSKL!C{sQ>@~
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/ui/register_page.png b/assets/ui/register_page.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..ff71a98e534d1a5206f30de3961d42e86b8d2dc6
+GIT binary patch
+literal 14738
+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
+BRl)!O
+
+literal 0
+HcmV?d00001
+
+diff --git a/cmake/Web.cmake b/cmake/Web.cmake
+index 156587c..c86c8b3 100644
+--- a/cmake/Web.cmake
++++ b/cmake/Web.cmake
+@@ -7,6 +7,10 @@
+ add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fwasm-exceptions>)
+ add_link_options(-fwasm-exceptions)
+ 
++# Off by default: it needs the account API (backend/) behind the same address, which a static
++# host does not have.
++option(PP_ACCOUNTS "Browser build: open on a login screen" OFF)
++
+ # Link settings for the game's page: paperpanda.html/.js/.wasm/.data
+ function(pp_configure_web_executable target)
+   set_target_properties(${target} PROPERTIES SUFFIX ".html")
+@@ -28,6 +32,13 @@ function(pp_configure_web_executable target)
+   # Loads the saved files from browser storage before the game starts, and writes them back.
+   set(pre_js "${PROJECT_SOURCE_DIR}/web/pre.js")
+ 
++  if(PP_ACCOUNTS)
++    # The login form. Its styles are in shell.css.
++    set(accounts_js "${PROJECT_SOURCE_DIR}/web/accounts.js")
++    target_link_options(${target} PRIVATE "SHELL:--pre-js \"${accounts_js}\"")
++    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${accounts_js}")
++  endif()
++
+   target_link_options(${target} PRIVATE
+     -lidbfs.js
+     "SHELL:--pre-js \"${pre_js}\""
+diff --git a/docs/accounts/ARCHITECTURE.md b/docs/accounts/ARCHITECTURE.md
+index 30ad0f7..6df43f3 100644
+--- a/docs/accounts/ARCHITECTURE.md
++++ b/docs/accounts/ARCHITECTURE.md
+@@ -287,7 +287,7 @@ deploying. Daily limits reset at 00:00 UTC.
+ | Check | Result at `56e9365` |
+ |---|---|
+ | `cmake --preset native-debug`, build, `ctest --preset native-debug` (GCC 13.3, Ubuntu 24.04) | 517 of 517 passed: 315 unit, 119 integration, 83 system. One compiler warning, in SDL's own code |
+-| `web-release` build and Playwright tests | **Not run.** The audit machine could not download Emscripten |
++| `web-release` build and Playwright tests, measured at `0f4793e` (Phase 3, no game changes) | Built with Emscripten 4.0.9; 6 of 6 passed on Chromium |
+ 
+ Record the web result before Phase 4 by running the commands in `docs/WEB.md` and
+ `docs/TESTING.md`, or from a CI run.
+diff --git a/docs/accounts/ROADMAP.md b/docs/accounts/ROADMAP.md
+index 4b94be8..e5afa0c 100644
+--- a/docs/accounts/ROADMAP.md
++++ b/docs/accounts/ROADMAP.md
+@@ -25,6 +25,10 @@ phase keeps native and web builds working, adds tests, updates these documents a
+   slowest 1821 ms.
+ - Phase 3: done in code and local tests. The cookie has been checked over local HTTPS with curl, not
+   yet in a browser.
++- Phase 4: done. Login and create-account screens, behind the `PP_ACCOUNTS` CMake option (off by
++  default until Phase 5 settles the hosts without a backend). Signing in goes to the HUB with this
++  browser's save; a reload asks again. Browser tests answer the API themselves and ran on Chromium
++  only. CI does not build with `PP_ACCOUNTS` yet.
+ 
+ ## Needed from the repository owner
+ 
+diff --git a/docs/accounts/SETUP.md b/docs/accounts/SETUP.md
+index 552f42c..f677744 100644
+--- a/docs/accounts/SETUP.md
++++ b/docs/accounts/SETUP.md
+@@ -54,6 +54,26 @@ curl -k -b cookies.txt https://localhost:8788/api/session
+ The first prints the new account; the second prints it again, from the cookie. `cookies.txt` holds a
+ live session, so delete it afterwards.
+ 
++## The login screens
++
++They are only in builds made with `PP_ACCOUNTS`:
++
++```bash
++emcmake cmake --preset web-release -DPP_ACCOUNTS=ON
++cmake --build --preset web-release --target dist
++```
++
++CMake remembers the option in the build folder; pass `-DPP_ACCOUNTS=OFF` to go back. Run the game
++with both servers as above (`https://localhost:8788`). The browser tests need no servers:
++
++```bash
++cd tests/web
++PP_ACCOUNTS=1 npx playwright test login.spec.js      # PowerShell: $env:PP_ACCOUNTS = "1"
++```
++
++The other browser tests expect a build without it. The Cloudflare workflow turns it on for the
++`login-development` preview only.
++
+ ## Set up Cloudflare (once)
+ 
+ Do **preview** first. Run these in `backend/`.
+diff --git a/src/account/AccountService.hpp b/src/account/AccountService.hpp
+new file mode 100644
+index 0000000..28579ef
+--- /dev/null
++++ b/src/account/AccountService.hpp
+@@ -0,0 +1,72 @@
++#pragma once
++#include <SDL3/SDL_rect.h>
++#include <optional>
++#include <string>
++
++// What the game needs from whatever holds the account: a form the player types into and a server
++// that answers. Passwords are typed, checked for length and sent without ever reaching the game.
++namespace pp::account {
++
++enum class Form { Login, Register };
++
++// Something the player did on the form.
++struct Action {
++    enum class Type { Submit, ShowRegister, ShowLogin };
++    Type type = Type::Submit;
++    std::string username;
++    int passwordLength = 0;      // in characters
++    bool confirmMatches = false; // Register only
++};
++
++enum class Outcome {
++    SignedIn,
++    BadCredentials,
++    UsernameTaken,
++    TooManyAttempts,
++    Invalid,
++    Unreachable,
++    Failed
++};
++
++struct Result {
++    Outcome outcome = Outcome::Failed;
++    int retryAfter = 0; // seconds, with TooManyAttempts
++};
++
++// How the form should look now.
++struct View {
++    Form form = Form::Login;
++    bool busy = false;          // a request is running
++    std::string message;        // also read out by screen readers
++    SDL_FRect area{0, 0, 1, 1}; // where the 640x360 picture is, as fractions of the window
++};
++
++class AccountService {
++  public:
++    virtual ~AccountService() = default;
++    // False: this build has no accounts and the game starts at once.
++    virtual bool available() const = 0;
++    virtual void show(const View& view) = 0; // every update while a form is up
++    virtual void hide() = 0;                 // removes the form and what was typed
++    virtual std::optional<Action> takeAction() = 0;
++    virtual void submit(Form form) = 0; // send what is typed
++    virtual std::optional<Result> takeResult() = 0;
++};
++
++class UnavailableAccountService final : public AccountService {
++  public:
++    bool available() const override {
++        return false;
++    }
++    void show(const View&) override {}
++    void hide() override {}
++    std::optional<Action> takeAction() override {
++        return std::nullopt;
++    }
++    void submit(Form) override {}
++    std::optional<Result> takeResult() override {
++        return std::nullopt;
++    }
++};
++
++} // namespace pp::account
+diff --git a/src/core/Game.cpp b/src/core/Game.cpp
+index 7c26b22..c3617e3 100644
+--- a/src/core/Game.cpp
++++ b/src/core/Game.cpp
+@@ -39,6 +39,8 @@ constexpr const char* kMapArtPath = "assets/ui/map";
+ constexpr float kMapRevealTime = 1.2f; // seconds for a new piece to arrive
+ constexpr const char* kItemsPath = "assets/data/items.json";
+ constexpr const char* kMenuArtPath = "assets/ui";
++constexpr const char* kLoginPagePath = "assets/ui/login_page.png";
++constexpr const char* kRegisterPagePath = "assets/ui/register_page.png";
+ 
+ constexpr float kIntroRiseTime = 0.6f;    // icon floats up over the panda
+ constexpr float kIntroPanelDelay = 0.6f;  // the tutorial panel appears after the icon rises
+@@ -69,9 +71,10 @@ float hitStopFor(Sfx s) {
+ }  // namespace
+ 
+ Game::Game(std::filesystem::path savePath, platform::Rules rules, SaveStorage* storage,
+-           platform::PageScreen* page)
++           platform::PageScreen* page, account::AccountService* accounts)
+     : rules_(rules), storage_(storage ? *storage : platform::saveStorage()),
+-      page_(page ? *page : platform::pageScreen()) {
++      page_(page ? *page : platform::pageScreen()),
++      accounts_(accounts ? *accounts : platform::accountService()) {
+   if (!SDL_Init(SDL_INIT_VIDEO)) {
+     throw std::runtime_error(std::string("SDL_Init failed: ") + SDL_GetError());
+   }
+@@ -153,7 +156,14 @@ Game::Game(std::filesystem::path savePath, platform::Rules rules, SaveStorage* s
+     toastMessage_ = notice;
+     toastTime_ = 8.f;
+   }
+-  enterHub();
++  if (accounts_.available()) {
++    loginPage_ = renderer_->loadImage(kLoginPagePath);
++    registerPage_ = renderer_->loadImage(kRegisterPagePath);
++    account_ = std::make_unique<screens::AccountScreen>(accounts_);
++    state_ = State::Login;
++  } else {
++    enterHub();
++  }
+ }
+ 
+ Game::~Game() {
+@@ -166,6 +176,8 @@ Game::~Game() {
+   mapArt_.reset();
+   levelArt_.reset();
+   uiThemes_.reset();
++  loginPage_ = Texture{};
++  registerPage_ = Texture{};
+   renderer_.reset();
+   window_.reset();
+   SDL_Quit();
+@@ -1051,6 +1063,10 @@ void Game::pauseIfPlaying() {
+ void Game::update(float dt) {
+   fade_.update(dt);
+   uiTime_ += dt;
++  if (isAccount(state_)) {  // before the timers: a notice about the save waits for the HUB
++    updateAccount(dt);
++    return;
++  }
+   toastTime_ = std::max(0.f, toastTime_ - dt);
+   messageTime_ = std::max(0.f, messageTime_ - dt);
+   updateSaving(dt);
+@@ -1482,6 +1498,11 @@ void Game::render(float alpha) {
+   Renderer& r = *renderer_;
+   r.beginFrame({235, 225, 200, 255});  // paper-ish background
+ 
++  if (isAccount(state_)) {
++    renderAccount(r);
++    return;
++  }
++
+   if (!isMenu(state_) && !session_) {  // on the HUB, perhaps with a small menu over it
+     hub_->render(r, camera_, hubSheet_, clock_.lighting());
+     if (debugOverlay_) r.drawLabel(6.f, 6.f, timeOfDayText());
+@@ -1559,6 +1580,26 @@ void Game::render(float alpha) {
+   finishFrame(r);
+ }
+ 
++void Game::updateAccount(float dt) {
++  updateAudio();
++  if (!account_->update(dt, renderer_->presentationArea())) {
++    state_ = account_->form() == account::Form::Login ? State::Login : State::Register;
++    return;
++  }
++  const std::string name = account_->username();
++  account_.reset();
++  if (toastTime_ <= 0.f) {
++    toastMessage_ = "Welcome, " + name + "!";
++    toastTime_ = 4.f;
++  }
++  enterHub();
++}
++
++void Game::renderAccount(Renderer& r) {
++  account_->render(r, account_->form() == account::Form::Login ? loginPage_ : registerPage_);
++  r.endFrame();  // no coin counters: nobody is playing yet
++}
++
+ void Game::finishFrame(Renderer& r) {
+   renderCounters(r);  // after everything, so no overlay covers them
+   if (fade_.active()) {
+diff --git a/src/core/Game.hpp b/src/core/Game.hpp
+index 321bc79..0481418 100644
+--- a/src/core/Game.hpp
++++ b/src/core/Game.hpp
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "account/AccountService.hpp"
+ #include "audio/AudioManager.hpp"
+ #include "core/Camera.hpp"
+ #include "core/SdlDeleters.hpp"
+@@ -19,6 +20,7 @@
+ #include "ui/Menu.hpp"
+ #include "ui/Navigator.hpp"
+ #include "ui/Transition.hpp"
++#include "ui/screens/AccountScreen.hpp"
+ #include "ui/screens/InventoryScreen.hpp"
+ #include "ui/screens/LevelSelectScreen.hpp"
+ #include "ui/screens/MapScreen.hpp"
+@@ -47,8 +49,11 @@ class Game {
+     // `rules`: this build's, unless a test asks for another platform's.
+     // `storage`: where saves are kept, this build's if null. It must outlive the game.
+     // `page`: fullscreen when the page owns the window, this build's if null. Same lifetime.
++    // `accounts`: this build's if null; with one that is available, the game opens on the login
++    // screen. Same lifetime.
+     explicit Game(std::filesystem::path savePath = {}, platform::Rules rules = platform::rules(),
+-                  SaveStorage* storage = nullptr, platform::PageScreen* page = nullptr);
++                  SaveStorage* storage = nullptr, platform::PageScreen* page = nullptr,
++                  account::AccountService* accounts = nullptr);
+     ~Game();
+     Game(const Game&) = delete;
+     Game& operator=(const Game&) = delete;
+@@ -87,8 +92,12 @@ class Game {
+         AbilityIntro,
+         MapPieceReward,
+         LevelComplete,
+-        Dead
++        Dead,
++        // Before the game: no world is shown or running
++        Login,
++        Register
+     };
++    static bool isAccount(State s) { return s == State::Login || s == State::Register; }
+     // Level screens that show buttons over the game.
+     static bool isOverlay(State s) {
+         return s == State::AbilityIntro || s == State::MapPieceReward || s == State::LevelComplete ||
+@@ -134,6 +143,9 @@ class Game {
+ 
+     void enterHub();
+ 
++    void updateAccount(float dt);
++    void renderAccount(Renderer& r);
++
+     // Menus
+     void enterMenu(State menuState, int selected = 0);
+     void openPause(screens::PauseAction focus = screens::PauseAction::Resume);
+@@ -199,6 +211,9 @@ class Game {
+     SaveStorage& storage_;
+     platform::PageScreen& page_;
+     bool shownFullscreen_ = false; // as the settings menu last drew it
++    account::AccountService& accounts_;
++    std::unique_ptr<screens::AccountScreen> account_; // null once signed in, or without accounts
++    Texture loginPage_, registerPage_;                // after the renderer, like all textures
+     SaveFile save_;
+     Settings settings_;
+     bool saveDirty_ = false; // something changed since the last write
+diff --git a/src/platform/Platform.hpp b/src/platform/Platform.hpp
+index f889144..9bb75f5 100644
+--- a/src/platform/Platform.hpp
++++ b/src/platform/Platform.hpp
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "account/AccountService.hpp"
+ #include "save/SaveStorage.hpp"
+ 
+ #include <SDL3/SDL.h>
+@@ -60,6 +61,10 @@ bool audioUsable();
+ // Where this build's saves are kept. Lives as long as the program.
+ SaveStorage& saveStorage();
+ 
++// This build's accounts; unavailable on the desktop, and in a browser build without
++// PP_ACCOUNTS. Lives as long as the program.
++account::AccountService& accountService();
++
+ // Creates the game and runs its frames; main() returns the result. On the desktop this returns
+ // when the player quits. In the browser it returns at once and the frames carry on afterwards.
+ int runGame();
+diff --git a/src/platform/PlatformNative.cpp b/src/platform/PlatformNative.cpp
+index c968b10..1d79cca 100644
+--- a/src/platform/PlatformNative.cpp
++++ b/src/platform/PlatformNative.cpp
+@@ -23,6 +23,11 @@ PageScreen& pageScreen() {
+     return none;
+ }
+ 
++account::AccountService& accountService() {
++    static account::UnavailableAccountService service; // the desktop game stays offline
++    return service;
++}
++
+ int runGame() {
+     try {
+         Game game;
+diff --git a/src/platform/PlatformWeb.cpp b/src/platform/PlatformWeb.cpp
+index e9bfd18..2470584 100644
+--- a/src/platform/PlatformWeb.cpp
++++ b/src/platform/PlatformWeb.cpp
+@@ -3,10 +3,14 @@
+ #include "core/Game.hpp"
+ 
+ #include <emscripten.h>
++#include <nlohmann/json.hpp>
+ 
+ #include <cstdio>
++#include <cstdlib>
+ #include <exception>
+ #include <memory>
++#include <optional>
++#include <string>
+ 
+ namespace pp::platform {
+ namespace {
+@@ -48,6 +52,59 @@ EM_JS(void, installSaveFlush, (), {
+     window.addEventListener('pagehide', function() { _ppFlushSaves(); });
+ });
+ 
++#ifdef PP_ACCOUNTS
++// web/accounts.js owns the form, so passwords never enter the game's memory.
++EM_JS(void, accountShow, (int form, int busy, const char* message, float x, float y, float w), {
++    Module['ppAccounts'].show(form, !!busy, UTF8ToString(message), x, y, w);
++});
++EM_JS(void, accountHide, (), { Module['ppAccounts'].hide(); });
++EM_JS(void, accountSubmit, (int form), { Module['ppAccounts'].submit(form); });
++EM_JS(char*, accountTakeAction, (), { return stringToNewUTF8(Module['ppAccounts'].takeAction()); });
++EM_JS(char*, accountTakeResult, (), { return stringToNewUTF8(Module['ppAccounts'].takeResult()); });
++EM_JS_DEPS(accounts, "$stringToNewUTF8");
++
++// Null for "nothing". The string was allocated by the call that returned it.
++std::optional<nlohmann::json> takeJson(char* text) {
++    const std::unique_ptr<char, decltype(&std::free)> owned(text, &std::free);
++    if (!owned || !*owned) return std::nullopt;
++    return nlohmann::json::parse(owned.get());
++}
++
++class BrowserAccounts : public account::AccountService {
++  public:
++    bool available() const override { return true; }
++    void show(const account::View& v) override {
++        accountShow(static_cast<int>(v.form), v.busy ? 1 : 0, v.message.c_str(), v.area.x, v.area.y, v.area.w);
++    }
++    void hide() override { accountHide(); }
++    std::optional<account::Action> takeAction() override {
++        const auto data = takeJson(accountTakeAction());
++        if (!data) return std::nullopt;
++        using Type = account::Action::Type;
++        const std::string type = data->at("type");
++        return account::Action{type == "register" ? Type::ShowRegister
++                               : type == "login"  ? Type::ShowLogin
++                                                  : Type::Submit,
++                               data->at("username"), data->at("passwordLength"), data->at("confirmMatches")};
++    }
++    void submit(account::Form form) override { accountSubmit(static_cast<int>(form)); }
++    std::optional<account::Result> takeResult() override {
++        const auto data = takeJson(accountTakeResult());
++        if (!data) return std::nullopt;
++        using Outcome = account::Outcome;
++        const std::string name = data->at("outcome");
++        const Outcome outcome = name == "signedIn"          ? Outcome::SignedIn
++                                : name == "badCredentials"  ? Outcome::BadCredentials
++                                : name == "usernameTaken"   ? Outcome::UsernameTaken
++                                : name == "tooManyAttempts" ? Outcome::TooManyAttempts
++                                : name == "invalid"         ? Outcome::Invalid
++                                : name == "unreachable"     ? Outcome::Unreachable
++                                                            : Outcome::Failed;
++        return account::Result{outcome, data->at("retryAfter")};
++    }
++};
++#endif
++
+ // Outlives main(), which returns as soon as the frame callback is registered.
+ std::unique_ptr<Game> game;
+ 
+@@ -125,7 +182,20 @@ PageScreen& pageScreen() {
+     return screen;
+ }
+ 
++account::AccountService& accountService() {
++#ifdef PP_ACCOUNTS
++    static BrowserAccounts service;
++#else
++    static account::UnavailableAccountService service;
++#endif
++    return service;
++}
++
+ int runGame() {
++#ifdef PP_ACCOUNTS
++    // Otherwise SDL takes every key pressed on the page, including those typed into the form.
++    SDL_SetHint(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT, "#canvas");
++#endif
+     try {
+         game = std::make_unique<Game>();
+     } catch (const std::exception& e) {
+diff --git a/src/render/Renderer.cpp b/src/render/Renderer.cpp
+index ad7707d..3c7e6e7 100644
+--- a/src/render/Renderer.cpp
++++ b/src/render/Renderer.cpp
+@@ -53,6 +53,17 @@ SDL_RendererLogicalPresentation Renderer::presentation() const {
+     return mode;
+ }
+ 
++SDL_FRect Renderer::presentationArea() const {
++    int w = 0, h = 0;
++    SDL_FRect shown{};
++    if (!SDL_GetRenderOutputSize(renderer_.get(), &w, &h) || w <= 0 || h <= 0 ||
++        !SDL_GetRenderLogicalPresentationRect(renderer_.get(), &shown)) {
++        return {0.f, 0.f, 1.f, 1.f};
++    }
++    const auto fw = static_cast<float>(w), fh = static_cast<float>(h);
++    return {shown.x / fw, shown.y / fh, shown.w / fw, shown.h / fh};
++}
++
+ void Renderer::toLogical(SDL_Event& e) {
+     SDL_ConvertEventToRenderCoordinates(renderer_.get(), &e);
+ }
+diff --git a/src/render/Renderer.hpp b/src/render/Renderer.hpp
+index a6e3301..52eaa88 100644
+--- a/src/render/Renderer.hpp
++++ b/src/render/Renderer.hpp
+@@ -24,6 +24,9 @@ class Renderer {
+     void refreshPresentation();
+     SDL_RendererLogicalPresentation presentation() const; // the mode in use
+ 
++    // Where the logical picture lands, as fractions of the output (letterbox and scaling).
++    SDL_FRect presentationArea() const;
++
+     // Rewrites a mouse event's window coordinates into logical ones (letterbox and scaling).
+     void toLogical(SDL_Event& e);
+ 
+diff --git a/src/ui/screens/AccountScreen.cpp b/src/ui/screens/AccountScreen.cpp
+new file mode 100644
+index 0000000..042d413
+--- /dev/null
++++ b/src/ui/screens/AccountScreen.cpp
+@@ -0,0 +1,155 @@
++#include "ui/screens/AccountScreen.hpp"
++
++#include <algorithm>
++#include <cctype>
++
++namespace pp::screens {
++namespace {
++
++constexpr int kNameMin = 3, kNameMax = 16;
++constexpr int kPasswordMin = 10, kPasswordMax = 128;
++constexpr SDL_Color kRed{150, 40, 36, 255};
++
++std::string waitText(int seconds) {
++    if (seconds < 1)
++        seconds = 1;
++    if (seconds < 90)
++        return std::to_string(seconds) + (seconds == 1 ? " second" : " seconds");
++    return std::to_string((seconds + 59) / 60) + " minutes";
++}
++
++// Centred lines of the 8x8 font, broken at spaces to fit `columns` characters.
++void drawWrapped(Renderer& r, float centreX, float y, std::string text, std::size_t columns,
++                 SDL_Color color) {
++    while (!text.empty()) {
++        std::size_t cut = text.size();
++        if (cut > columns) {
++            cut = text.rfind(' ', columns);
++            if (cut == std::string::npos || cut == 0)
++                cut = columns;
++        }
++        const std::string line = text.substr(0, cut);
++        r.drawDebugText(centreX - static_cast<float>(line.size()) * 4.f, y, line, color);
++        text.erase(0, cut);
++        if (!text.empty() && text.front() == ' ')
++            text.erase(0, 1);
++        y += 11.f;
++    }
++}
++
++} // namespace
++
++std::string registrationProblem(const account::Action& a) {
++    const bool nameOk = a.username.size() >= kNameMin && a.username.size() <= kNameMax &&
++                        std::all_of(a.username.begin(), a.username.end(), [](unsigned char c) {
++                            return c < 128 && (std::isalnum(c) || c == '_');
++                        });
++    if (!nameOk)
++        return "Username: 3-16 letters, numbers or _";
++    if (a.passwordLength < kPasswordMin)
++        return "Password: at least 10 characters";
++    if (a.passwordLength > kPasswordMax)
++        return "Password: at most 128 characters";
++    if (!a.confirmMatches)
++        return "The passwords do not match";
++    return "";
++}
++
++bool AccountScreen::update(float dt, const SDL_FRect& area) {
++    if (signedIn_)
++        return true;
++    if (busy_) {
++        busyTime_ += dt;
++        if (const auto result = service_.takeResult())
++            finish(*result);
++    }
++    // Presses made while a request runs are taken and dropped, never queued for afterwards.
++    while (const auto action = service_.takeAction()) {
++        if (!busy_ && !signedIn_)
++            act(*action);
++    }
++    if (signedIn_) {
++        service_.hide();
++        return true;
++    }
++    service_.show({form_, busy_, message(), area});
++    return false;
++}
++
++void AccountScreen::act(const account::Action& action) {
++    using Type = account::Action::Type;
++    if (action.type != Type::Submit) {
++        form_ = action.type == Type::ShowRegister ? account::Form::Register : account::Form::Login;
++        error_.clear();
++        return;
++    }
++    if (form_ == account::Form::Register) {
++        error_ = registrationProblem(action);
++    } else {
++        error_ = action.username.empty() || action.passwordLength == 0
++                     ? "Enter your username and password"
++                     : "";
++    }
++    if (!error_.empty())
++        return;
++    username_ = action.username;
++    busy_ = true;
++    busyTime_ = 0.f;
++    service_.submit(form_);
++}
++
++void AccountScreen::finish(const account::Result& result) {
++    using Outcome = account::Outcome;
++    busy_ = false;
++    switch (result.outcome) {
++    case Outcome::SignedIn:
++        signedIn_ = true;
++        error_.clear();
++        break;
++    case Outcome::BadCredentials:
++        error_ = "Wrong username or password";
++        break;
++    case Outcome::UsernameTaken:
++        error_ = "That username is taken";
++        break;
++    case Outcome::TooManyAttempts:
++        error_ = "Too many attempts. Try again in " + waitText(result.retryAfter);
++        break;
++    case Outcome::Invalid:
++        error_ = "The server refused those details";
++        break;
++    case Outcome::Unreachable:
++        error_ = "Can't reach the server. Try again";
++        break;
++    case Outcome::Failed:
++        error_ = "Something went wrong. Try again";
++        break;
++    }
++}
++
++std::string AccountScreen::message() const {
++    if (!busy_)
++        return error_;
++    const std::string what = form_ == account::Form::Login ? "Logging in" : "Creating your account";
++    return what + std::string(1 + static_cast<std::size_t>(busyTime_ * 3.f) % 3, '.');
++}
++
++// The fields and buttons are the form's own (web/accounts.js), placed on the cards in the art
++// (tools/make_login_art.py). The positions here match both.
++void AccountScreen::render(Renderer& r, const Texture& page) const {
++    r.drawImage(page, {0.f, 0.f, 640.f, 360.f});
++    const SDL_Color ink{40, 30, 20, 255};
++    const SDL_Color color = busy_ ? ink : kRed;
++    if (form_ == account::Form::Login) {
++        drawWrapped(r, 220.f, 94.f, "Log in", 28, ink);
++        drawWrapped(r, 220.f, 274.f, message(), 30, color);
++        drawWrapped(r, 465.f, 94.f, "New here?", 17, ink);
++        drawWrapped(r, 465.f, 200.f, "Start your own adventure", 17, ink);
++    } else {
++        drawWrapped(r, 320.f, 74.f, "Create Account", 30, ink);
++        drawWrapped(r, 320.f, 90.f, "There is no password recovery", 32, ink);
++        drawWrapped(r, 320.f, 312.f, message(), 32, color);
++    }
++}
++
++} // namespace pp::screens
+diff --git a/src/ui/screens/AccountScreen.hpp b/src/ui/screens/AccountScreen.hpp
+new file mode 100644
+index 0000000..5b57ae1
+--- /dev/null
++++ b/src/ui/screens/AccountScreen.hpp
+@@ -0,0 +1,49 @@
++#pragma once
++#include "account/AccountService.hpp"
++#include "render/Renderer.hpp"
++
++#include <string>
++
++namespace pp::screens {
++
++// The login and create-account screens: rules, messages and the one request in flight.
++class AccountScreen {
++  public:
++    explicit AccountScreen(account::AccountService& service) : service_(service) {}
++
++    // One fixed step. True once the player is signed in; the form is then gone.
++    bool update(float dt, const SDL_FRect& area);
++
++    account::Form form() const {
++        return form_;
++    }
++    bool busy() const {
++        return busy_;
++    }
++    const std::string& username() const {
++        return username_;
++    }
++    // What is shown under the form, "" for nothing.
++    std::string message() const;
++
++    // The page art for the current form, and the text on it.
++    void render(Renderer& r, const Texture& page) const;
++
++  private:
++    void act(const account::Action& action);
++    void finish(const account::Result& result);
++
++    account::AccountService& service_;
++    account::Form form_ = account::Form::Login;
++    bool busy_ = false;
++    bool signedIn_ = false;
++    float busyTime_ = 0.f;
++    std::string error_;
++    std::string username_;
++};
++
++// "" when a new account may have these; otherwise what to tell the player. The server applies
++// the same rules (backend/src/credentials.ts).
++std::string registrationProblem(const account::Action& action);
++
++} // namespace pp::screens
+diff --git a/tests/helpers/FakeAccountService.hpp b/tests/helpers/FakeAccountService.hpp
+new file mode 100644
+index 0000000..08b8657
+--- /dev/null
++++ b/tests/helpers/FakeAccountService.hpp
+@@ -0,0 +1,55 @@
++#pragma once
++#include "account/AccountService.hpp"
++
++#include <deque>
++#include <string>
++#include <utility>
++#include <vector>
++
++namespace pp::test {
++
++// Stands in for the page's form and the server: tests queue what the player does and what the
++// server answers, then read what the game asked for.
++class FakeAccountService final : public account::AccountService {
++  public:
++    std::deque<account::Action> actions;
++    std::optional<account::Result> result;
++    std::vector<account::Form> sent;
++    account::View view;
++    bool visible = false;
++
++    bool available() const override {
++        return true;
++    }
++    void show(const account::View& v) override {
++        view = v, visible = true;
++    }
++    void hide() override {
++        visible = false;
++    }
++    std::optional<account::Action> takeAction() override {
++        if (actions.empty())
++            return std::nullopt;
++        account::Action next = actions.front();
++        actions.pop_front();
++        return next;
++    }
++    void submit(account::Form form) override {
++        sent.push_back(form);
++    }
++    std::optional<account::Result> takeResult() override {
++        return std::exchange(result, std::nullopt);
++    }
++
++    void press(std::string name = "Panda_1", int length = 12, bool matches = true) {
++        actions.push_back({account::Action::Type::Submit, std::move(name), length, matches});
++    }
++    void choose(account::Action::Type type) {
++        actions.push_back({type, "", 0, false});
++    }
++    void answer(account::Outcome outcome, int retryAfter = 0) {
++        result = account::Result{outcome, retryAfter};
++    }
++};
++
++} // namespace pp::test
+diff --git a/tests/system/AccountFlowTest.cpp b/tests/system/AccountFlowTest.cpp
+new file mode 100644
+index 0000000..3d2ab02
+--- /dev/null
++++ b/tests/system/AccountFlowTest.cpp
+@@ -0,0 +1,53 @@
++// System: the real Game with accounts, from the login screen to the HUB.
++#include "FakeAccountService.hpp"
++#include "GameTestAccess.hpp"
++
++using namespace pp;
++using State = GameTestAccess::State;
++using FormAction = account::Action;
++
++class AccountFlow : public ::testing::Test {
++  protected:
++    test::TempDir dir;
++    test::FakeAccountService service;
++    GameTestAccess g{dir / "save.json", platform::browserRules(), nullptr, nullptr, &service};
++};
++
++TEST_F(AccountFlow, OpensOnTheLoginScreenAndStaysThere) {
++    EXPECT_EQ(g.state(), State::Login);
++    EXPECT_TRUE(service.visible);
++    for (const SDL_Scancode key :
++         {SDL_SCANCODE_ESCAPE, SDL_SCANCODE_RETURN, SDL_SCANCODE_E, SDL_SCANCODE_D}) {
++        g.key(key);
++    }
++    g.windowEvent(SDL_EVENT_WINDOW_HIDDEN);
++    g.tick(600);
++    EXPECT_EQ(g.state(), State::Login);
++    EXPECT_FALSE(std::filesystem::exists(dir / "save.json"));
++}
++
++TEST_F(AccountFlow, MovesBetweenTheTwoForms) {
++    service.choose(FormAction::Type::ShowRegister);
++    g.tick();
++    EXPECT_EQ(g.state(), State::Register);
++    service.choose(FormAction::Type::ShowLogin);
++    g.tick();
++    EXPECT_EQ(g.state(), State::Login);
++}
++
++TEST_F(AccountFlow, EntersTheHubOnlyOnSuccess) {
++    service.press();
++    g.tick();
++    service.answer(account::Outcome::BadCredentials);
++    g.tick();
++    EXPECT_EQ(g.state(), State::Login);
++    service.press();
++    g.tick(60);
++    EXPECT_EQ(g.state(), State::Login);
++    service.answer(account::Outcome::SignedIn);
++    g.tick();
++    EXPECT_EQ(g.state(), State::Hub);
++    EXPECT_FALSE(service.visible);
++    g.tick(60);
++    EXPECT_FALSE(service.visible);
++}
+diff --git a/tests/system/GameTestAccess.hpp b/tests/system/GameTestAccess.hpp
+index 09aab95..4efea82 100644
+--- a/tests/system/GameTestAccess.hpp
++++ b/tests/system/GameTestAccess.hpp
+@@ -23,9 +23,10 @@ struct GameTestAccess {
+     explicit GameTestAccess(const std::filesystem::path& save,
+                             platform::Rules rules = platform::desktopRules(),
+                             SaveStorage* storage = nullptr,
+-                            platform::PageScreen* page = nullptr) {
++                            platform::PageScreen* page = nullptr,
++                            account::AccountService* accounts = nullptr) {
+         std::filesystem::current_path(test::assetPath("").parent_path().parent_path());
+-        game = std::make_unique<Game>(save, rules, storage, page);
++        game = std::make_unique<Game>(save, rules, storage, page, accounts);
+         tick(); // swallow the window's start-up events
+     }
+ 
+diff --git a/tests/unit/ui/AccountScreenTest.cpp b/tests/unit/ui/AccountScreenTest.cpp
+new file mode 100644
+index 0000000..ef52e3f
+--- /dev/null
++++ b/tests/unit/ui/AccountScreenTest.cpp
+@@ -0,0 +1,133 @@
++// Unit: the login and create-account rules, without a window.
++#include "ui/screens/AccountScreen.hpp"
++
++#include "FakeAccountService.hpp"
++
++#include <gtest/gtest.h>
++
++using namespace pp;
++using FormAction = account::Action;
++using account::Form;
++using account::Outcome;
++
++class AccountScreenTest : public ::testing::Test {
++  protected:
++    test::FakeAccountService service;
++    screens::AccountScreen screen{service};
++
++    bool step(float dt = 1.f / 60.f) {
++        return screen.update(dt, {0.f, 0.f, 1.f, 1.f});
++    }
++    void openRegister() {
++        service.choose(FormAction::Type::ShowRegister);
++        step();
++    }
++};
++
++TEST_F(AccountScreenTest, StartsOnAnEmptyLoginForm) {
++    EXPECT_FALSE(step());
++    EXPECT_TRUE(service.visible);
++    EXPECT_EQ(service.view.form, Form::Login);
++    EXPECT_FALSE(service.view.busy);
++    EXPECT_EQ(service.view.message, "");
++}
++
++TEST_F(AccountScreenTest, SwitchesFormsAndDropsTheOldError) {
++    service.press("", 0);
++    step();
++    ASSERT_NE(screen.message(), "");
++    openRegister();
++    EXPECT_EQ(service.view.form, Form::Register);
++    EXPECT_EQ(screen.message(), "");
++    service.choose(FormAction::Type::ShowLogin);
++    step();
++    EXPECT_EQ(service.view.form, Form::Login);
++}
++
++TEST_F(AccountScreenTest, EmptyLoginFieldsSendNothing) {
++    for (const auto& [name, length] : {std::pair{"", 12}, std::pair{"Panda", 0}}) {
++        service.press(name, length);
++        step();
++        EXPECT_EQ(screen.message(), "Enter your username and password");
++    }
++    EXPECT_TRUE(service.sent.empty());
++}
++
++TEST_F(AccountScreenTest, RefusesNewAccountsThatBreakTheRules) {
++    openRegister();
++    const FormAction bad[] = {{FormAction::Type::Submit, "ab", 12, true},
++                              {FormAction::Type::Submit, "seventeen_letters", 12, true},
++                              {FormAction::Type::Submit, "no spaces", 12, true},
++                              {FormAction::Type::Submit, "Panda", 9, true},
++                              {FormAction::Type::Submit, "Panda", 129, true},
++                              {FormAction::Type::Submit, "Panda", 12, false}};
++    for (const FormAction& action : bad) {
++        service.actions.push_back(action);
++        step();
++        EXPECT_NE(screen.message(), "") << action.username << " " << action.passwordLength;
++    }
++    EXPECT_TRUE(service.sent.empty());
++    for (const FormAction& action :
++         {FormAction{FormAction::Type::Submit, "abc", 10, true},
++          FormAction{FormAction::Type::Submit, "Sixteen_letters1", 128, true}}) {
++        EXPECT_EQ(screens::registrationProblem(action), "");
++    }
++}
++
++TEST_F(AccountScreenTest, SendsOnceAndIgnoresPressesWhileBusy) {
++    service.press();
++    service.press();
++    service.choose(FormAction::Type::ShowRegister);
++    step();
++    service.press();
++    step();
++    EXPECT_EQ(service.sent.size(), 1u);
++    EXPECT_TRUE(service.view.busy);
++    EXPECT_EQ(service.view.form, Form::Login);
++    EXPECT_EQ(service.view.message.rfind("Logging in", 0), 0u);
++    // Nothing dropped above comes back once the answer arrives.
++    service.answer(Outcome::Unreachable);
++    step();
++    EXPECT_FALSE(service.view.busy);
++    EXPECT_EQ(service.sent.size(), 1u);
++    service.press();
++    step();
++    EXPECT_EQ(service.sent.size(), 2u);
++}
++
++TEST_F(AccountScreenTest, ExplainsEveryRefusal) {
++    const std::pair<Outcome, const char*> cases[] = {
++        {Outcome::BadCredentials, "Wrong username or password"},
++        {Outcome::UsernameTaken, "That username is taken"},
++        {Outcome::Invalid, "The server refused those details"},
++        {Outcome::Unreachable, "Can't reach the server. Try again"},
++        {Outcome::Failed, "Something went wrong. Try again"}};
++    for (const auto& [outcome, text] : cases) {
++        service.press();
++        step();
++        service.answer(outcome);
++        EXPECT_FALSE(step());
++        EXPECT_EQ(service.view.message, text);
++    }
++}
++
++TEST_F(AccountScreenTest, SaysHowLongToWait) {
++    const std::pair<int, const char*> cases[] = {
++        {1, "1 second"}, {89, "89 seconds"}, {900, "15 minutes"}};
++    for (const auto& [seconds, text] : cases) {
++        service.press();
++        step();
++        service.answer(Outcome::TooManyAttempts, seconds);
++        step();
++        EXPECT_EQ(screen.message(), std::string("Too many attempts. Try again in ") + text);
++    }
++}
++
++TEST_F(AccountScreenTest, SigningInRemovesTheForm) {
++    service.press("Panda_1");
++    step();
++    service.answer(Outcome::SignedIn);
++    EXPECT_TRUE(step());
++    EXPECT_FALSE(service.visible);
++    EXPECT_EQ(screen.username(), "Panda_1");
++}
+diff --git a/tests/web/login.spec.js b/tests/web/login.spec.js
+new file mode 100644
+index 0000000..3b25e4b
+--- /dev/null
++++ b/tests/web/login.spec.js
+@@ -0,0 +1,117 @@
++// The login screens in a build made with -DPP_ACCOUNTS=ON. The API is answered by the test,
++// so no backend is needed. Run with PP_ACCOUNTS=1.
++const { test, expect } = require('@playwright/test');
++const game = require('./game');
++
++test.skip(!process.env.PP_ACCOUNTS, 'needs a build with PP_ACCOUNTS');
++
++const PASSWORD = 'correct horse battery';
++
++// Answers every API call with `replies` in turn (the last repeats) and records the requests.
++async function api(page, ...replies) {
++  const requests = [];
++  await page.route('**/api/**', async (route) => {
++    requests.push(route.request());
++    const reply = replies[Math.min(requests.length, replies.length) - 1];
++    if (reply.delay) await new Promise((resolve) => setTimeout(resolve, reply.delay));
++    if (reply.abort) return route.abort();
++    await route.fulfill({ status: reply.status, headers: reply.headers, json: reply.body || {} });
++  });
++  return requests;
++}
++
++async function start(page) {
++  await game.open(page);
++  await game.play(page);
++  await expect(page.locator('#account-username')).toBeFocused();
++}
++
++async function fill(page, confirm) {
++  await page.locator('#account-username').fill('Panda_1');
++  await page.locator('#account-password').fill(PASSWORD);
++  if (confirm !== undefined) await page.locator('#account-confirm').fill(confirm);
++}
++
++const button = (page, name) => page.getByRole('button', { name, exact: true });
++const message = (page) => page.locator('#account [role=status]');
++const signedIn = { status: 200, body: { accountId: 'id', username: 'Panda_1' } };
++
++test('logs in from the keyboard, sending one request however often Enter is pressed', async ({ page }) => {
++  const requests = await api(page, { ...signedIn, delay: 1500 });
++  await start(page);
++  await page.keyboard.type('Panda_1'); // letters the game also binds: they must reach the field
++  await page.keyboard.press('Tab');
++  await page.keyboard.type('wasd e p 12345');
++  await expect(page.locator('#account-password')).toHaveValue('wasd e p 12345');
++  await page.keyboard.press('Enter');
++  await expect(button(page, 'Please wait…')).toBeDisabled();
++  await expect(message(page)).toContainText('Logging in');
++  await page.keyboard.press('Enter');
++  await page.keyboard.press('Enter');
++  await expect(page.locator('#account')).toHaveCount(0);
++  await expect(page.locator('#canvas')).toBeFocused();
++  expect(requests).toHaveLength(1);
++  expect(requests[0].headers()['x-pp-request']).toBe('1');
++  expect(requests[0].postDataJSON()).toEqual({ username: 'Panda_1', password: 'wasd e p 12345' });
++  // The game has the keyboard again.
++  await game.openSettings(page);
++  await game.press(page, 'ArrowLeft');
++  await expect.poll(async () => (await game.readSave(page))?.settings.masterVolume).toBeCloseTo(0.7);
++});
++
++test('explains refusals and lets the player try again', async ({ page }) => {
++  await api(page, { status: 401 }, { status: 429, headers: { 'Retry-After': '30' } }, { abort: true },
++    { status: 200 }, signedIn);
++  await start(page);
++  const expected = ['Wrong username or password', 'Try again in 30 seconds', "Can't reach the server",
++    'Something went wrong'];
++  for (const text of expected) {
++    await fill(page);
++    await button(page, 'Login').click();
++    await expect(message(page)).toContainText(text);
++  }
++  await fill(page);
++  await button(page, 'Login').click();
++  await expect(page.locator('#account')).toHaveCount(0);
++});
++
++test('creates an account, checking the fields first', async ({ page }) => {
++  const requests = await api(page, { status: 409 }, { ...signedIn, status: 201 });
++  await start(page);
++  await button(page, 'Create Account').click();
++  await expect(page.locator('#account-confirm')).toBeVisible();
++  await fill(page, 'something else');
++  await button(page, 'Create Account').click();
++  await expect(message(page)).toContainText('do not match');
++  expect(requests).toHaveLength(0);
++  await fill(page, PASSWORD);
++  await button(page, 'Create Account').click();
++  await expect(message(page)).toContainText('taken');
++  await button(page, 'Create Account').click();
++  await expect(page.locator('#account')).toHaveCount(0);
++  expect(new URL(requests[1].url()).pathname).toBe('/api/register');
++});
++
++test('goes back with Escape and clears the password', async ({ page }) => {
++  await start(page);
++  await button(page, 'Create Account').click();
++  await fill(page, PASSWORD);
++  await page.keyboard.press('Escape');
++  await expect(page.locator('#account-confirm')).toHaveCount(0);
++  await expect(page.locator('#account-username')).toHaveValue('Panda_1');
++  await expect(page.locator('#account-password')).toHaveValue('');
++});
++
++test('the form follows the picture when the window changes size', async ({ page }) => {
++  await start(page);
++  for (const size of [{ width: 1280, height: 800 }, { width: 800, height: 700 }]) {
++    await page.setViewportSize(size);
++    await expect.poll(async () => {
++      const canvas = await page.locator('#canvas').boundingBox();
++      const field = await page.locator('#account-username').boundingBox();
++      // 220 of the picture's 640 columns, whichever way it is letterboxed.
++      const picture = Math.min(canvas.width, canvas.height * 16 / 9);
++      return Math.abs(field.width - picture * 220 / 640);
++    }).toBeLessThan(3);
++  }
++});
+diff --git a/tools/make_login_art.py b/tools/make_login_art.py
+new file mode 100644
+index 0000000..86f81e4
+--- /dev/null
++++ b/tools/make_login_art.py
+@@ -0,0 +1,107 @@
++#!/usr/bin/env python3
++"""Generates the login and create-account pages, with their paper cards.
++
++Run from the project root:  python3 tools/make_login_art.py
++Standard library only. The card positions match AccountScreen.cpp and web/shell.css.
++"""
++import sys
++
++sys.dont_write_bytecode = True
++from make_hub_art import CREAM, GOLD, INK, RED, Canvas, rnd, shade  # noqa: E402
++from make_sample_content import write_png  # noqa: E402
++
++OUT = "assets/ui"
++BAMBOO = (104, 148, 88)
++WHITE = (246, 242, 232)
++
++# 5x7 letters, only those in the title.
++FONT = {
++    "P": ("####.", "#...#", "#...#", "####.", "#....", "#....", "#...."),
++    "A": (".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
++    "E": ("#####", "#....", "#....", "####.", "#....", "#....", "#####"),
++    "R": ("####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"),
++    "N": ("#...#", "##..#", "##..#", "#.#.#", "#..##", "#..##", "#...#"),
++    "D": ("####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."),
++    " ": (".....",) * 7,
++}
++
++
++def disc(a, cx, cy, r, c):
++    for y in range(cy - r, cy + r + 1):
++        for x in range(cx - r, cx + r + 1):
++            if (x - cx) ** 2 + (y - cy) ** 2 <= r * r:
++                a.put(x, y, c)
++
++
++def title(a, text, y, s):
++    x = 320 - (len(text) * 6 - 1) * s // 2
++    for i, letter in enumerate(text):
++        for row, line in enumerate(FONT[letter]):
++            for col, dot in enumerate(line):
++                if dot == "#":
++                    px, py = x + (i * 6 + col) * s, y + row * s
++                    a.rect(px + 2, py + 2, s, s, INK)
++                    a.rect(px, py, s, s, CREAM)
++
++
++def scenery():
++    a = Canvas(640, 360)
++    for y in range(360):
++        a.rect(0, y, 640, 1, (132 + y // 4, 176 - y // 14, 206 - y // 6))
++    for apex, top, half in ((60, 90, 150), (260, 150, 170), (500, 100, 170), (630, 140, 90)):
++        a.poly([(apex - half, 330), (apex, top), (apex + half, 330)], (116, 112, 132))
++        a.poly([(apex - 26, top + 32), (apex, top), (apex + 26, top + 32)], (232, 232, 240))
++    a.rect(0, 322, 640, 38, (92, 126, 76))
++    for x in (8, 34, 58, 576, 604, 628):  # bamboo down both sides
++        top = 20 + rnd(x, 1, 7) % 60
++        a.block(x, top, 8, 360 - top, BAMBOO)
++        for y in range(top + 30, 350, 42):
++            a.rect(x - 1, y, 10, 3, shade(BAMBOO, -35))
++            side = 1 if (x + y) % 2 else -1
++            a.poly([(x + 4, y), (x + 4 + side * 22, y - 12), (x + 4 + side * 12, y + 3)], shade(BAMBOO, 18))
++    title(a, "PAPER PANDA", 14, 5)
++    return a
++
++
++def card(a, x, y, w, h, paper, trim):
++    a.rect(x + 5, y + 6, w, h, (58, 62, 78))  # shadow
++    a.block(x, y, w, h, paper)
++    for px in range(x + 1, x + w - 1):
++        for py in range(y + 1, y + h - 1):
++            if rnd(px, py, 11) % 23 == 0:
++                a.put(px, py, shade(paper, -9))
++    a.rect(x + 5, y + 5, w - 10, 2, trim)
++    a.rect(x + 5, y + h - 7, w - 10, 2, trim)
++    a.rect(x + w // 2 - 22, y - 5, 44, 10, (222, 206, 160))  # tape
++
++
++def panda(a, cx, cy):
++    for dx in (-22, 22):
++        disc(a, cx + dx, cy - 22, 11, INK)
++    disc(a, cx, cy, 30, INK)
++    disc(a, cx, cy, 28, WHITE)
++    for dx in (-11, 11):
++        disc(a, cx + dx, cy - 4, 8, INK)
++        disc(a, cx + dx, cy - 5, 2, WHITE)
++    disc(a, cx, cy + 10, 4, INK)
++    a.rect(cx - 6, cy + 18, 12, 2, INK)
++
++
++def login_page():
++    a = scenery()
++    card(a, 90, 80, 260, 244, CREAM, GOLD)
++    card(a, 385, 80, 160, 190, (244, 214, 176), RED)
++    panda(a, 465, 152)
++    return a
++
++
++def register_page():
++    a = scenery()
++    card(a, 180, 62, 280, 284, CREAM, RED)
++    return a
++
++
++if __name__ == "__main__":
++    for name, page in (("login_page", login_page()), ("register_page", register_page())):
++        write_png(f"{OUT}/{name}.png", page.w, page.h, page.px)
++        print("wrote", f"{OUT}/{name}.png")
+diff --git a/web/accounts.js b/web/accounts.js
+new file mode 100644
+index 0000000..ee83352
+--- /dev/null
++++ b/web/accounts.js
+@@ -0,0 +1,185 @@
++// The browser half of AccountService, included when the game is built with PP_ACCOUNTS.
++// The form is ordinary HTML over the canvas, so password managers, paste and screen readers
++// work. What is typed stays here: the game only hears the username and the password's length.
++(function () {
++  var TIMEOUT_MS = 15000;
++
++  var layer = null; // a 640x360 sheet laid over the game's picture
++  var form = null;
++  var live = null; // reads messages out
++  var kind = -1; // 0 log in, 1 create account
++  var busy = false;
++  var actions = [];
++  var result = '';
++
++  var LOADING_HINT = 'Keyboard and mouse or trackpad. Log in or create an account to play. ' +
++    'Progress is still saved in this browser only.';
++  var hint = document.querySelector('#loading .hint');
++  if (hint) hint.textContent = LOADING_HINT;
++
++  function element(tag, attributes, text) {
++    var node = document.createElement(tag);
++    for (var name in attributes) node.setAttribute(name, attributes[name]);
++    if (text) node.textContent = text;
++    return node;
++  }
++
++  function field(name, label, type, autocomplete) {
++    var id = 'account-' + name;
++    form.appendChild(element('label', { for: id, class: 'account-' + name }, label));
++    form.appendChild(element('input', {
++      id: id, name: name, type: type, autocomplete: autocomplete, class: 'account-' + name,
++      autocapitalize: 'none', spellcheck: 'false', maxlength: type === 'password' ? '256' : '16'
++    }));
++  }
++
++  function button(name, type, text) {
++    var node = element('button', { type: type, class: 'account-' + name }, text);
++    node.dataset.text = text;
++    form.appendChild(node);
++    return node;
++  }
++
++  function value(name) {
++    var input = form && form.elements[name];
++    return input ? input.value : '';
++  }
++
++  function push(type) {
++    if (busy) return;
++    var password = value('password');
++    actions.push({
++      type: type,
++      username: value('username'),
++      passwordLength: Array.from(password.normalize('NFC')).length,
++      confirmMatches: password === value('confirm')
++    });
++  }
++
++  function build(wanted) {
++    if (!layer) {
++      layer = element('div', { id: 'account' });
++      live = element('p', { class: 'account-live', role: 'status', 'aria-live': 'polite' });
++      document.getElementById('stage').appendChild(layer);
++    }
++    kind = wanted;
++    busy = false;
++    var typed = value('username');
++    form = element('form', { novalidate: '', class: wanted ? 'account-register' : 'account-login' });
++    field('username', 'Username', 'text', 'username');
++    field('password', 'Password', 'password', wanted ? 'new-password' : 'current-password');
++    if (wanted) {
++      field('confirm', 'Confirm password', 'password', 'new-password');
++      button('submit', 'submit', 'Create Account');
++      button('switch', 'button', 'Back to log in').onclick = function () { push('login'); };
++    } else {
++      button('submit', 'submit', 'Login');
++      button('switch', 'button', 'Create Account').onclick = function () { push('register'); };
++    }
++    form.addEventListener('submit', function (event) {
++      event.preventDefault(); // the page must not reload or send the fields itself
++      push('submit');
++    });
++    form.addEventListener('keydown', function (event) {
++      if (event.key === 'Escape' && kind === 1) push('login');
++    });
++    layer.replaceChildren(form, live);
++    form.elements['username'].value = typed;
++    form.elements['username'].focus({ preventScroll: true });
++  }
++
++  function place(x, y, width) {
++    var canvas = Module['canvas'];
++    var scale = width * canvas.clientWidth / 640;
++    layer.style.left = (canvas.offsetLeft + x * canvas.clientWidth) + 'px';
++    layer.style.top = (canvas.offsetTop + y * canvas.clientHeight) + 'px';
++    layer.style.transform = 'scale(' + scale + ')';
++  }
++
++  function setBusy(on) {
++    if (on === busy) return;
++    busy = on;
++    Array.prototype.forEach.call(form.elements, function (node) {
++      if (node.tagName === 'BUTTON') {
++        node.disabled = on;
++        node.textContent = on && node.type === 'submit' ? 'Please wait…' : node.dataset.text;
++      } else {
++        node.readOnly = on;
++      }
++    });
++  }
++
++  function outcome(status) {
++    if (status === 200 || status === 201) return 'signedIn';
++    if (status === 401) return 'badCredentials';
++    if (status === 409) return 'usernameTaken';
++    if (status === 429) return 'tooManyAttempts';
++    if (status === 400 || status === 413) return 'invalid';
++    if (status === 502 || status === 503 || status === 504) return 'unreachable';
++    return 'failed';
++  }
++
++  function done(name, retryAfter) {
++    result = JSON.stringify({ outcome: name, retryAfter: retryAfter || 0 });
++    // After a refusal the password is typed again.
++    if (name === 'badCredentials' && form) {
++      var password = form.elements['password'];
++      password.value = '';
++      password.focus({ preventScroll: true });
++    }
++  }
++
++  Module['ppAccounts'] = {
++    show: function (wanted, isBusy, message, x, y, width) {
++      if (!layer || !form || wanted !== kind) build(wanted);
++      place(x, y, width);
++      setBusy(isBusy);
++      if (live.textContent !== message) live.textContent = message;
++    },
++
++    hide: function () {
++      if (!layer) return;
++      layer.remove();
++      layer = form = live = null;
++      kind = -1;
++      busy = false;
++      actions = [];
++      Module['canvas'].focus({ preventScroll: true });
++    },
++
++    // "" when there is nothing.
++    takeAction: function () {
++      return actions.length ? JSON.stringify(actions.shift()) : '';
++    },
++
++    submit: function (wanted) {
++      var controller = new AbortController();
++      var timer = setTimeout(function () { controller.abort(); }, TIMEOUT_MS);
++      fetch(wanted ? '/api/register' : '/api/login', {
++        method: 'POST',
++        credentials: 'same-origin',
++        signal: controller.signal,
++        headers: { 'Content-Type': 'application/json', 'X-PP-Request': '1' },
++        body: JSON.stringify({ username: value('username'), password: value('password') })
++      }).then(function (response) {
++        var name = outcome(response.status);
++        if (name !== 'signedIn') {
++          done(name, Number(response.headers.get('Retry-After')));
++          return;
++        }
++        // A host with no API can answer 200 with a web page.
++        return response.json().then(function (body) {
++          done(body && body.accountId ? 'signedIn' : 'failed');
++        }, function () { done('failed'); });
++      }, function () {
++        done('unreachable');
++      }).finally(function () { clearTimeout(timer); });
++    },
++
++    takeResult: function () {
++      var taken = result;
++      result = '';
++      return taken;
++    }
++  };
++})();
+diff --git a/web/shell.css b/web/shell.css
+index 82f3b27..aa2bb48 100644
+--- a/web/shell.css
++++ b/web/shell.css
+@@ -90,3 +90,34 @@ dl div { display: flex; gap: 6px; }
+ dt { font-weight: 600; }
+ dd { margin: 0; }
+ #controls p { margin: 0; }
++
++/* --- the login form (web/accounts.js), laid over the game's 640x360 picture ------------- */
++#account { position: absolute; width: 640px; height: 360px; transform-origin: 0 0; pointer-events: none; }
++#account label, #account input, #account button {
++  position: absolute; box-sizing: border-box; margin: 0; pointer-events: auto;
++  font: 10px/1.2 ui-monospace, Menlo, Consolas, monospace; color: #281e14;
++}
++#account input { height: 22px; padding: 2px 6px; font-size: 11px; background: #fffaf0; border: 1px solid #5a4632; border-radius: 2px; }
++#account input:read-only { background: #e8dfc8; }
++#account button { font-weight: bold; background: #f0d27a; border: 1px solid #5a4632; border-radius: 3px; cursor: pointer; box-shadow: 0 2px 0 #5a4632; }
++#account button:disabled { opacity: 0.6; cursor: default; }
++#account :focus-visible { outline: 2px solid #9a2824; outline-offset: 1px; }
++#account .account-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
++
++.account-login label, .account-login input, .account-login .account-submit { left: 110px; width: 220px; }
++.account-login label.account-username { top: 116px; }
++.account-login input.account-username { top: 130px; }
++.account-login label.account-password { top: 170px; }
++.account-login input.account-password { top: 184px; }
++.account-login .account-submit { top: 232px; height: 26px; }
++#account .account-login .account-switch { left: 400px; top: 232px; width: 130px; height: 26px; background: #b8433a; color: #fff6e4; }
++
++.account-register label, .account-register input, .account-register button { left: 200px; width: 240px; }
++.account-register label.account-username { top: 108px; }
++.account-register input.account-username { top: 121px; }
++.account-register label.account-password { top: 151px; }
++.account-register input.account-password { top: 164px; }
++.account-register label.account-confirm { top: 194px; }
++.account-register input.account-confirm { top: 207px; }
++.account-register .account-submit { top: 244px; height: 26px; }
++.account-register .account-switch { top: 280px; height: 22px; }
+diff --git a/web/shell.js b/web/shell.js
+index 8f74d74..56ed099 100644
+--- a/web/shell.js
++++ b/web/shell.js
+@@ -92,7 +92,8 @@ var Module = (function () {
+   }
+ 
+   function focusGame() {
+-    if (started && !failed) canvas.focus({ preventScroll: true });
++    var typing = document.activeElement && document.activeElement.closest('#account');
++    if (started && !failed && !typing) canvas.focus({ preventScroll: true });
+   }
+ 
+   function onFullscreenChange() {
+@@ -125,6 +126,11 @@ var Module = (function () {
+     setFullscreen(!isFullscreen());
+     focusGame();
+   });
++  // With the keyboard limited to the canvas (login builds), a click must give it focus.
++  canvas.addEventListener('pointerdown', function () {
++    if (!document.getElementById('account')) focusGame();
++  });
++
+   // SDL must not hear of this. Once it believes its window is fullscreen it stops resizing the
+   // canvas, and the picture stretches when the screen changes shape. To SDL, going fullscreen is
+   // just the canvas changing size. Capturing on the window runs before SDL's own listener.
+   

@@ -10,6 +10,7 @@
 #include "ui/screens/SettingsScreens.hpp"
 #include "ui/screens/ShopScreen.hpp"
 
+#include <fstream>
 #include <algorithm>
 #include <array>
 #include <climits>
@@ -39,6 +40,8 @@ constexpr const char* kMapArtPath = "assets/ui/map";
 constexpr float kMapRevealTime = 1.2f; // seconds for a new piece to arrive
 constexpr const char* kItemsPath = "assets/data/items.json";
 constexpr const char* kMenuArtPath = "assets/ui";
+constexpr const char* kLoginPagePath = "assets/ui/login_page.png";
+constexpr const char* kRegisterPagePath = "assets/ui/register_page.png";
 
 constexpr float kIntroRiseTime = 0.6f;    // icon floats up over the panda
 constexpr float kIntroPanelDelay = 0.6f;  // the tutorial panel appears after the icon rises
@@ -69,9 +72,10 @@ float hitStopFor(Sfx s) {
 }  // namespace
 
 Game::Game(std::filesystem::path savePath, platform::Rules rules, SaveStorage* storage,
-           platform::PageScreen* page)
+           platform::PageScreen* page, account::AccountService* accounts)
     : rules_(rules), storage_(storage ? *storage : platform::saveStorage()),
-      page_(page ? *page : platform::pageScreen()) {
+      page_(page ? *page : platform::pageScreen()),
+      accounts_(accounts ? *accounts : platform::accountService()) {
   if (!SDL_Init(SDL_INIT_VIDEO)) {
     throw std::runtime_error(std::string("SDL_Init failed: ") + SDL_GetError());
   }
@@ -123,37 +127,279 @@ Game::Game(std::filesystem::path savePath, platform::Rules rules, SaveStorage* s
 
   save_ = SaveFile(savePath.empty() ? SaveFile::defaultPath() : std::move(savePath), &storage_);
   std::printf("Save file: %s\n", save_.path().string().c_str());  // information, not an error
-  const SaveFile::LoadResult loaded = save_.load();
-  if (loaded.status == SaveFile::LoadStatus::Loaded ||
-      loaded.status == SaveFile::LoadStatus::Recovered) {
-    progress_ = loaded.data.progress;
-    settings_ = loaded.data.settings;
-    BindingTable bindings = loaded.data.bindings;
-    if (rules_.reservesBrowserKeys) {  // e.g. a desktop save with Ctrl bound
-      for (auto& list : bindings) {
-        std::erase_if(list, [](const Binding& b) {
-          return platform::isBrowserKey(static_cast<SDL_Scancode>(b.code));
-        });
-      }
-    }
-    input_.applySavedBindings(bindings);
+  if (accounts_.available()) {
+    applySettings();  // the defaults, until there is a save to read
+    loginPage_ = renderer_->loadImage(kLoginPagePath);
+    registerPage_ = renderer_->loadImage(kRegisterPagePath);
+    account_ = std::make_unique<screens::AccountScreen>(accounts_);
+    state_ = State::SessionCheck;
+    anonymousSave_ = save_.path();
+    sync_ = std::make_unique<account::CloudSync>(
+        accounts_, anonymousSave_.parent_path() / "accounts", &storage_,
+        [this](const ProgressState& p) { return hasProgress(p); });
+  } else {
+    startPlaying();
   }
+}
+
+void Game::startPlaying() {
+  const SaveFile::LoadResult loaded = save_.load();
   // Storage that can't be read matters more than anything the files said.
   const std::string notice =
       storage_.readable() ? loaded.message : "Can't reach your saves - progress won't be kept";
-  if (!notice.empty()) {
-    menuMessage_ = notice;
-    messageTime_ = 8.f;
+  enterGame(loaded.data, notice);  // the defaults if there was nothing to load
+}
+
+void Game::enterGame(const SaveData& data, const std::string& notice) {
+  if (!notice.empty()) {  // e.g. a recovered save: say so where the game starts
+    menuMessage_ = toastMessage_ = notice;
+    messageTime_ = toastTime_ = 8.f;
   }
+  session_.reset();  // this may replace a game in progress
+  backdrop_.reset();
+  applySave(data);
+  playing_ = true;
+  worldIndex_ = 0;
+  levelNumber_ = 1;
+  hub_ = std::make_unique<hub::HubSession>(*renderer_, kHubMapPath);
+  enterHub();
+}
+
+bool Game::hasProgress(const ProgressState& progress) const {
+  ProgressState copy = progress;
+  copy.grantMapPieces(worlds_);  // the pieces everyone starts with don't count
+  return copy.hasProgress();
+}
+
+void Game::showCloudPage(State state) {
+  screens::CloudPage page;
+  if (state == State::SaveConflict) {
+    page = {"Two different saves",
+            "This device and your account have both changed since they last matched. "
+            "Which should be kept?",
+            {"Use cloud save", "Keep this device's"}};
+  } else if (state == State::ImportSave) {
+    page = {"Bring your progress?",
+            "This browser has a game saved from before you had an account. Add it to this account?",
+            {"Import it", "Start fresh"}};
+  } else if (sync_->phase() == account::CloudSync::Phase::LoadFailed) {
+    page = {"Can't load your save", "Check your connection or reload the page, then try again.", {"Try again"}};
+  } else {
+    page = {"One moment", "Loading your save...", {}};
+  }
+  if (state_ == state && page.message == cloudPage_.message) return;  // keeps the selection
+  state_ = state;
+  cloudPage_ = std::move(page);
+  capturing_ = false;
+  std::vector<MenuItem> items;
+  for (const std::string& label : cloudPage_.buttons) items.push_back({label, "", true});
+  menu_.setItems(std::move(items));
+  nav_.reset();
+}
+
+void Game::updateSync(float dt) {
+  using Phase = account::CloudSync::Phase;
+  sync_->update(dt);
+  switch (sync_->phase()) {
+    case Phase::Idle: return;
+    case Phase::Loading:
+    case Phase::LoadFailed: showCloudPage(State::CloudLoad); return;
+    case Phase::Conflict:
+      if (state_ != State::SaveConflict) {
+        if (playing_ && saveDirty_) saveGame();
+        showCloudPage(State::SaveConflict);
+      }
+      return;
+    case Phase::SignedOut: leaveSession("Your login ended. Please log in again"); return;
+    case Phase::Ready: break;
+  }
+
+  if (const std::optional<SaveData> data = sync_->takeData()) {
+    const bool offer = std::filesystem::exists(importMarker()) && sync_->cloudEmpty();
+    if (offer) {
+      const SaveFile::LoadResult old = SaveFile{anonymousSave_, &storage_}.load();
+      if (hasProgress(old.data.progress)) {
+        fresh_ = *data;
+        showCloudPage(State::ImportSave);
+        return;
+      }
+    }
+    clearImportMarker();
+    enterGame(*data, storage_.readable() ? "" : "Can't keep a copy here - stay online");
+  } else if (state_ == State::SaveConflict || (state_ == State::CloudLoad && playing_)) {
+    // Nothing new to show: back to the game that was interrupted.
+    if (session_) enterMenu(State::Paused);
+    else enterHub();
+  }
+
+  if (sync_->takeRejected()) {
+    menuMessage_ = toastMessage_ = "Couldn't save to your account";
+    messageTime_ = toastTime_ = 4.f;
+  }
+  if (sync_->offline() && !offlineTold_) {
+    menuMessage_ = toastMessage_ = "Offline - saved on this device";
+    messageTime_ = toastTime_ = 4.f;
+  }
+  offlineTold_ = sync_->offline();
+}
+
+void Game::updateCloudPage() {
+  if (cloudPage_.buttons.empty()) return;
+  const NavResult nav = nav_.updateSpatial(menu_, screens::cloudButtonRects(cloudPage_.buttons.size()),
+                                           navKeys(true), input_.pointer());
+  if (nav.moved) audio_.play(Sfx::MenuMove);
+  if (!nav.activated) return;
+  audio_.play(Sfx::MenuSelect);
+  const bool first = menu_.selected() == 0;
+  if (state_ == State::CloudLoad) {
+    sync_->retryLoad();
+  } else if (state_ == State::SaveConflict) {
+    if (first) sync_->keepCloud();
+    else sync_->keepDevice();
+  } else if (state_ == State::LogOut) {
+    if (logOutStep_ == LogOutStep::NotSaved) {
+      if (first) {
+        stayLoggedIn();
+      } else {
+        showLogOutStep(LogOutStep::Asking);
+      }
+    } else if (first) {
+      showLogOutStep(LogOutStep::Asking);
+    } else {
+      stayLoggedIn();
+    }
+  } else {
+    const SaveData data = first ? SaveFile{anonymousSave_, &storage_}.load().data : *fresh_;
+    fresh_.reset();
+    clearImportMarker();
+    enterGame(data, "");
+    if (first) saveGame();  // into the account's own file, and from there to the server
+  }
+}
+
+void Game::clearImportMarker() {
+  std::error_code ignored;
+  if (std::filesystem::remove(importMarker(), ignored)) storage_.commit();
+}
+
+void Game::startLogOut() {
+  if (saveDirty_) saveGame();
+  sync_->flush();
+  showLogOutStep(LogOutStep::Saving);
+}
+
+void Game::showLogOutStep(LogOutStep step) {
+  logOutStep_ = step;
+  state_ = State::LogOut;
+  switch (step) {
+    case LogOutStep::Saving: cloudPage_ = {"Logging out", "Saving your progress...", {}}; break;
+    case LogOutStep::NotSaved:
+      cloudPage_ = {"Not saved yet",
+                    "Your latest progress can't reach your account. It will stay in this browser.",
+                    {"Stay logged in", "Log out anyway"}};
+      break;
+    case LogOutStep::Asking:
+      cloudPage_ = {"Logging out", "One moment...", {}};
+      accounts_.takeResult();  // nothing old may answer for this
+      accounts_.logOut();
+      break;
+    case LogOutStep::Failed:
+      cloudPage_ = {"Still logged in", "The server can't be reached, so you have not been logged out.",
+                    {"Try again", "Stay logged in"}};
+      break;
+  }
+  std::vector<MenuItem> items;
+  for (const std::string& label : cloudPage_.buttons) items.push_back({label, "", true});
+  menu_.setItems(std::move(items));
+  nav_.reset();
+}
+
+void Game::updateLogOut(float dt) {
+  if (logOutStep_ == LogOutStep::Saving || logOutStep_ == LogOutStep::NotSaved) {
+    sync_->update(dt);
+    if (sync_->phase() == account::CloudSync::Phase::SignedOut) {
+      leaveSession("");  // the login had already ended; the local copy is kept
+      return;
+    }
+    if (sync_->allSent()) {
+      showLogOutStep(LogOutStep::Asking);
+    } else if (logOutStep_ == LogOutStep::Saving && sync_->stuck()) {
+      showLogOutStep(LogOutStep::NotSaved);
+    }
+  } else if (logOutStep_ == LogOutStep::Asking) {
+    if (const std::optional<account::Result> result = accounts_.takeResult()) {
+      if (result->outcome != account::Outcome::LoggedOut) {
+        showLogOutStep(LogOutStep::Failed);
+        return;
+      }
+      if (sync_->allSent()) sync_->forget();  // otherwise kept, for this account only
+      leaveSession("");
+      return;
+    }
+  }
+  updateCloudPage();
+}
+
+void Game::stayLoggedIn() {
+  if (session_) {
+    openPause(screens::PauseAction::LogOut);
+  } else {
+    enterHub();
+  }
+}
+
+void Game::leaveSession(const std::string& notice) {
+  if (playing_ && saveDirty_) saveGame();  // kept for when this account is back
+  playing_ = saveDirty_ = false;
+  session_.reset();
+  backdrop_.reset();
+  // Nothing of this player may show in the next one's game.
+  progress_ = ProgressState{};
+  settings_ = Settings{};
+  input_.resetToDefaults();
+  applyCosmetic();
+  applySettings();
+  clock_ = hub::TimeOfDay{};
+  hub_ = std::make_unique<hub::HubSession>(*renderer_, kHubMapPath);
+  worldIndex_ = 0;
+  levelNumber_ = 1;
+  invTab_ = screens::InvTab::Melee;
+  shopSection_ = screens::ShopSection::Skins;
+  mapFromInventory_ = false;
+  mapReveal_ = screens::MapReveal{};
+  mapPiecesSeen_.clear();
+  hubPress_.reset();
+  menuMessage_.clear();
+  toastMessage_.clear();
+  cloudPage_ = {};
+  menu_.setItems({});
+  fresh_.reset();
+  capturing_ = offlineTold_ = false;
+  toastTime_ = messageTime_ = 0.f;
+  // The form is about to take the keyboard. A key still down, such as the Enter that confirmed
+  // logout, would be released on the form, and its next press here taken for a repeat.
+  SDL_ResetKeyboard();
+  account_ = std::make_unique<screens::AccountScreen>(accounts_, notice);
+  state_ = State::SessionCheck;
+}
+
+void Game::applySave(const SaveData& data) {
+  progress_ = data.progress;
+  settings_ = data.settings;
+  BindingTable bindings = data.bindings;
+  if (rules_.reservesBrowserKeys) {  // e.g. a desktop save with Ctrl bound
+    for (auto& list : bindings) {
+      std::erase_if(list, [](const Binding& b) {
+        return platform::isBrowserKey(static_cast<SDL_Scancode>(b.code));
+      });
+    }
+  }
+  input_.applySavedBindings(bindings);
   applyCosmetic();
   progress_.grantMapPieces(worlds_);
   rememberMapPieces();
   applySettings();
-  if (!notice.empty()) {  // e.g. a recovered save: say so where the game starts
-    toastMessage_ = notice;
-    toastTime_ = 8.f;
-  }
-  enterHub();
+  saveDirty_ = false;  // nothing done before this belongs in the save
 }
 
 Game::~Game() {
@@ -166,6 +412,8 @@ Game::~Game() {
   mapArt_.reset();
   levelArt_.reset();
   uiThemes_.reset();
+  loginPage_ = Texture{};
+  registerPage_ = Texture{};
   renderer_.reset();
   window_.reset();
   SDL_Quit();
@@ -239,6 +487,8 @@ void Game::captureWindowSettings() {
 }
 
 bool Game::saveGame() {
+  // Before the save is loaded, writing would replace it with an empty one (a hidden tab flushes).
+  if (!playing_) return true;
   captureWindowSettings();
   SaveData data;
   data.progress = progress_;
@@ -249,6 +499,7 @@ bool Game::saveGame() {
   try {
     save_.save(data);
     saveDirty_ = false;
+    if (sync_) sync_->changed(data);
     return true;
   } catch (const std::exception& e) {
     std::fprintf(stderr, "Could not save: %s\n", e.what());
@@ -283,10 +534,14 @@ void Game::updateSaving(float dt) {
 
 void Game::flush() {
   if (saveDirty_) saveGame();
+  if (sync_ && playing_) sync_->hidden();
 }
 
 void Game::openPause(screens::PauseAction focus) {
-  enterMenu(State::Paused, screens::pauseRow(session_ != nullptr, focus));
+  // Log out is the last row, which pauseRow() does not know about.
+  const bool logOut = focus == screens::PauseAction::LogOut;
+  const int last = static_cast<int>(screens::pauseEntriesFor(session_ != nullptr, sync_ != nullptr).size()) - 1;
+  enterMenu(State::Paused, logOut ? last : screens::pauseRow(session_ != nullptr, focus));
 }
 
 void Game::resume() {
@@ -304,6 +559,7 @@ void Game::activatePause(screens::PauseAction action) {
     case PauseAction::Inventory: openInventoryTab(screens::InvTab::Melee); break;
     case PauseAction::Settings: enterMenu(State::Settings); break;
     case PauseAction::ReturnToHub: enterHub(); break;
+    case PauseAction::LogOut: enterMenu(State::ConfirmLogOut, screens::kLogOutCancel); break;
     case PauseAction::Quit: running_ = false; break;  // shutdown() saves on the way out
   }
 }
@@ -329,6 +585,7 @@ void Game::startNewGame() {
     if (saveDirty_) saveGame();
     save_.archive("before-new-game");
   }
+  if (sync_) sync_->newGame();  // the server keeps a copy of what this replaces
   progress_ = ProgressState{};  // settings and key bindings live outside it
   progress_.grantMapPieces(worlds_);
   applyCosmetic();
@@ -532,7 +789,7 @@ void Game::enterMenu(State menuState, int selected) {
   std::vector<MenuItem> items;
   switch (menuState) {
     case State::Paused:
-      items = screens::pauseItems(session_ != nullptr);
+      items = screens::pauseItems(session_ != nullptr, sync_ != nullptr);
       break;
     case State::Inventory:
       items = screens::inventoryMenu(invTab_, inventoryData());
@@ -549,6 +806,9 @@ void Game::enterMenu(State menuState, int selected) {
       break;
     case State::ConfirmNew:
       items = screens::newGameItems();
+      break;
+    case State::ConfirmLogOut:
+      items = screens::logOutItems();
       break;
     case State::Colosseum:
     case State::Ancient:
@@ -610,6 +870,14 @@ void Game::updateMenu() {
   const bool confirm = nav.activated;
 
   switch (state_) {
+    case State::ConfirmLogOut:
+      if (back || (confirm && menu_.selected() == screens::kLogOutCancel)) {
+        openPause(screens::PauseAction::LogOut);
+      } else if (confirm) {
+        startLogOut();
+      }
+      break;
+
     case State::ConfirmNew:
       if (back || (confirm && menu_.selected() == screens::kNewGameCancel)) {
         openPause(screens::PauseAction::NewGame);
@@ -644,7 +912,7 @@ void Game::updateMenu() {
       if (back) {
         resume();
       } else if (confirm) {
-        const auto entries = screens::pauseEntries(session_ != nullptr);
+        const auto entries = screens::pauseEntriesFor(session_ != nullptr, sync_ != nullptr);
         activatePause(entries[static_cast<std::size_t>(menu_.selected())].action);
       }
       break;
@@ -733,7 +1001,7 @@ void Game::updateMenu() {
 // Navigation shared by menus and overlays
 // ---------------------------------------------------------------------------
 
-NavResult Game::navigate(bool jumpConfirms) {
+NavKeys Game::navKeys(bool jumpConfirms) const {
   const auto edge = [&](Action a, SDL_Scancode alt) { return input_.pressed(a) || input_.keyPressed(alt); };
   NavKeys keys;
   keys.up = edge(Action::MoveUp, SDL_SCANCODE_UP);
@@ -742,7 +1010,11 @@ NavResult Game::navigate(bool jumpConfirms) {
   keys.right = edge(Action::MoveRight, SDL_SCANCODE_RIGHT);
   keys.confirm = input_.pressed(Action::Interact) || (jumpConfirms && input_.pressed(Action::Jump)) ||
                  input_.keyPressed(SDL_SCANCODE_RETURN) || input_.keyPressed(SDL_SCANCODE_KP_ENTER);
+  return keys;
+}
 
+NavResult Game::navigate(bool jumpConfirms) {
+  NavKeys keys = navKeys(jumpConfirms);
   NavResult result;
   if (state_ == State::Inventory || state_ == State::Shop) {
       const bool shop = state_ == State::Shop;
@@ -785,6 +1057,7 @@ MenuFrame Game::menuFrame() const {
   frame.height = kLogicalH;
   if (isPanel(state_)) frame.style = MenuStyle::Panel;
   if (state_ == State::ConfirmNew) frame.header = screens::newGameWarning();
+  if (state_ == State::ConfirmLogOut) frame.header = screens::logOutWarning();
   if (state_ == State::Colosseum) {
     frame.header = screens::colosseumLines(screens::colosseumOpen(progress_, worlds_));
   }
@@ -807,6 +1080,7 @@ ThemeId Game::themeId() const {
     case State::Dead:
     case State::Paused:
     case State::ConfirmNew:
+    case State::ConfirmLogOut:
     case State::Settings:
     case State::Controls: return ThemeId::Hub;
     case State::Map: return mapFromInventory_ ? ThemeId::Hub : ThemeId::Boat;
@@ -1051,9 +1325,27 @@ void Game::pauseIfPlaying() {
 void Game::update(float dt) {
   fade_.update(dt);
   uiTime_ += dt;
+  if (isAccount(state_)) {  // before the timers: a notice about the save waits for the HUB
+    if (isCloud(state_)) {
+      updateAudio();
+      if (state_ == State::LogOut) {
+        updateLogOut(dt);
+      } else {
+        updateSync(dt);
+        if (isCloud(state_)) updateCloudPage();
+      }
+    } else {
+      updateAccount(dt);
+    }
+    return;
+  }
   toastTime_ = std::max(0.f, toastTime_ - dt);
   messageTime_ = std::max(0.f, messageTime_ - dt);
   updateSaving(dt);
+  if (sync_) {
+    updateSync(dt);
+    if (isAccount(state_)) return;
+  }
   updateAudio();
   if (state_ != State::Playing) clearHitStop();
 
@@ -1468,6 +1760,9 @@ void Game::renderPanel(Renderer& r) {
   if (state_ == State::ConfirmNew) {
     title = "NEW GAME?";
     footer = backKey() + ": cancel";
+  } else if (state_ == State::ConfirmLogOut) {
+    title = "LOG OUT?";
+    footer = backKey() + ": cancel";
   } else if (state_ == State::Colosseum || state_ == State::Ancient) {
     title = state_ == State::Colosseum ? screens::kColosseumTitle : screens::kAncientShrineTitle;
     footer = "Enter, click or " + backKey() + ": leave";
@@ -1481,6 +1776,11 @@ void Game::renderPanel(Renderer& r) {
 void Game::render(float alpha) {
   Renderer& r = *renderer_;
   r.beginFrame({235, 225, 200, 255});  // paper-ish background
+
+  if (isAccount(state_)) {
+    renderAccount(r);
+    return;
+  }
 
   if (!isMenu(state_) && !session_) {  // on the HUB, perhaps with a small menu over it
     hub_->render(r, camera_, hubSheet_, clock_.lighting());
@@ -1557,6 +1857,49 @@ void Game::render(float alpha) {
   if (isOverlay(state_)) drawOverlay(r, alpha);
   if (isPanel(state_)) renderPanel(r);
   finishFrame(r);
+}
+
+void Game::updateAccount(float dt) {
+  updateAudio();
+  if (!account_->update(dt, renderer_->presentationArea())) {
+    switch (account_->form()) {
+      case account::Form::Login: state_ = State::Login; break;
+      case account::Form::Register: state_ = State::Register; break;
+      default: state_ = State::SessionCheck; break;
+    }
+    return;
+  }
+  const std::string name = account_->username();
+  const std::string accountId = account_->accountId();
+  const bool created = account_->created();
+  if (!sync_->begin(accountId)) {
+    leaveSession("Something went wrong. Please try again");
+    return;
+  }
+  account_.reset();
+  save_ = SaveFile{sync_->cachePath(), &storage_};
+  if (created) {
+    std::error_code ignored;
+    std::filesystem::create_directories(importMarker().parent_path(), ignored);
+    std::ofstream{importMarker()} << "1";
+    storage_.commit();
+  }
+  showCloudPage(State::CloudLoad);
+  if (toastTime_ <= 0.f) {
+    toastMessage_ = "Welcome, " + name + "!";
+    toastTime_ = 4.f;
+  }
+}
+
+void Game::renderAccount(Renderer& r) {
+  if (isCloud(state_)) {
+    screens::renderCloudPage(r, registerPage_, cloudPage_, menu_.selected());
+    r.endFrame();
+    return;
+  }
+  // The pages without fields use the single blank card of the create-account art.
+  account_->render(r, account_->form() == account::Form::Login ? loginPage_ : registerPage_);
+  r.endFrame();  // no coin counters: nobody is playing yet
 }
 
 void Game::finishFrame(Renderer& r) {

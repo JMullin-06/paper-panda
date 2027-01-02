@@ -1,4 +1,7 @@
 #pragma once
+#include "account/CloudSync.hpp"
+#include "ui/screens/CloudPage.hpp"
+#include "account/AccountService.hpp"
 #include "audio/AudioManager.hpp"
 #include "core/Camera.hpp"
 #include "core/SdlDeleters.hpp"
@@ -19,6 +22,7 @@
 #include "ui/Menu.hpp"
 #include "ui/Navigator.hpp"
 #include "ui/Transition.hpp"
+#include "ui/screens/AccountScreen.hpp"
 #include "ui/screens/InventoryScreen.hpp"
 #include "ui/screens/LevelSelectScreen.hpp"
 #include "ui/screens/MapScreen.hpp"
@@ -47,8 +51,11 @@ class Game {
     // `rules`: this build's, unless a test asks for another platform's.
     // `storage`: where saves are kept, this build's if null. It must outlive the game.
     // `page`: fullscreen when the page owns the window, this build's if null. Same lifetime.
+    // `accounts`: this build's if null; with one that is available, the game opens by checking
+    // the session, and shows the login screen if there is none. Same lifetime.
     explicit Game(std::filesystem::path savePath = {}, platform::Rules rules = platform::rules(),
-                  SaveStorage* storage = nullptr, platform::PageScreen* page = nullptr);
+                  SaveStorage* storage = nullptr, platform::PageScreen* page = nullptr,
+                  account::AccountService* accounts = nullptr);
     ~Game();
     Game(const Game&) = delete;
     Game& operator=(const Game&) = delete;
@@ -87,8 +94,25 @@ class Game {
         AbilityIntro,
         MapPieceReward,
         LevelComplete,
-        Dead
+        Dead,
+        // Before the game: no save is applied and no world is shown or running
+        SessionCheck, // also while the server can't be reached, or another tab has the game
+        Login,
+        Register,
+        // Signed in, but the save is in question. No world runs.
+        CloudLoad,    // fetching it, or unable to
+        SaveConflict, // this device and the account have both moved on; also during play
+        ImportSave,   // a new account, and this browser holds an anonymous save
+        LogOut,       // sending the last changes, then ending the session
+        ConfirmLogOut // a small menu like ConfirmNew
     };
+    static bool isCloud(State s) {
+        return s == State::CloudLoad || s == State::SaveConflict || s == State::ImportSave ||
+               s == State::LogOut;
+    }
+    static bool isAccount(State s) {
+        return s == State::SessionCheck || s == State::Login || s == State::Register || isCloud(s);
+    }
     // Level screens that show buttons over the game.
     static bool isOverlay(State s) {
         return s == State::AbilityIntro || s == State::MapPieceReward || s == State::LevelComplete ||
@@ -96,7 +120,7 @@ class Game {
     }
     // Small menus drawn over the world.
     static bool isPanel(State s) {
-        return s == State::Paused || s == State::ConfirmNew || s == State::Colosseum || s == State::Ancient;
+        return s == State::Paused || s == State::ConfirmNew || s == State::ConfirmLogOut || s == State::Colosseum || s == State::Ancient;
     }
     static bool isMenu(State s) {
         return static_cast<int>(s) <= static_cast<int>(State::Shop);
@@ -123,6 +147,7 @@ class Game {
     void drawOverlay(Renderer& r, float alpha);
 
     // Navigation shared by menus and overlays.
+    NavKeys navKeys(bool jumpConfirms) const;
     NavResult navigate(bool jumpConfirms);
     MenuFrame menuFrame() const;
     ThemeId themeId() const; // the look of the menu on screen
@@ -132,7 +157,27 @@ class Game {
     std::string overlayTitle() const;
     std::vector<std::string> overlayLines() const;
 
+    // Loads the save, applies it and enters the HUB: at once without accounts, and only after
+    // signing in with them.
+    void startPlaying();
+    void enterGame(const SaveData& data, const std::string& notice);
+    void updateSync(float dt);
+    void showCloudPage(State state);
+    void updateCloudPage();
+    void leaveSession(const std::string& notice);
+    // Logging out: flush, then ask the server, then forget everything.
+    enum class LogOutStep { Saving, NotSaved, Asking, Failed };
+    void startLogOut();
+    void showLogOutStep(LogOutStep step);
+    void updateLogOut(float dt);
+    void stayLoggedIn();
+    LogOutStep logOutStep_ = LogOutStep::Saving;
+    bool hasProgress(const ProgressState& progress) const;
+    void applySave(const SaveData& data);
     void enterHub();
+
+    void updateAccount(float dt);
+    void renderAccount(Renderer& r);
 
     // Menus
     void enterMenu(State menuState, int selected = 0);
@@ -199,7 +244,21 @@ class Game {
     SaveStorage& storage_;
     platform::PageScreen& page_;
     bool shownFullscreen_ = false; // as the settings menu last drew it
+    account::AccountService& accounts_;
+    std::unique_ptr<screens::AccountScreen> account_; // null once signed in, or without accounts
+    Texture loginPage_, registerPage_;                // after the renderer, like all textures
     SaveFile save_;
+    std::unique_ptr<account::CloudSync> sync_; // only with accounts
+    screens::CloudPage cloudPage_;
+    std::optional<SaveData> fresh_; // the new account's empty save, while importing is offered
+    // Left in a new account's folder until the import question is answered.
+    std::filesystem::path importMarker() const {
+        return sync_->cachePath().parent_path() / "import-pending";
+    }
+    void clearImportMarker();
+    bool offlineTold_ = false;
+    std::filesystem::path anonymousSave_;
+    bool playing_ = false; // the save has been loaded; until then nothing may be written
     Settings settings_;
     bool saveDirty_ = false; // something changed since the last write
     float unsavedTime_ = 0.f; // how long it has been waiting

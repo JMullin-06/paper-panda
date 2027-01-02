@@ -24,6 +24,9 @@ class Renderer {
     void refreshPresentation();
     SDL_RendererLogicalPresentation presentation() const; // the mode in use
 
+    // Where the logical picture lands, as fractions of the output (letterbox and scaling).
+    SDL_FRect presentationArea() const;
+
     // Rewrites a mouse event's window coordinates into logical ones (letterbox and scaling).
     void toLogical(SDL_Event& e);
 

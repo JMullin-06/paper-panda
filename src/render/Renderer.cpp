@@ -53,6 +53,17 @@ SDL_RendererLogicalPresentation Renderer::presentation() const {
     return mode;
 }
 
+SDL_FRect Renderer::presentationArea() const {
+    int w = 0, h = 0;
+    SDL_FRect shown{};
+    if (!SDL_GetRenderOutputSize(renderer_.get(), &w, &h) || w <= 0 || h <= 0 ||
+        !SDL_GetRenderLogicalPresentationRect(renderer_.get(), &shown)) {
+        return {0.f, 0.f, 1.f, 1.f};
+    }
+    const auto fw = static_cast<float>(w), fh = static_cast<float>(h);
+    return {shown.x / fw, shown.y / fh, shown.w / fw, shown.h / fh};
+}
+
 void Renderer::toLogical(SDL_Event& e) {
     SDL_ConvertEventToRenderCoordinates(renderer_.get(), &e);
 }

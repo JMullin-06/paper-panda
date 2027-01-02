@@ -29,7 +29,8 @@ jobs:
 
       - name: Build and package
         run: |
-          emcmake cmake --preset web-release
+          # GitHub Pages has no account API, so no login screen.
+          emcmake cmake --preset web-release -DPP_ACCOUNTS=OFF
           cmake --build --preset web-release --target dist
 
       - uses: actions/upload-pages-artifact@v5

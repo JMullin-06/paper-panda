@@ -1,0 +1,26 @@
+{
+  "name": "paper-panda-api",
+  "private": true,
+  "type": "module",
+  "description": "Account and cloud save API for Paper Panda.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p ../functions/tsconfig.json",
+    "test": "vitest run",
+    "dev": "wrangler dev --local-protocol https",
+    "migrate:local": "wrangler d1 migrations apply DB --local",
+    "config": "node scripts/deploy-config.mjs"
+  },
+  "overrides": {
+    "ws": "8.23.4"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.13.2",
+    "@cloudflare/workers-types": "5.20261225.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12",
+    "wrangler": "4.177.0"
+  }
+}

@@ -3,10 +3,14 @@
 #include "core/Game.hpp"
 
 #include <emscripten.h>
+#include <nlohmann/json.hpp>
 
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <memory>
+#include <optional>
+#include <string>
 
 namespace pp::platform {
 namespace {
@@ -47,6 +51,89 @@ EM_JS(void, installSaveFlush, (), {
     });
     window.addEventListener('pagehide', function() { _ppFlushSaves(); });
 });
+
+#ifdef PP_ACCOUNTS
+// web/accounts.js owns the form, so passwords never enter the game's memory.
+EM_JS(void, accountShow, (int form, int busy, const char* message, float x, float y, float w), {
+    Module['ppAccounts'].show(form, !!busy, UTF8ToString(message), x, y, w);
+});
+EM_JS(void, accountHide, (), { Module['ppAccounts'].hide(); });
+EM_JS(void, accountCheckSession, (), { Module['ppAccounts'].checkSession(); });
+EM_JS(void, accountSubmit, (int form), { Module['ppAccounts'].submit(form); });
+EM_JS(char*, accountTakeAction, (), { return stringToNewUTF8(Module['ppAccounts'].takeAction()); });
+EM_JS(char*, accountTakeResult, (), { return stringToNewUTF8(Module['ppAccounts'].takeResult()); });
+EM_JS(void, accountLogOut, (), { Module['ppAccounts'].logOut(); });
+EM_JS(void, accountFetchSave, (int request), { Module['ppAccounts'].fetchSave(request); });
+EM_JS(void, accountPutSave, (int request, double base, const char* id, int replace, const char* data, int keepalive), {
+    Module['ppAccounts'].putSave(request, base, UTF8ToString(id), !!replace, UTF8ToString(data), !!keepalive);
+});
+EM_JS(char*, accountTakeCloudResult, (), { return stringToNewUTF8(Module['ppAccounts'].takeCloudResult()); });
+EM_JS_DEPS(accounts, "$stringToNewUTF8");
+
+// Null for "nothing". The string was allocated by the call that returned it.
+std::optional<nlohmann::json> takeJson(char* text) {
+    const std::unique_ptr<char, decltype(&std::free)> owned(text, &std::free);
+    if (!owned || !*owned) return std::nullopt;
+    return nlohmann::json::parse(owned.get());
+}
+
+class BrowserAccounts : public account::AccountService {
+  public:
+    bool available() const override { return true; }
+    void show(const account::View& v) override {
+        accountShow(static_cast<int>(v.form), v.busy ? 1 : 0, v.message.c_str(), v.area.x, v.area.y, v.area.w);
+    }
+    void hide() override { accountHide(); }
+    std::optional<account::Action> takeAction() override {
+        const auto data = takeJson(accountTakeAction());
+        if (!data) return std::nullopt;
+        using Type = account::Action::Type;
+        const std::string type = data->at("type");
+        return account::Action{type == "register" ? Type::ShowRegister
+                               : type == "login"  ? Type::ShowLogin
+                                                  : Type::Submit,
+                               data->at("username"), data->at("passwordLength"), data->at("confirmMatches")};
+    }
+    void checkSession() override { accountCheckSession(); }
+    void submit(account::Form form) override { accountSubmit(static_cast<int>(form)); }
+    std::optional<account::Result> takeResult() override {
+        const auto data = takeJson(accountTakeResult());
+        if (!data) return std::nullopt;
+        using Outcome = account::Outcome;
+        const std::string name = data->at("outcome");
+        const Outcome outcome = name == "signedIn"          ? Outcome::SignedIn
+                                : name == "badCredentials"  ? Outcome::BadCredentials
+                                : name == "usernameTaken"   ? Outcome::UsernameTaken
+                                : name == "tooManyAttempts" ? Outcome::TooManyAttempts
+                                : name == "invalid"         ? Outcome::Invalid
+                                : name == "noSession"       ? Outcome::NoSession
+                                : name == "otherTab"        ? Outcome::OtherTab
+                                : name == "unreachable"     ? Outcome::Unreachable
+                                : name == "loggedOut"       ? Outcome::LoggedOut
+                                                            : Outcome::Failed;
+        return account::Result{outcome, data->at("retryAfter"), data->at("username"), data->at("accountId")};
+    }
+    void logOut() override { accountLogOut(); }
+    void fetchSave(int request) override { accountFetchSave(request); }
+    void putSave(const account::Upload& u) override {
+        accountPutSave(u.request, static_cast<double>(u.baseRevision), u.mutationId.c_str(), u.replace ? 1 : 0,
+                       u.data.c_str(), u.keepalive ? 1 : 0);
+    }
+    std::optional<account::CloudResult> takeCloudResult() override {
+        const auto data = takeJson(accountTakeCloudResult());
+        if (!data) return std::nullopt;
+        using Outcome = account::CloudOutcome;
+        const std::string name = data->at("outcome");
+        const Outcome outcome = name == "ok"            ? Outcome::Ok
+                                : name == "conflict"    ? Outcome::Conflict
+                                : name == "signedOut"   ? Outcome::SignedOut
+                                : name == "rejected"    ? Outcome::Rejected
+                                : name == "unreachable" ? Outcome::Unreachable
+                                                        : Outcome::Failed;
+        return account::CloudResult{data->at("request"), outcome, data->at("revision"), data->at("data")};
+    }
+};
+#endif
 
 // Outlives main(), which returns as soon as the frame callback is registered.
 std::unique_ptr<Game> game;
@@ -125,7 +212,20 @@ PageScreen& pageScreen() {
     return screen;
 }
 
+account::AccountService& accountService() {
+#ifdef PP_ACCOUNTS
+    static BrowserAccounts service;
+#else
+    static account::UnavailableAccountService service;
+#endif
+    return service;
+}
+
 int runGame() {
+#ifdef PP_ACCOUNTS
+    // Otherwise SDL takes every key pressed on the page, including those typed into the form.
+    SDL_SetHint(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT, "#canvas");
+#endif
     try {
         game = std::make_unique<Game>();
     } catch (const std::exception& e) {

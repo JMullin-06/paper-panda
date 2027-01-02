@@ -12,7 +12,7 @@ permissions:
   deployments: write
 
 concurrency:
-  group: cloudflare-pages-production
+  group: cloudflare-pages-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -36,10 +36,22 @@ jobs:
           sudo apt-get install -y ninja-build
 
       - name: Configure web release
-        run: emcmake cmake --preset web-release
+        # The login screen needs the account API, so only the login branch's preview has it for now.
+        run: emcmake cmake --preset web-release -DPP_ACCOUNTS=${{ github.ref_name == 'login-development' && 'ON' || 'OFF' }}
 
       - name: Build and package browser game
         run: cmake --build --preset web-release --target dist --parallel 2
+
+      # The branch name goes into a command below. Only main is production: a manual run
+      # from any other branch makes a preview deployment.
+      - name: Check the branch name
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          if [[ ! "$BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+            echo "Refusing to deploy a branch with unusual characters in its name."
+            exit 1
+          fi
 
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v4
@@ -47,4 +59,4 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
-          command: pages deploy dist --project-name=paper-panda --branch=main
+          command: pages deploy dist --project-name=paper-panda --branch=${{ github.ref_name }}

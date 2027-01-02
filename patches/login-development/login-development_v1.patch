@@ -1,0 +1,505 @@
+diff --git a/docs/accounts/API.md b/docs/accounts/API.md
+new file mode 100644
+index 0000000..c78a4e9
+--- /dev/null
++++ b/docs/accounts/API.md
+@@ -0,0 +1,88 @@
++# Account API
++
++Status: design. Endpoints arrive in Phase 3 (accounts) and Phase 6 (saves).
++
++Same origin as the game, under `/api`. JSON in and out. Every response has `Cache-Control: no-store`.
++
++## Common rules
++
++| Rule | Applies to |
++|---|---|
++| `Origin` equals the configured origin | every `POST` and `PUT` |
++| `Content-Type: application/json` and `X-PP-Request: 1` | every `POST` and `PUT` (logout sends `{}`) |
++| `X-PP-Session-Tag` matches the cookie's session | `PUT /api/save`, `POST /api/logout` |
++| Body at most 61,440 bytes (60 KiB) | every request |
++
++The account always comes from the session cookie. No request names an account. Unknown body fields
++are rejected.
++
++Errors are always:
++
++```json
++{ "error": { "code": "invalid_credentials", "message": "Wrong username or password." } }
++```
++
++| Status | `code` | Meaning |
++|---|---|---|
++| 400 | `invalid_request` | bad JSON, field or save document |
++| 401 | `invalid_credentials` | login failed, for either reason |
++| 401 | `unauthenticated` | no valid session |
++| 403 | `forbidden` | origin or header check failed |
++| 409 | `username_taken` | register |
++| 409 | `revision_conflict` | stale save; body also has `"revision": n` |
++| 409 | `session_changed` | session tag does not match |
++| 413 | `too_large` | body over the limit |
++| 415 | `unsupported_type` | not JSON |
++| 429 | `rate_limited` | with `Retry-After` in seconds |
++| 500 | `internal` | no detail |
++
++Unknown paths give 404 and wrong methods 405, in the same shape.
++
++## Endpoints
++
++### `POST /api/register`
++
++```json
++{ "username": "Panda_1", "password": "correct horse battery" }
++```
++
++201, session cookie, `{ "accountId": "<uuid>", "username": "Panda_1", "sessionTag": "..." }`.
++Errors: 400, 409 `username_taken`, 429. Rules: ARCHITECTURE.md §5.1.
++
++### `POST /api/login`
++
++Same body. 200, a new session cookie, same response as register. Errors: 400, 401
++`invalid_credentials`, 429.
++
++### `GET /api/session`
++
++200 `{ "accountId", "username", "sessionTag" }`, or 401.
++
++### `POST /api/logout`
++
++204 and the cookie cleared. Also 204 if the session had already ended. Errors: 403, 409
++`session_changed` (someone else's session: nothing is revoked).
++
++### `GET /api/save`
++
++200 `{ "revision": 4, "data": { ...save.json... } }`. A new account gets `{ "revision": 0,
++"data": null }`. Errors: 401.
++
++### `PUT /api/save`
++
++```json
++{ "baseRevision": 4, "mutationId": "<uuid>", "replace": false, "data": { "version": 3, "progress": {} } }
++```
++
++200 `{ "revision": 5 }`.
++
++- The write happens only if `baseRevision` is the stored revision; otherwise 409
++  `revision_conflict`.
++- If `mutationId` equals the last one applied, the stored revision is returned and nothing changes.
++  Only the last is remembered: an older retry gets 409, which is safe.
++- `replace: true` (New Game, "Keep this device's") first copies the current save to
++  `preserved_data`. It still needs the right `baseRevision`.
++- `data` must be an object with `version` 1 to 3 and a `progress` object; `settings` and `bindings`,
++  if present, are objects. Field types, string lengths, list sizes and nesting depth are bounded.
++
++Errors: 400, 401, 403, 409, 413, 415.
+diff --git a/docs/accounts/ARCHITECTURE.md b/docs/accounts/ARCHITECTURE.md
+new file mode 100644
+index 0000000..dd35f1f
+--- /dev/null
++++ b/docs/accounts/ARCHITECTURE.md
+@@ -0,0 +1,285 @@
++# Accounts, login and cloud save: architecture
++
++Status: design only. Nothing described here is implemented yet. See [ROADMAP.md](ROADMAP.md),
++[API.md](API.md) and [SCHEMA.md](SCHEMA.md).
++
++Audited on 29 December 2026 at commit `56e9365` (`login-development`, `main`, `hub-development` and
++`web-development` all pointed to it). Where this document and the code disagree, the code wins.
++
++## 1. Requirements
++
++| Area | Requirement | Met by | Phase |
++|---|---|---|---|
++| Login screen | First screen of the browser game, original paper/fantasy art, username, password, Login, distinct "Create Account" card, errors for bad credentials, network and other, loading state, no double submit | §6 | 4 |
++| Create account | Username, password, confirmation, way back; unique ignoring case; documented rules; validated on client and server; errors leak nothing | §5.1, §6, API.md | 3, 4 |
++| Persistent login | Survives refresh and restart; checked at startup; bad session returns to login; logout revokes on the server; no credential in script-readable storage | §5.2, §7 | 3, 5 |
++| Cloud save | Load after login; debounced autosave and important events; same save format; account from the session; validated; failures never damage a good save; empty never replaces non-empty; offline queue; revisions; tabs and devices defined | §8 | 6, 7 |
++| Logout | Pause menu with confirmation; stop play and saving, flush, revoke, clear memory, return to login; deletes no account or cloud save | §9 | 8 |
++| Security | Salted hashes, no custom crypto, constant-time comparison, parameterized SQL, rate limits without lockout, generic errors, no stack traces, size limits, CSRF and origin checks, HTTPS and headers, sessions that expire, minimal data, no secrets in the repo, no password logging | §10 | 2, 3, 9 |
++| Infrastructure | Free for a small player base; limits documented | §11 | 2, 10 |
++| Schema | Later: username change, recovery, several devices, more worlds, history, deletion | SCHEMA.md | 2 |
++
++Acceptance: create an account (duplicates rejected), log in (bad credentials rejected), play, sync,
++refresh and restart and still be logged in with progress, have stale and cross-account writes
++rejected, survive interrupted requests, log out and leave nothing for the next player, all over HTTPS
++in production.
++
++## 2. The code today
++
++| Fact | Where |
++|---|---|
++| `main()` calls `platform::runGame()`; CMake picks `PlatformNative.cpp` or `PlatformWeb.cpp`; `Rules` holds per-platform behaviour | `src/main.cpp`, `src/platform/` |
++| `Game` owns the `State` enum, menus, HUB, levels, saving and the loop. Its constructor creates the window, loads assets, applies the save and calls `enterHub()` | `src/core/Game.{hpp,cpp}` |
++| `isMenu()` depends on the order of `State` | `Game.hpp` |
++| Text is SDL's 8x8 debug font; there is no text field | `render/Renderer` |
++| Pause entries differ between HUB and level; dispatched by `Game::activatePause` | `ui/screens/PauseScreen` |
++| `save.json` version 3: `progress`, `settings`, `bindings`. Position is not saved. Versions 1 and 2 migrate on load. `toJson`/`fromJson` are local to the `.cpp` | `save/SaveFile` |
++| Writes use `.tmp`, `.bak` and rename. A damaged file is renamed, not deleted | `save/SaveFile.cpp` |
++| `SaveStorage` is the persistence seam (`readable`, `commit`, `takeFailure`) | `save/SaveStorage.hpp` |
++| The browser autosaves 2 s after `saveDirty_` is set. Level events, purchases and equips save at once; `enterHub()` saves if dirty | `Game.cpp` |
++| New Game archives the old file, if it holds progress | `Game::startNewGame` |
++| IDBFS is mounted at `/libsdl`; `main()` waits for it; hidden or closing pages call `ppFlushSaves` | `web/pre.js`, `PlatformWeb.cpp` |
++| The page has a loading screen with a Play button (it unlocks audio). Its hint says progress stays in this browser | `web/shell.{html,js}` |
++| No network code, `functions/` folder, Wrangler configuration or backend exists | |
++
++### Found during the audit
++
++These were not in the handoff and change later phases.
++
++1. **A manual deploy from any branch publishes to production.** `deploy-cloudflare.yml` hard-codes
++   `--branch=main`. Do not run it from `login-development`. Phase 2 makes the branch follow the ref
++   and guards production.
++2. **Static hosts would stop working.** `pages.yml` deploys to GitHub Pages, and `docs/WEB.md` covers
++   Netlify and Vercel. None has a backend, so a mandatory login screen could never be passed. See §12.
++3. **SDL listens for keys on the whole window by default** (SDL 3.2.8,
++   `SDL_emscriptenevents.c`). HTML inputs need `SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT` set to
++   `#canvas` before the window is created.
++4. **The page has an inline handler** (`oncontextmenu` on the canvas). A strict Content Security
++   Policy blocks it, so it moves to `shell.js`.
++5. **`_headers` covers static files only.** Function responses set their own headers in code.
++6. **CI runs on pull requests and on pushes to `main`.** Pushes to `login-development` run nothing
++   unless a pull request is open.
++7. **Browser tests read a fixed save path** and go straight into the game. Both change in Phase 5.
++8. **`ppFlushSaves` writes locally only.** It must also start the cloud flush.
++
++## 3. Overview
++
++```
++Browser                                       Cloudflare
+++----------------------------+   same origin  +--------------------------+
++| Game (C++/WASM)            |                | Pages: static files      |
++|   AccountService --fetch---+--- /api/* ---->| Pages Function (proxy)   |
++|   SaveFile -> IDBFS cache  |                |   | service binding      |
++| HTML inputs over the canvas|                | API Worker (backend/)    |
+++----------------------------+                |   | Durable Object       |
++  cookie: __Host-pp_session                   |   |   (scrypt, limits)   |
++                                              |   D1 (accounts, saves)   |
++                                              +--------------------------+
++```
++
++## 4. Decisions
++
++| Area | Choice | Why | Rejected |
++|---|---|---|---|
++| Hosting | Pages Function at `/api/*` forwarding to a separate Worker | One origin: a simple cookie and no CORS. A Pages project cannot define a Durable Object | Worker on another origin (cross-site cookies); own server with PostgreSQL (cost, upkeep) |
++| Database | D1 | Relational, unique constraints, migrations | KV (eventually consistent); a Durable Object per user (harder uniqueness and administration) |
++| Hashing | `node:crypto` scrypt, N=2^14, r=8, p=5, 16-byte salt, in a Durable Object | Built in, memory-hard, one of OWASP's listed scrypt settings. Too slow for the Worker's 10 ms | Argon2id (`node:crypto` on Workers does not support it; a WASM build adds a dependency); PBKDF2 (the runtime is reported to cap it at 100,000 iterations, below OWASP guidance) |
++| Sessions | Opaque random token in an `HttpOnly` cookie; server stores its SHA-256 | Survives restarts, unreadable by script, revocable | JWT (hard to revoke); token in browser storage (forbidden) |
++| Game to server | `AccountService` interface; web uses `fetch` through `EM_JS`, polled each frame; native says "unavailable"; tests use a fake | Browser handles cookies; no ASYNCIFY; screens testable natively | Emscripten Fetch; blocking calls |
++| Text entry | HTML `<input>` elements over the game-drawn art | Password managers, paste, accessibility; no password in game memory | Canvas text fields |
++| Sync | Local cache first, then a coalesced upload | Few database writes, play never waits | Upload on every 2 s autosave |
++| Conflicts | Optimistic revision; the player chooses; no merge | A stale write cannot win silently | Last write wins; automatic merge |
++| Persistence | Cookie for identity; IDBFS for cache and unsent changes, one folder per account | No credential on disk | One shared `save.json` |
++| Deploy | Existing workflow plus migrations and Worker deploy; separate preview database | Keeps the pipeline | New host |
++
++The hashing choice depends on the Durable Object's longer CPU limit working on the Free plan.
++Cloudflare documents 30 s per request, but this is **not yet proven here**. Phase 2 measures it in
++production before anything is built on it.
++
++## 5. Accounts
++
++### 5.1 Rules
++
++- Username: `^[A-Za-z0-9_]{3,16}$`. Unique on its lower-cased form; shown as typed. Not trimmed.
++- Password: 10 to 128 Unicode code points after NFC normalization. No trimming, no composition rules.
++- Both sides validate. The server's answer is final.
++
++### 5.2 Sessions
++
++- 32 random bytes, sent as `__Host-pp_session; HttpOnly; Secure; SameSite=Strict; Path=/`.
++- Expires after 30 days without use, and 90 days after login regardless. `last_seen_at` and the
++  cookie's `Max-Age` are refreshed at most daily.
++- Every login issues a new token. Logout deletes the row.
++- Local development uses HTTPS (`wrangler --local-protocol https`), because browsers differ on
++  `Secure` cookies over `http://localhost`. To be confirmed in Phase 3, WebKit included.
++
++## 6. Screens
++
++- New states `SessionCheck`, `Login`, `Register` and `CloudLoad` are added **after** `Dead`, so
++  `isMenu()` keeps its meaning. `ConfirmLogout` joins `isPanel()`.
++- The game draws the background, cards and messages. Art is original, made by a new
++  `tools/make_login_art.py`.
++- Inputs sit over the canvas and follow its letterbox on resize and fullscreen. They use
++  `autocomplete="username"`, `current-password` and `new-password`, live in a `<form>` so Enter
++  submits, and are removed from the page after login.
++- While a request runs, the buttons are disabled and a second submit is ignored.
++- Messages: wrong credentials, too many attempts (with the wait), cannot reach the server, and
++  "something went wrong". Server text is never shown raw.
++
++## 7. Startup
++
++1. Page loads; the player presses Play.
++2. Game builds window and assets but applies no save and enters no HUB.
++3. `GET /api/session`. 401: login screen. Network or server error: Retry.
++4. `GET /api/save`. Failure: Retry. Gameplay never starts without an answer.
++5. Reconcile with this account's local cache (§8.3), apply, enter the HUB.
++
++The constructor is split in Phase 5: construction, then `applyAccount(SaveData)`.
++
++## 8. Cloud save
++
++### 8.1 Local files
++
++```
++/libsdl/PaperPanda/PaperPanda/
++  save.json                      the anonymous save, left in place
++  accounts/<accountId>/save.json cache, same format
++  accounts/<accountId>/sync.json baseRevision, pending, mutationId
++```
++
++`<accountId>` is used in a path only if it is a well-formed UUID.
++
++### 8.2 Upload
++
++- `saveGame()` writes the cache and marks it pending.
++- At most one request is in flight, and at most one starts every 15 s. Changes made meanwhile are
++  coalesced into the next.
++- Level completion, boss, ability, map piece, purchase, New Game, logout and a hidden page upload at
++  once (a `keepalive` request when the page is hidden, hence the 60 KiB limit).
++- A retried request keeps its `mutationId`. Retries back off from 2 s to 60 s.
++- The upload is the compact JSON form of the same document. Serialization is exposed from
++  `SaveFile` without changing the format.
++
++### 8.3 Loading and conflicts
++
++| Cache | Cloud revision | Result |
++|---|---|---|
++| none or clean | any | use the cloud save (new account at 0: fresh game) |
++| pending, `baseRevision` equals cloud | same | use the cache, upload it |
++| pending, `baseRevision` behind | newer | ask: "Use cloud save" or "Keep this device's" |
++
++"Keep this device's" uploads with the current revision and `replace: true`. A 409 during play opens
++the same question.
++
++Rules that stop an empty save winning:
++
++- Nothing is uploaded until the cloud save has been loaded in this session.
++- A save without progress (`ProgressState::hasProgress()` false) is never uploaded over one with
++  progress, except by an explicit New Game.
++- The server rejects a document without a `progress` object. `fromJson` alone would accept
++  `{"version":3}` as an empty game.
++- An unreadable cache is set aside as today and the cloud copy is used.
++
++### 8.4 Tabs and devices
++
++- **One active tab per browser**, enforced with the Web Locks API. A second tab says the game is
++  already open and waits. Two tabs would otherwise overwrite each other's IDBFS files, since each
++  syncs its own in-memory copy of the whole folder.
++- The server returns a **session tag** (a hash of the token, useless for authentication) at login and
++  session check. Writes and logout echo it. If another tab or a later login changed the cookie, the
++  tag no longer matches and the request is refused, so one player's data cannot be written into
++  another's save. No request names an account.
++- Devices are separated by revisions (§8.3).
++
++### 8.5 Other events
++
++- Connection lost: keep playing, queue, retry.
++- Session expired: pause and ask for login. The queue uploads only if the same account returns.
++- Anonymous save: after **creating** an account, offer once to import it. Never on login. The file is
++  kept.
++- New Game is a deliberate overwrite, sent with `replace: true`, so the server preserves the old save.
++- Settings and key bindings are part of the save and follow the account. Window fields are ignored by
++  the browser build, which does not own its window.
++- Native builds stay offline, with local saves and no login.
++
++## 9. Logout and account switching
++
++Confirm, stop gameplay and new saves, flush, `POST /api/logout`, clear memory, show login.
++
++- Cannot flush: warn. If confirmed, the pending cache stays on this device under that account only.
++- Cannot reach logout: say so and allow retry. The cookie is still valid, so the game must not
++  pretend the player is logged out.
++- After a clean flush and logout, delete that account's cache.
++- Reset progress, settings, key bindings (to defaults), HUB position, clock, level session, map reveal,
++  `mapPiecesSeen_`, selected tabs, messages and the sync queue.
++
++A cache left after a failed flush holds game progress, not credentials, and is readable by anyone who
++can use that browser profile.
++
++## 10. Security
++
++- **Passwords:** salted scrypt, parameters stored per account, `timingSafeEqual`. Unknown usernames
++  verify against a decoy hash so timing does not reveal them. Never logged.
++- **SQL:** bound parameters only.
++- **CSRF and origin:** `SameSite=Strict`, exact `Origin` match, `Content-Type: application/json` and
++  an `X-PP-Request: 1` header on writes. CORS is not enabled and is not treated as authentication.
++- **Rate limits:** in the Durable Object named for the client IP (IPv6 by /64). Login: 5 failures per
++  IP and username per 15 minutes with growing delay, 30 per IP. Signup: 5 per IP per hour. No account
++  is ever locked for everyone.
++- **API Worker exposure:** `workers_dev = false` and no preview URLs or routes, so it is reachable
++  only through the binding.
++- **Errors and limits:** fixed error codes, no stack traces, 60 KiB request limit checked while
++  reading, `Cache-Control: no-store`.
++- **Page headers:** HSTS, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
++  `frame-ancestors 'none'`, and a CSP allowing own scripts and `'wasm-unsafe-eval'`. Verified against
++  the real build in Phase 9.
++- **Data kept:** username, hash, salt, session times and the save. No email. IP addresses appear only
++  in short-lived rate-limit counters.
++
++## 11. Cost, performance and limits
++
++Free-tier figures checked on 29 December 2026 against Cloudflare's documentation. Check again before
++deploying. Daily limits reset at 00:00 UTC.
++
++| Service | Free limit | Past it |
++|---|---|---|
++| Workers and Pages Functions | 100,000 requests a day, 10 ms CPU each | `/api` fails until reset; static files unaffected |
++| D1 | 5 million rows read and 100,000 written a day; 500 MB per database; 7 days of point-in-time recovery | queries fail until reset |
++| Durable Objects (SQLite only) | 100,000 requests and 13,000 GB-s a day; 100,000 rows written | operations fail until reset |
++
++- Estimate, not measured: one upload every 15 s is 240 an hour. At one or two rows written each, D1
++  allows very roughly 200 to 400 player-hours of nonstop saving a day. Real play saves far less.
++- Estimate: with all eight islands built, a save stays under about 20 KiB compact, inside the
++  60 KiB limit. Phase 6 adds a test with a worst-case save.
++- Sign-in costs one scrypt run (16 MiB). One Durable Object runs them one at a time per IP.
++- The game never blocks on the network after startup.
++
++## 12. Migration and compatibility
++
++- Existing browser saves are untouched and can be imported into a new account.
++- Save version stays 3. The server accepts 1 to 3. A future version 4 must be added to the server
++  **before** a client that writes it ships.
++- Database changes are numbered D1 migrations, additive where possible, applied before the Worker.
++- Rollback: redeploy the previous Pages build and Worker. Old clients keep using `save.json`.
++- **Open decision (needed before Phase 5):** what happens to hosts without a backend. Recommended: a
++  CMake option `PP_ACCOUNTS`, on by default for web, turned off in `pages.yml` and for self-hosted
++  static builds, which then behave as today. The alternative is to retire those deployments.
++
++## 13. Known limitations
++
++- No password recovery, since no email is collected.
++- Signup reveals that a username is taken.
++- The server checks a save's shape and size, not whether the progress was earned.
++- Guessing spread over many addresses is only partly limited.
++- One preserved copy, not a history.
++- Preview deployments need their own database and allowed origin.
++
++## 14. Baseline before any change
++
++| Check | Result at `56e9365` |
++|---|---|
++| `cmake --preset native-debug`, build, `ctest --preset native-debug` (GCC 13.3, Ubuntu 24.04) | 517 of 517 passed: 315 unit, 119 integration, 83 system. One compiler warning, in SDL's own code |
++| `web-release` build and Playwright tests | **Not run.** The audit machine could not download Emscripten |
++
++Record the web result before Phase 4 by running the commands in `docs/WEB.md` and
++`docs/TESTING.md`, or from a CI run.
+diff --git a/docs/accounts/ROADMAP.md b/docs/accounts/ROADMAP.md
+new file mode 100644
+index 0000000..8496f4f
+--- /dev/null
++++ b/docs/accounts/ROADMAP.md
+@@ -0,0 +1,28 @@
++# Accounts roadmap
++
++One phase at a time, on `login-development`, each delivered as `phase-NN-short-name.patch`. Every
++phase keeps native and web builds working, adds tests, updates these documents and stops for review.
++
++| Phase | Work | Done when |
++|---|---|---|
++| 1 | Audit and architecture (these documents) | Every requirement is covered; no source changed |
++| 2 | Backend foundation: `backend/` (TypeScript, Wrangler, Vitest in the Workers runtime), migration 0001, routing, validation, errors, headers, `functions/api/[[path]].ts`, preview and production settings, CI job, production guard in the deploy workflow, temporary scrypt probe | Local tests pass; the probe works on the Free plan in production and is removed |
++| 3 | Register, login, session, logout, session tag, scrypt, decoy hash, rate limits, local HTTPS | Tests: duplicate names in any case, simultaneous signup, injection strings, oversized bodies, generic errors, throttling, expiry, revoked token, bad origin |
++| 4 | `AccountService` (web, unavailable, fake), login and create screens, HTML inputs, SDL keyboard hint, art script, loading hint | Headless screen tests; Playwright for inputs and double submit |
++| 5 | Startup flow: split the `Game` constructor, session check, retry, one active tab, `PP_ACCOUNTS` if chosen | Reload, new context with a kept cookie, expired session, offline start, second tab; smoke tests log in |
++| 6 | `GET` and `PUT /api/save`, validation, revisions, replay, preserved copy | Isolation, concurrency, stale, replay, session change, malformed, oversized and worst-case saves |
++| 7 | Game sync: serialization to strings, per-account cache, queue, flush, conflict screen, import | Delays, failures, reordering, 409; empty never replaces cloud; restart while offline |
++| 8 | Logout in both pause menus, confirmation, full reset | Two accounts repeatedly, nothing leaks |
++| 9 | End to end on Chromium, Firefox and WebKit; sanitizers; review of headers, cookies, logs and dependencies | Findings fixed |
++| 10 | Deploy migrations, Worker, then Pages; secrets; live HTTPS check; operations, backup and troubleshooting docs | Full acceptance cycle on the live site |
++
++## Needed from the repository owner
++
++| Before | What |
++|---|---|
++| Phase 2 | Cloudflare login, two D1 databases (preview, production), an API token with Workers and D1 edit rights |
++| Phase 2 | If the probe fails: choose Workers Paid (about US$5 a month) or a weaker hash, with its risk explained |
++| Phase 4 | A web build baseline (ARCHITECTURE.md §14) |
++| Phase 5 | What to do about hosts without a backend (ARCHITECTURE.md §12) |
++
++The scrypt probe is deployed by hand as its own temporary Worker, not through the Pages workflow.
+diff --git a/docs/accounts/SCHEMA.md b/docs/accounts/SCHEMA.md
+new file mode 100644
+index 0000000..2838d8a
+--- /dev/null
++++ b/docs/accounts/SCHEMA.md
+@@ -0,0 +1,80 @@
++# Database schema
++
++Status: design. The first migration arrives in Phase 2 as `backend/migrations/0001_accounts.sql`.
++Times are Unix seconds, UTC.
++
++```sql
++CREATE TABLE accounts (
++  id            TEXT PRIMARY KEY,           -- random UUID, never reused
++  username      TEXT NOT NULL,              -- as typed
++  username_key  TEXT NOT NULL UNIQUE,       -- lower-cased
++  password_hash BLOB NOT NULL,
++  password_salt BLOB NOT NULL,
++  hash_params   TEXT NOT NULL,              -- e.g. scrypt,n=16384,r=8,p=5
++  created_at    INTEGER NOT NULL
++);
++
++CREATE TABLE sessions (
++  token_hash   BLOB PRIMARY KEY,            -- SHA-256 of the cookie token
++  account_id   TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
++  created_at   INTEGER NOT NULL,
++  last_seen_at INTEGER NOT NULL,            -- updated at most daily
++  expires_at   INTEGER NOT NULL
++);
++CREATE INDEX sessions_account ON sessions(account_id);
++
++CREATE TABLE saves (
++  account_id       TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
++  slot             TEXT NOT NULL DEFAULT 'main',
++  revision         INTEGER NOT NULL,
++  data             TEXT NOT NULL,
++  previous_data    TEXT,                    -- the write before this one
++  preserved_data   TEXT,                    -- the save before the last replace
++  last_mutation_id TEXT NOT NULL,
++  updated_at       INTEGER NOT NULL,
++  PRIMARY KEY (account_id, slot)
++);
++```
++
++A new account has no `saves` row; the API reports revision 0.
++
++`previous_data` guards against a bad write, but the next upload, seconds later, replaces it. It cannot
++undo a New Game or a wrong conflict choice, so `preserved_data` is written only on `replace`.
++Restoring either is a manual operation for now.
++
++## Writing a save
++
++One conditional statement, so concurrent writers cannot both win. D1 takes numbered parameters:
++?1 replace (0 or 1), ?2 data, ?3 mutation ID, ?4 now, ?5 account ID, ?6 base revision.
++
++```sql
++UPDATE saves SET
++  preserved_data = CASE WHEN ?1 THEN data ELSE preserved_data END,
++  previous_data = data, data = ?2, revision = revision + 1,
++  last_mutation_id = ?3, updated_at = ?4
++WHERE account_id = ?5 AND slot = 'main' AND revision = ?6
++RETURNING revision;
++```
++
++The first write (`baseRevision` 0) is `INSERT ... ON CONFLICT DO NOTHING`. No row returned means: read
++the row, and answer success if `last_mutation_id` matches, else 409.
++
++## Sessions
++
++A session is valid if `expires_at > now` and `created_at + 90 days > now`. Expired rows of an account
++are deleted when it next logs in.
++
++## Room for later
++
++| Feature | How |
++|---|---|
++| Username change | update `username` and `username_key`; everything else uses `id` |
++| Account recovery | new table of hashed recovery codes or emails |
++| Several devices | already several sessions; add a label column |
++| More worlds | inside `data`; no schema change |
++| Save history | new `save_history` table |
++| Slots | `saves.slot` |
++| Deletion | delete the account row; sessions and saves cascade |
++
++Rate-limit counters live in the Durable Object's own SQLite storage, not in D1, and are deleted when
++their window ends.
